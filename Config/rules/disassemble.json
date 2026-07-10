@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "enabled": true,
+  "notes": "Manual disassembly uses enabled rules with action=disassemble. Match supports contains and fuzzy fields such as nameFuzzy, blueprintFuzzy, and textFuzzy. Examples are disabled by default.",
+  "rules": [
+    {
+      "id": "example_low_tier_rifles",
+      "enabled": false,
+      "match": {
+        "nameFuzzy": [
+          "rifles"
+        ],
+        "partsAny": [
+          "TinkerItem"
+        ],
+        "maxTier": 2
+      },
+      "requireBitsAny": [],
+      "requireBitsAll": [],
+      "action": "disassemble"
+    },
+    {
+      "id": "example_items_with_low_tier_bits",
+      "enabled": false,
+      "match": {
+        "partsAny": [
+          "TinkerItem"
+        ],
+        "bitsAny": [
+          "ABC"
+        ]
+      },
+      "requireBitsAny": [],
+      "requireBitsAll": [],
+      "action": "disassemble"
+    },
+    {
+      "id": "ui_disassemble_scrap_metal_20260709235826",
+      "enabled": true,
+      "profiles": [
+        "default"
+      ],
+      "match": {
+        "blueprintEquals": [
+          "Scrap Metal"
+        ]
+      },
+      "action": "disassemble"
+    },
+    {
+      "id": "ui_disassemble_desert_rifle_20260709235903",
+      "enabled": true,
+      "profiles": [
+        "default"
+      ],
+      "match": {
+        "blueprintEquals": [
+          "Desert Rifle"
+        ]
+      },
+      "action": "disassemble"
+    },
+    {
+      "id": "ui_disassemble_scrap_electronics_20260710002906",
+      "enabled": true,
+      "profiles": [
+        "default"
+      ],
+      "match": {
+        "blueprintEquals": [
+          "Scrap Electronics"
+        ]
+      },
+      "action": "disassemble"
+    }
+  ]
+}

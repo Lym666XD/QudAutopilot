@@ -1,0 +1,27 @@
+{
+  "Version": 1,
+  "CreatedBy": "Qud Autopilot",
+  "Notes": "Manual in-game validation records. This file is external to Caves of Qud saves.",
+  "Records": [
+    {
+      "TestId": "save_uninstall",
+      "TestName": "Save/uninstall no-crash test",
+      "Result": "needs retest",
+      "Note": "manual save/uninstall/reload observed",
+      "ZoneId": "JoppaWorld.11.22.1.1.10",
+      "ZoneDisplay": "Joppa",
+      "Profile": "default",
+      "RecordedAtLocal": "2026-07-09 23:43:59"
+    },
+    {
+      "TestId": "trade_ui_vendor_junk",
+      "TestName": "Trade UI vendor junk selection",
+      "Result": "pass",
+      "Note": "manual Trade UI selection/totals/exit observed",
+      "ZoneId": "JoppaWorld.11.22.1.1.10",
+      "ZoneDisplay": "Joppa",
+      "Profile": "default",
+      "RecordedAtLocal": "2026-07-09 23:44:04"
+    }
+  ]
+}

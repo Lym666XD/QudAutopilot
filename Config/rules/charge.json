@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "enabled": true,
+  "notes": "Auto charge/replacement uses action=charge_target for devices with EnergyCellSocket and action=charge_cell for candidate cells. If no target or cell rules are enabled, all safe direct inventory/equipment targets and all compatible direct inventory cells are allowed.",
+  "rules": [
+    {
+      "id": "example_charge_energy_socket_items",
+      "enabled": false,
+      "match": {
+        "partsAny": [
+          "EnergyCellSocket"
+        ]
+      },
+      "action": "charge_target"
+    },
+    {
+      "id": "example_use_fidget_cells",
+      "enabled": false,
+      "match": {
+        "nameContains": [
+          "fidget cell"
+        ]
+      },
+      "action": "charge_cell"
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "enabled": true,
+  "notes": "Unload All uses enabled rules with action=unload_ammo, unload_cell, or unload_equipped_container. If no ammo/cell rules are enabled, that type is not filtered. Equipped items are skipped unless the container matches unload_equipped_container.",
+  "rules": [
+    {
+      "id": "example_unload_lead_slugs_only",
+      "enabled": false,
+      "match": {
+        "nameContains": [
+          "lead slug"
+        ]
+      },
+      "action": "unload_ammo"
+    },
+    {
+      "id": "example_unload_fidget_cells_only",
+      "enabled": false,
+      "match": {
+        "nameContains": [
+          "fidget cell"
+        ]
+      },
+      "action": "unload_cell"
+    },
+    {
+      "id": "example_allow_equipped_spare_firearms",
+      "enabled": false,
+      "match": {
+        "partsAny": [
+          "MissileWeapon"
+        ]
+      },
+      "action": "unload_equipped_container"
+    }
+  ]
+}

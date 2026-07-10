@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<options>
+  <option ID="QudAutopilot_OptionEnabled"
+          DisplayText="Enable Qud Autopilot"
+          Category="Mod: Qud Autopilot"
+          Type="Checkbox"
+          Default="Yes">
+    <helptext>
+      Enables the Qud Autopilot command listener and automation menus.
+    </helptext>
+  </option>
+
+  <option ID="QudAutopilot_OptionSafeMode"
+          DisplayText="Prefer safe automation"
+          Category="Mod: Qud Autopilot"
+          Type="Checkbox"
+          Default="Yes">
+    <helptext>
+      Automation stops near perceptible danger and avoids risky background work.
+    </helptext>
+  </option>
+
+  <option ID="QudAutopilot_OptionVerbose"
+          DisplayText="Show automation messages"
+          Category="Mod: Qud Autopilot"
+          Type="Checkbox"
+          Default="Yes">
+    <helptext>
+      Shows short player messages when Qud Autopilot handles an action.
+    </helptext>
+  </option>
+
+  <option ID="QudAutopilot_OptionDebugLogging"
+          DisplayText="Write debug log entries"
+          Category="Mod: Qud Autopilot"
+          Type="Checkbox"
+          Default="Yes">
+    <helptext>
+      Writes detailed entries to Logs/QudAutopilot.log. Keep enabled while testing.
+    </helptext>
+  </option>
+
+  <option ID="QudAutopilot_OptionUnityLogging"
+          DisplayText="Mirror log entries to Player.log"
+          Category="Mod: Qud Autopilot"
+          Type="Checkbox"
+          Default="Yes">
+    <helptext>
+      Also writes Qud Autopilot entries to Unity's Player.log, which is useful for load-time errors.
+    </helptext>
+  </option>
+
+  <option ID="QudAutopilot_OptionDeduplicateLogMessages"
+          DisplayText="Reduce repeated log lines"
+          Category="Mod: Qud Autopilot"
+          Type="Checkbox"
+          Default="Yes">
+    <helptext>
+      Collapses exact repeated short Info/Debug log lines into a summary while preserving warnings, errors, exceptions, and multi-line reports.
+    </helptext>
+  </option>
+
+  <option ID="QudAutopilot_OptionTraceCommands"
+          DisplayText="Trace handled commands"
+          Category="Mod: Qud Autopilot"
+          Type="Checkbox"
+          Default="No">
+    <helptext>
+      Adds a debug log line for every Qud Autopilot command routed through the Harmony command patch.
+    </helptext>
+  </option>
+
+  <option ID="QudAutopilot_OptionSafetyRange"
+          DisplayText="Safety scan range"
+          Category="Mod: Qud Autopilot"
+          Type="Combo"
+          Values="10,20,30,40,60"
+          Default="30">
+    <helptext>
+      Maximum range used by safe automation checks to look for hostile or dangerous creatures.
+    </helptext>
+  </option>
+</options>

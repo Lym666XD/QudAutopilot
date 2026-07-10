@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "enabled": true,
+  "notes": "Initial schema. Vendor junk preview uses enabled rules with action=sell. Execution will later select trade UI entries only; it will not confirm trades by default.",
+  "rules": [
+    {
+      "id": "example_vendor_trash_names",
+      "enabled": false,
+      "match": {
+        "nameContains": [
+          "ashes",
+          "bones",
+          "broken"
+        ]
+      },
+      "action": "sell"
+    },
+    {
+      "id": "example_low_tier_weapons",
+      "enabled": false,
+      "match": {
+        "partsAny": [
+          "MeleeWeapon",
+          "MissileWeapon"
+        ],
+        "maxTier": 1
+      },
+      "action": "sell"
+    },
+    {
+      "id": "ui_sell_steel_arrow_20260710002937",
+      "enabled": true,
+      "profiles": [
+        "default"
+      ],
+      "match": {
+        "blueprintEquals": [
+          "Steel Arrow"
+        ]
+      },
+      "action": "sell"
+    },
+    {
+      "id": "ui_sell_lead_slug_20260710002950",
+      "enabled": true,
+      "profiles": [
+        "default"
+      ],
+      "match": {
+        "blueprintEquals": [
+          "Lead Slug"
+        ]
+      },
+      "action": "sell"
+    }
+  ]
+}

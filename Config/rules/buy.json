@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "enabled": true,
+  "notes": "Trade UI buy selection uses enabled rules with action=buy. It selects matching merchant-side entries only; it does not confirm trades. Simple buy rules can also be configured from the in-game Qud Autopilot trade menu.",
+  "rules": [
+    {
+      "id": "example_buy_data_disks",
+      "enabled": false,
+      "match": {
+        "partsAny": [
+          "DataDisk"
+        ]
+      },
+      "action": "buy"
+    },
+    {
+      "id": "example_buy_bits",
+      "enabled": false,
+      "match": {
+        "partsAny": [
+          "TinkerItem"
+        ],
+        "bitsAny": [
+          "ABCD"
+        ]
+      },
+      "action": "buy"
+    }
+  ]
+}

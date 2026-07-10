@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<commands>
+  <command ID="QudAutopilot_OpenMenu" DisplayText="Open Qud Autopilot menu" Category="Mod: Qud Autopilot" Layer="Adventure" Auto="DownPass"></command>
+  <command ID="QudAutopilot_RunSell" DisplayText="Select Qud Autopilot vendor junk in trade" Category="Mod: Qud Autopilot" Layer="Trade" Auto="DownPass"></command>
+</commands>

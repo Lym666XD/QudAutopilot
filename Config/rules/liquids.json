@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "enabled": true,
+  "notes": "Manual liquid consolidation. Only pure liquids are handled. Reserve values are drams kept in a non-cell container when possible.",
+  "includeLiquids": [
+    "water",
+    "blood",
+    "oil",
+    "honey",
+    "cider",
+    "acid",
+    "lava",
+    "other"
+  ],
+  "excludeLiquids": [
+    "neutronflux",
+    "neutron flux"
+  ],
+  "reserveDrams": {
+    "water": 64,
+    "blood": 0,
+    "oil": 0,
+    "honey": 0,
+    "cider": 0,
+    "acid": 0,
+    "lava": 0,
+    "other": 0
+  },
+  "fillLiquidFueledCells": true,
+  "useEmptyContainers": true,
+  "includeEquipment": true,
+  "includeSocketedCells": true,
+  "maxTransfersPerRun": 80
+}

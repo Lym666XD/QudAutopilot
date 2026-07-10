@@ -1,0 +1,1015 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using Newtonsoft.Json;
+using XRL.UI;
+using XRL.World;
+
+namespace QudAutopilot
+{
+    internal sealed class AutopilotAutomationSettingsFile
+    {
+        public int Version { get; set; } = 1;
+        public AutopilotPickupAutomationSettings Pickup { get; set; } = new AutopilotPickupAutomationSettings();
+        public AutopilotDisassembleAutomationSettings Disassemble { get; set; } = new AutopilotDisassembleAutomationSettings();
+        public AutopilotTradeAutomationSettings Trade { get; set; } = new AutopilotTradeAutomationSettings();
+        public AutopilotEquipmentAutomationSettings Equipment { get; set; } = new AutopilotEquipmentAutomationSettings();
+        public AutopilotTidyAutomationSettings Tidy { get; set; } = new AutopilotTidyAutomationSettings();
+        public AutopilotInfoAutomationSettings Info { get; set; } = new AutopilotInfoAutomationSettings();
+        public AutopilotExploreAutomationSettings Explore { get; set; } = new AutopilotExploreAutomationSettings();
+        public AutopilotNotesSafetyAutomationSettings NotesSafety { get; set; } = new AutopilotNotesSafetyAutomationSettings();
+    }
+
+    internal sealed class AutopilotSimpleWhitelist
+    {
+        public List<string> Blueprint { get; set; } = new List<string>();
+        public List<string> Bits { get; set; } = new List<string>();
+        public int MinTier { get; set; } = -1;
+        public int MaxTier { get; set; } = -1;
+
+        public bool IsEmpty
+        {
+            get
+            {
+                return (Blueprint == null || Blueprint.Count == 0)
+                    && (Bits == null || Bits.Count == 0)
+                    && MinTier < 0
+                    && MaxTier < 0;
+            }
+        }
+    }
+
+    internal sealed class AutopilotPickupAutomationSettings
+    {
+        public AutopilotSimpleWhitelist Whitelist { get; set; } = new AutopilotSimpleWhitelist();
+        public bool PickupPlayerDropped { get; set; } = false;
+        public bool PickupLiquidContainers { get; set; } = true;
+        public double OverweightAllowance { get; set; } = 0.0;
+    }
+
+    internal sealed class AutopilotDisassembleAutomationSettings
+    {
+        public AutopilotSimpleWhitelist Whitelist { get; set; } = new AutopilotSimpleWhitelist();
+        public int MaxHighestBitTier { get; set; } = -1;
+        public bool DisassemblePlayerCrafted { get; set; } = false;
+    }
+
+    internal sealed class AutopilotTradeAutomationSettings
+    {
+        public AutopilotSimpleWhitelist BuyWhitelist { get; set; } = new AutopilotSimpleWhitelist();
+        public AutopilotSimpleWhitelist SellWhitelist { get; set; } = new AutopilotSimpleWhitelist();
+        public double BuyOverweightAllowance { get; set; } = 0.0;
+        public int ReserveWaterDrams { get; set; } = 64;
+    }
+
+    internal sealed class AutopilotEquipmentAutomationSettings
+    {
+        public bool AutoReloadEmptyWeapons { get; set; } = true;
+        public bool AutoChargeMaintenance { get; set; } = false;
+        public bool ReactiveCellReplacement { get; set; } = false;
+        public bool MassPsychometryPrompt { get; set; } = true;
+        public int ChargeLowThreshold { get; set; } = 1;
+        public int ChargeMinGain { get; set; } = 1;
+    }
+
+    internal sealed class AutopilotTidyAutomationSettings
+    {
+        public bool AutoTidyAfterPickup { get; set; } = false;
+    }
+
+    internal sealed class AutopilotInfoAutomationSettings
+    {
+        public bool LocalWikiItemAction { get; set; } = true;
+        public bool BookImportanceMarkers { get; set; } = true;
+        public bool DataDiskImportanceMarkers { get; set; } = true;
+        public bool LiquidContainerImportanceMarkers { get; set; } = false;
+        public bool LowCellImportanceMarkers { get; set; } = true;
+        public bool ImportantTargetMarkers { get; set; } = true;
+        public bool CookingIngredientHints { get; set; } = true;
+    }
+
+    internal sealed class AutopilotExploreAutomationSettings
+    {
+        public bool AutoDigging { get; set; } = true;
+        public bool AutoexploreIgnoreDistantHostiles { get; set; } = true;
+        public int AutoexploreIgnoreDistantHostileRange { get; set; } = 2;
+        public bool AutoexploreStopReasonMessages { get; set; } = true;
+        public bool AutoexplorePrep { get; set; } = true;
+        public bool AutoexplorePrepReload { get; set; } = true;
+        public bool AutoexplorePrepPickup { get; set; } = true;
+        public bool AutoexplorePrepInventoryHint { get; set; } = true;
+    }
+
+    internal sealed class AutopilotNotesSafetyAutomationSettings
+    {
+        public bool ProtectedStorage { get; set; } = false;
+        public bool AutoRecordProtectedStorage { get; set; } = false;
+        public int ProtectedStorageRadius { get; set; } = 0;
+        public bool ImportantTargetJournalNotes { get; set; } = false;
+        public bool LocationNotes { get; set; } = false;
+        public bool LocationNoteRegional { get; set; } = true;
+    }
+
+    internal static class AutopilotAutomationSettings
+    {
+        private static AutopilotAutomationSettingsFile _cached;
+        private static DateTime _cachedTimestamp = DateTime.MinValue;
+
+        public static AutopilotAutomationSettingsFile Current
+        {
+            get
+            {
+                return Load();
+            }
+        }
+
+        public static int EnsureDefaultFile(bool overwriteExisting)
+        {
+            AutopilotPaths.EnsureDirectories();
+            if (!overwriteExisting && File.Exists(AutopilotPaths.AutomationSettingsFile))
+            {
+                return 0;
+            }
+
+            Save(BuildDefault());
+            return 1;
+        }
+
+        public static string BuildSummary()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            return "Pickup: " + FormatWhitelist(settings.Pickup.Whitelist)
+                + ", liquid containers=" + settings.Pickup.PickupLiquidContainers
+                + ", player dropped=" + settings.Pickup.PickupPlayerDropped
+                + ", overweight=" + settings.Pickup.OverweightAllowance.ToString("0.###", CultureInfo.InvariantCulture)
+                + "\nDisassemble: " + FormatWhitelist(settings.Disassemble.Whitelist)
+                + ", max highest bit tier=" + FormatIntAny(settings.Disassemble.MaxHighestBitTier)
+                + ", player crafted=" + settings.Disassemble.DisassemblePlayerCrafted
+                + "\nTrade buy: " + FormatWhitelist(settings.Trade.BuyWhitelist)
+                + ", buy overweight=" + settings.Trade.BuyOverweightAllowance.ToString("0.###", CultureInfo.InvariantCulture)
+                + ", reserve water=" + settings.Trade.ReserveWaterDrams
+                + "\nTrade sell: " + FormatWhitelist(settings.Trade.SellWhitelist)
+                + "\nEquipment: auto reload=" + settings.Equipment.AutoReloadEmptyWeapons
+                + ", auto charge maintenance=" + settings.Equipment.AutoChargeMaintenance
+                + ", reactive cell replacement=" + settings.Equipment.ReactiveCellReplacement
+                + ", mass psychometry prompt=" + settings.Equipment.MassPsychometryPrompt
+                + ", critical charge threshold=fixed <=1%"
+                + "\nTidy pack: auto after pickup=" + settings.Tidy.AutoTidyAfterPickup
+                + "\nInfo/wiki: local wiki action=" + settings.Info.LocalWikiItemAction
+                + ", book markers=" + settings.Info.BookImportanceMarkers
+                + ", data disk markers=" + settings.Info.DataDiskImportanceMarkers
+                + ", low cell markers=" + settings.Info.LowCellImportanceMarkers
+                + ", important target markers=" + settings.Info.ImportantTargetMarkers
+                + "\nExplore: auto digging=" + settings.Explore.AutoDigging
+                + ", prep=" + settings.Explore.AutoexplorePrep
+                + ", ignore distant hostiles=" + settings.Explore.AutoexploreIgnoreDistantHostiles
+                + ", ignore range=" + settings.Explore.AutoexploreIgnoreDistantHostileRange
+                + "\nNotes/safety: protected storage=" + settings.NotesSafety.ProtectedStorage
+                + ", auto-record storage=" + settings.NotesSafety.AutoRecordProtectedStorage
+                + ", storage radius=" + settings.NotesSafety.ProtectedStorageRadius;
+        }
+
+        public static void EditPickupWhitelist()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            if (EditWhitelist("Qud Autopilot Pickup Rules", settings.Pickup.Whitelist, includeMaxHighestBitTier: false, settings.Disassemble))
+            {
+                Save(settings);
+            }
+        }
+
+        public static void EditDisassembleWhitelist()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            if (EditWhitelist("Qud Autopilot Disassembly Rules", settings.Disassemble.Whitelist, includeMaxHighestBitTier: true, settings.Disassemble))
+            {
+                Save(settings);
+            }
+        }
+
+        public static void EditBuyWhitelist()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            if (EditWhitelist("Qud Autopilot Buy Rules", settings.Trade.BuyWhitelist, includeMaxHighestBitTier: false, settings.Disassemble))
+            {
+                Save(settings);
+            }
+        }
+
+        public static void EditSellWhitelist()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            if (EditWhitelist("Qud Autopilot Sell Rules", settings.Trade.SellWhitelist, includeMaxHighestBitTier: false, settings.Disassemble))
+            {
+                Save(settings);
+            }
+        }
+
+        public static void TogglePickupPlayerDropped()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            settings.Pickup.PickupPlayerDropped = !settings.Pickup.PickupPlayerDropped;
+            Save(settings);
+        }
+
+        public static void TogglePickupLiquidContainers()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            settings.Pickup.PickupLiquidContainers = !settings.Pickup.PickupLiquidContainers;
+            Save(settings);
+        }
+
+        public static void ToggleDisassemblePlayerCrafted()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            settings.Disassemble.DisassemblePlayerCrafted = !settings.Disassemble.DisassemblePlayerCrafted;
+            Save(settings);
+        }
+
+        public static void SetPickupOverweightAllowance()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            double value;
+            if (AskDouble(
+                "Pickup overweight allowance. 0 means no overweight; 0.1 allows 10%.",
+                settings.Pickup.OverweightAllowance,
+                out value))
+            {
+                settings.Pickup.OverweightAllowance = ClampAllowance(value);
+                Save(settings);
+            }
+        }
+
+        public static void SetBuyOverweightAllowance()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            double value;
+            if (AskDouble(
+                "Buy overweight allowance. 0 means no overweight; 0.2 allows 20%.",
+                settings.Trade.BuyOverweightAllowance,
+                out value))
+            {
+                settings.Trade.BuyOverweightAllowance = ClampAllowance(value);
+                Save(settings);
+            }
+        }
+
+        public static void SetReserveWaterDrams()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            string input = Popup.AskString(
+                "Reserve water drams for trade planning. This is kept outside the save.",
+                Default: settings.Trade.ReserveWaterDrams.ToString(CultureInfo.InvariantCulture),
+                MaxLength: 8,
+                ReturnNullForEscape: true);
+            if (input == null)
+            {
+                return;
+            }
+
+            int value;
+            if (!int.TryParse(input.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out value))
+            {
+                Popup.Show("Invalid water reserve. Use an integer such as 64.");
+                return;
+            }
+
+            settings.Trade.ReserveWaterDrams = Math.Max(0, value);
+            Save(settings);
+        }
+
+        public static void ToggleAutoReloadEmptyWeapons()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            settings.Equipment.AutoReloadEmptyWeapons = !settings.Equipment.AutoReloadEmptyWeapons;
+            Save(settings);
+        }
+
+        public static void ToggleAutoChargeMaintenance()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            settings.Equipment.AutoChargeMaintenance = !settings.Equipment.AutoChargeMaintenance;
+            Save(settings);
+        }
+
+        public static void ToggleReactiveCellReplacement()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            settings.Equipment.ReactiveCellReplacement = !settings.Equipment.ReactiveCellReplacement;
+            Save(settings);
+        }
+
+        public static void ToggleMassPsychometryPrompt()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            settings.Equipment.MassPsychometryPrompt = !settings.Equipment.MassPsychometryPrompt;
+            Save(settings);
+        }
+
+        public static void ToggleAutoTidyAfterPickup()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            settings.Tidy.AutoTidyAfterPickup = !settings.Tidy.AutoTidyAfterPickup;
+            Save(settings);
+        }
+
+        public static void ToggleLocalWikiItemAction()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            settings.Info.LocalWikiItemAction = !settings.Info.LocalWikiItemAction;
+            Save(settings);
+        }
+
+        public static void ToggleBookImportanceMarkers()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            settings.Info.BookImportanceMarkers = !settings.Info.BookImportanceMarkers;
+            Save(settings);
+        }
+
+        public static void ToggleDataDiskImportanceMarkers()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            settings.Info.DataDiskImportanceMarkers = !settings.Info.DataDiskImportanceMarkers;
+            Save(settings);
+        }
+
+        public static void ToggleLiquidContainerImportanceMarkers()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            settings.Info.LiquidContainerImportanceMarkers = !settings.Info.LiquidContainerImportanceMarkers;
+            Save(settings);
+        }
+
+        public static void ToggleLowCellImportanceMarkers()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            settings.Info.LowCellImportanceMarkers = !settings.Info.LowCellImportanceMarkers;
+            Save(settings);
+        }
+
+        public static void ToggleImportantTargetMarkers()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            settings.Info.ImportantTargetMarkers = !settings.Info.ImportantTargetMarkers;
+            Save(settings);
+        }
+
+        public static void ToggleCookingIngredientHints()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            settings.Info.CookingIngredientHints = !settings.Info.CookingIngredientHints;
+            Save(settings);
+        }
+
+        public static void ToggleAutoDigging()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            settings.Explore.AutoDigging = !settings.Explore.AutoDigging;
+            Save(settings);
+        }
+
+        public static void ToggleAutoexplorePrep()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            settings.Explore.AutoexplorePrep = !settings.Explore.AutoexplorePrep;
+            Save(settings);
+        }
+
+        public static void ToggleAutoexplorePrepReload()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            settings.Explore.AutoexplorePrepReload = !settings.Explore.AutoexplorePrepReload;
+            Save(settings);
+        }
+
+        public static void ToggleAutoexplorePrepPickup()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            settings.Explore.AutoexplorePrepPickup = !settings.Explore.AutoexplorePrepPickup;
+            Save(settings);
+        }
+
+        public static void ToggleAutoexplorePrepInventoryHint()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            settings.Explore.AutoexplorePrepInventoryHint = !settings.Explore.AutoexplorePrepInventoryHint;
+            Save(settings);
+        }
+
+        public static void ToggleAutoexploreIgnoreDistantHostiles()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            settings.Explore.AutoexploreIgnoreDistantHostiles = !settings.Explore.AutoexploreIgnoreDistantHostiles;
+            Save(settings);
+        }
+
+        public static void ToggleAutoexploreStopReasonMessages()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            settings.Explore.AutoexploreStopReasonMessages = !settings.Explore.AutoexploreStopReasonMessages;
+            Save(settings);
+        }
+
+        public static void SetAutoexploreIgnoreDistantHostileRange()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            string input = Popup.AskString(
+                "Distance beyond which non-targeting hostiles may be ignored by autoexplore.",
+                Default: settings.Explore.AutoexploreIgnoreDistantHostileRange.ToString(CultureInfo.InvariantCulture),
+                MaxLength: 4,
+                ReturnNullForEscape: true);
+            if (input == null)
+            {
+                return;
+            }
+
+            int value;
+            if (!int.TryParse(input.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out value))
+            {
+                Popup.Show("Invalid range. Use an integer such as 2, 4, or 8.");
+                return;
+            }
+
+            settings.Explore.AutoexploreIgnoreDistantHostileRange = Math.Max(1, Math.Min(30, value));
+            Save(settings);
+        }
+
+        public static void AppendPickupRules(List<AutopilotItemRule> rules)
+        {
+            AutopilotPickupAutomationSettings settings = Current.Pickup;
+            AppendSimpleRules(rules, "simple_pickup", "pickup", settings.Whitelist, -1);
+            if (settings.PickupLiquidContainers)
+            {
+                AutopilotItemRule liquid = new AutopilotItemRule
+                {
+                    Id = "simple_pickup_liquid_containers"
+                };
+                liquid.PartsAny.Add("LiquidVolume");
+                rules.Add(liquid);
+            }
+        }
+
+        public static void AppendDisassembleRules(List<AutopilotItemRule> rules)
+        {
+            AutopilotDisassembleAutomationSettings settings = Current.Disassemble;
+            AppendSimpleRules(rules, "simple_disassemble", "disassemble", settings.Whitelist, settings.MaxHighestBitTier);
+        }
+
+        public static void AppendSellRules(List<AutopilotItemRule> rules)
+        {
+            AppendSimpleRules(rules, "simple_sell", "sell", Current.Trade.SellWhitelist, -1);
+        }
+
+        public static void AppendBuyRules(List<AutopilotItemRule> rules)
+        {
+            AppendSimpleRules(rules, "simple_buy", "buy", Current.Trade.BuyWhitelist, -1);
+        }
+
+        private static AutopilotAutomationSettingsFile Load()
+        {
+            try
+            {
+                AutopilotPaths.EnsureDirectories();
+                if (!File.Exists(AutopilotPaths.AutomationSettingsFile))
+                {
+                    Save(BuildDefault());
+                }
+
+                DateTime timestamp = File.GetLastWriteTimeUtc(AutopilotPaths.AutomationSettingsFile);
+                if (_cached != null && timestamp == _cachedTimestamp)
+                {
+                    return _cached;
+                }
+
+                AutopilotAutomationSettingsFile settings = JsonConvert.DeserializeObject<AutopilotAutomationSettingsFile>(File.ReadAllText(AutopilotPaths.AutomationSettingsFile));
+                if (settings == null)
+                {
+                    settings = BuildDefault();
+                }
+
+                Normalize(settings);
+                _cached = settings;
+                _cachedTimestamp = timestamp;
+                return _cached;
+            }
+            catch (Exception exception)
+            {
+                AutopilotLog.Error("Failed to load automation settings. Using defaults.", exception);
+                _cached = BuildDefault();
+                _cachedTimestamp = DateTime.MinValue;
+                return _cached;
+            }
+        }
+
+        private static void Save(AutopilotAutomationSettingsFile settings)
+        {
+            Normalize(settings);
+            AutopilotPaths.EnsureDirectories();
+            File.WriteAllText(AutopilotPaths.AutomationSettingsFile, JsonConvert.SerializeObject(settings, Formatting.Indented) + Environment.NewLine);
+            _cached = settings;
+            _cachedTimestamp = File.GetLastWriteTimeUtc(AutopilotPaths.AutomationSettingsFile);
+            AutopilotLog.Info("Automation settings saved: " + AutopilotPaths.AutomationSettingsFile);
+        }
+
+        private static AutopilotAutomationSettingsFile BuildDefault()
+        {
+            return new AutopilotAutomationSettingsFile();
+        }
+
+        private static void Normalize(AutopilotAutomationSettingsFile settings)
+        {
+            if (settings.Pickup == null)
+            {
+                settings.Pickup = new AutopilotPickupAutomationSettings();
+            }
+            if (settings.Pickup.Whitelist == null)
+            {
+                settings.Pickup.Whitelist = new AutopilotSimpleWhitelist();
+            }
+            NormalizeWhitelist(settings.Pickup.Whitelist);
+            settings.Pickup.OverweightAllowance = ClampAllowance(settings.Pickup.OverweightAllowance);
+
+            if (settings.Disassemble == null)
+            {
+                settings.Disassemble = new AutopilotDisassembleAutomationSettings();
+            }
+            if (settings.Disassemble.Whitelist == null)
+            {
+                settings.Disassemble.Whitelist = new AutopilotSimpleWhitelist();
+            }
+            NormalizeWhitelist(settings.Disassemble.Whitelist);
+
+            if (settings.Trade == null)
+            {
+                settings.Trade = new AutopilotTradeAutomationSettings();
+            }
+            if (settings.Trade.BuyWhitelist == null)
+            {
+                settings.Trade.BuyWhitelist = new AutopilotSimpleWhitelist();
+            }
+            if (settings.Trade.SellWhitelist == null)
+            {
+                settings.Trade.SellWhitelist = new AutopilotSimpleWhitelist();
+            }
+            NormalizeWhitelist(settings.Trade.BuyWhitelist);
+            NormalizeWhitelist(settings.Trade.SellWhitelist);
+            settings.Trade.BuyOverweightAllowance = ClampAllowance(settings.Trade.BuyOverweightAllowance);
+            settings.Trade.ReserveWaterDrams = Math.Max(0, settings.Trade.ReserveWaterDrams);
+
+            if (settings.Equipment == null)
+            {
+                settings.Equipment = new AutopilotEquipmentAutomationSettings();
+            }
+            settings.Equipment.ChargeLowThreshold = Math.Max(0, Math.Min(100, settings.Equipment.ChargeLowThreshold));
+            settings.Equipment.ChargeMinGain = Math.Max(0, Math.Min(100, settings.Equipment.ChargeMinGain));
+
+            if (settings.Tidy == null)
+            {
+                settings.Tidy = new AutopilotTidyAutomationSettings();
+            }
+
+            if (settings.Info == null)
+            {
+                settings.Info = new AutopilotInfoAutomationSettings();
+            }
+
+            if (settings.Explore == null)
+            {
+                settings.Explore = new AutopilotExploreAutomationSettings();
+            }
+            settings.Explore.AutoexploreIgnoreDistantHostileRange = Math.Max(1, Math.Min(30, settings.Explore.AutoexploreIgnoreDistantHostileRange));
+
+            if (settings.NotesSafety == null)
+            {
+                settings.NotesSafety = new AutopilotNotesSafetyAutomationSettings();
+            }
+            settings.NotesSafety.ProtectedStorageRadius = Math.Max(0, Math.Min(10, settings.NotesSafety.ProtectedStorageRadius));
+        }
+
+        private static void NormalizeWhitelist(AutopilotSimpleWhitelist whitelist)
+        {
+            if (whitelist.Blueprint == null)
+            {
+                whitelist.Blueprint = new List<string>();
+            }
+            if (whitelist.Bits == null)
+            {
+                whitelist.Bits = new List<string>();
+            }
+            whitelist.Blueprint = CleanList(whitelist.Blueprint);
+            whitelist.Bits = CleanList(whitelist.Bits);
+        }
+
+        private static bool EditWhitelist(string title, AutopilotSimpleWhitelist whitelist, bool includeMaxHighestBitTier, AutopilotDisassembleAutomationSettings disassemble)
+        {
+            bool changed = false;
+            while (true)
+            {
+                List<string> options = new List<string>
+                {
+                    "Set blueprint allowlist: " + FormatList(whitelist.Blueprint),
+                    "Set bits allowlist: " + FormatList(whitelist.Bits),
+                    "Set tier range: " + FormatTier(whitelist),
+                    "Clear this simple whitelist"
+                };
+
+                if (includeMaxHighestBitTier)
+                {
+                    options.Add("Set max highest bit tier: " + FormatIntAny(disassemble.MaxHighestBitTier));
+                }
+                options.Add("Done");
+
+                int choice = Popup.PickOption(
+                    Title: title,
+                    Intro: "These are simple whitelist rules. Existing advanced JSON rules are preserved.",
+                    Options: options.ToArray());
+
+                if (choice == 0)
+                {
+                    string input = Popup.AskString(
+                        "Blueprint IDs. Use commas for names with spaces, for example: Desert Rifle, Steel Dagger",
+                        Default: JoinList(whitelist.Blueprint),
+                        MaxLength: 500,
+                        ReturnNullForEscape: true);
+                    if (input != null)
+                    {
+                        whitelist.Blueprint = ParseList(input);
+                        changed = true;
+                    }
+                }
+                else if (choice == 1)
+                {
+                    string input = Popup.AskString(
+                        "Tinker bits. Use comma or space separated values, for example: A B C or ABC.",
+                        Default: JoinList(whitelist.Bits),
+                        MaxLength: 100,
+                        ReturnNullForEscape: true);
+                    if (input != null)
+                    {
+                        whitelist.Bits = ParseList(input);
+                        changed = true;
+                    }
+                }
+                else if (choice == 2)
+                {
+                    string input = Popup.AskString(
+                        "Tier range. Blank means any; 2 means max tier 2; 1-3 means tier 1 through 3.",
+                        Default: FormatTierInput(whitelist),
+                        MaxLength: 20,
+                        ReturnNullForEscape: true);
+                    if (input != null && SetTierRange(whitelist, input))
+                    {
+                        changed = true;
+                    }
+                }
+                else if (choice == 3)
+                {
+                    whitelist.Blueprint.Clear();
+                    whitelist.Bits.Clear();
+                    whitelist.MinTier = -1;
+                    whitelist.MaxTier = -1;
+                    changed = true;
+                }
+                else if (includeMaxHighestBitTier && choice == 4)
+                {
+                    string input = Popup.AskString(
+                        "Highest bit tier allowed for simple disassembly. Blank means any; 0 allows items with no numeric bit tier; 4 allows up to tier 4.",
+                        Default: disassemble.MaxHighestBitTier < 0 ? string.Empty : disassemble.MaxHighestBitTier.ToString(CultureInfo.InvariantCulture),
+                        MaxLength: 8,
+                        ReturnNullForEscape: true);
+                    if (input != null)
+                    {
+                        input = input.Trim();
+                        if (input.Length == 0)
+                        {
+                            disassemble.MaxHighestBitTier = -1;
+                            changed = true;
+                        }
+                        else
+                        {
+                            int parsed;
+                            if (int.TryParse(input, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed))
+                            {
+                                disassemble.MaxHighestBitTier = Math.Max(0, parsed);
+                                changed = true;
+                            }
+                            else
+                            {
+                                Popup.Show("Invalid highest bit tier. Use an integer such as 4.");
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    return changed;
+                }
+            }
+        }
+
+        private static void AppendSimpleRules(List<AutopilotItemRule> rules, string prefix, string action, AutopilotSimpleWhitelist whitelist, int maxHighestBitTier)
+        {
+            if (rules == null || whitelist == null)
+            {
+                return;
+            }
+
+            if (whitelist.IsEmpty)
+            {
+                return;
+            }
+
+            AutopilotItemRule rule = BuildRule(prefix + "_combined", maxHighestBitTier);
+            if (whitelist.Blueprint != null && whitelist.Blueprint.Count > 0)
+            {
+                for (int i = 0; i < whitelist.Blueprint.Count; i++)
+                {
+                    rule.BlueprintEquals.Add(whitelist.Blueprint[i]);
+                }
+            }
+
+            if (whitelist.Bits != null && whitelist.Bits.Count > 0)
+            {
+                AddBits(rule.BitsAny, whitelist.Bits);
+            }
+
+            if (whitelist.MinTier >= 0 || whitelist.MaxTier >= 0)
+            {
+                rule.MinTier = whitelist.MinTier;
+                rule.MaxTier = whitelist.MaxTier;
+            }
+
+            rules.Add(rule);
+        }
+
+        private static AutopilotItemRule BuildRule(string id, int maxHighestBitTier)
+        {
+            return new AutopilotItemRule
+            {
+                Id = id,
+                MaxHighestBitTier = maxHighestBitTier
+            };
+        }
+
+        private static void AddBits(List<char> target, List<string> values)
+        {
+            for (int i = 0; i < values.Count; i++)
+            {
+                string value = values[i];
+                if (string.IsNullOrEmpty(value))
+                {
+                    continue;
+                }
+                for (int j = 0; j < value.Length; j++)
+                {
+                    char c = value[j];
+                    if (!char.IsWhiteSpace(c) && c != ',')
+                    {
+                        target.Add(c);
+                    }
+                }
+            }
+        }
+
+        private static bool AskDouble(string prompt, double current, out double value)
+        {
+            value = current;
+            string input = Popup.AskString(
+                prompt,
+                Default: current.ToString("0.###", CultureInfo.InvariantCulture),
+                MaxLength: 16,
+                ReturnNullForEscape: true);
+            if (input == null)
+            {
+                return false;
+            }
+
+            if (!double.TryParse(input.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value))
+            {
+                Popup.Show("Invalid number. Use a decimal such as 0, 0.1, or 0.2.");
+                return false;
+            }
+            return true;
+        }
+
+        private static double ClampAllowance(double value)
+        {
+            if (double.IsNaN(value) || double.IsInfinity(value))
+            {
+                return 0.0;
+            }
+            if (value < 0.0)
+            {
+                return 0.0;
+            }
+            if (value > 2.0)
+            {
+                return 2.0;
+            }
+            return value;
+        }
+
+        private static List<string> ParseList(string input)
+        {
+            List<string> result = new List<string>();
+            if (string.IsNullOrWhiteSpace(input))
+            {
+                return result;
+            }
+
+            char[] separators = input.IndexOf(',') >= 0
+                ? new char[] { ',' }
+                : new char[] { ' ', '\t', '\r', '\n' };
+            string[] tokens = input.Split(separators, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < tokens.Length; i++)
+            {
+                string token = tokens[i].Trim();
+                if (token.Length > 0)
+                {
+                    result.Add(token);
+                }
+            }
+            return CleanList(result);
+        }
+
+        private static bool SetTierRange(AutopilotSimpleWhitelist whitelist, string input)
+        {
+            input = input == null ? string.Empty : input.Trim();
+            if (input.Length == 0)
+            {
+                whitelist.MinTier = -1;
+                whitelist.MaxTier = -1;
+                return true;
+            }
+
+            string[] parts = input.Split(new char[] { '-' }, StringSplitOptions.RemoveEmptyEntries);
+            int min = -1;
+            int max = -1;
+            if (parts.Length == 1)
+            {
+                if (!int.TryParse(parts[0].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out max))
+                {
+                    Popup.Show("Invalid tier. Use 2 or 1-3.");
+                    return false;
+                }
+            }
+            else if (parts.Length == 2)
+            {
+                if (!int.TryParse(parts[0].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out min)
+                    || !int.TryParse(parts[1].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out max))
+                {
+                    Popup.Show("Invalid tier range. Use 1-3.");
+                    return false;
+                }
+            }
+            else
+            {
+                Popup.Show("Invalid tier range. Use 2 or 1-3.");
+                return false;
+            }
+
+            whitelist.MinTier = min < 0 ? -1 : min;
+            whitelist.MaxTier = max < 0 ? -1 : max;
+            return true;
+        }
+
+        private static List<string> CleanList(List<string> values)
+        {
+            List<string> result = new List<string>();
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (values == null)
+            {
+                return result;
+            }
+
+            for (int i = 0; i < values.Count; i++)
+            {
+                string value = values[i] == null ? string.Empty : values[i].Trim();
+                if (value.Length > 0 && seen.Add(value))
+                {
+                    result.Add(value);
+                }
+            }
+            return result;
+        }
+
+        private static string FormatWhitelist(AutopilotSimpleWhitelist whitelist)
+        {
+            if (whitelist == null || whitelist.IsEmpty)
+            {
+                return "<empty>";
+            }
+
+            return "blueprint=" + FormatList(whitelist.Blueprint)
+                + ", bits=" + FormatList(whitelist.Bits)
+                + ", tier=" + FormatTier(whitelist);
+        }
+
+        private static string FormatList(List<string> values)
+        {
+            if (values == null || values.Count == 0)
+            {
+                return "<any>";
+            }
+            return JoinList(values);
+        }
+
+        private static string JoinList(List<string> values)
+        {
+            if (values == null || values.Count == 0)
+            {
+                return string.Empty;
+            }
+            return string.Join(", ", values.ToArray());
+        }
+
+        private static string FormatTier(AutopilotSimpleWhitelist whitelist)
+        {
+            string input = FormatTierInput(whitelist);
+            return input.Length == 0 ? "<any>" : input;
+        }
+
+        private static string FormatTierInput(AutopilotSimpleWhitelist whitelist)
+        {
+            if (whitelist == null || (whitelist.MinTier < 0 && whitelist.MaxTier < 0))
+            {
+                return string.Empty;
+            }
+            if (whitelist.MinTier >= 0 && whitelist.MaxTier >= 0)
+            {
+                return whitelist.MinTier.ToString(CultureInfo.InvariantCulture) + "-" + whitelist.MaxTier.ToString(CultureInfo.InvariantCulture);
+            }
+            if (whitelist.MaxTier >= 0)
+            {
+                return whitelist.MaxTier.ToString(CultureInfo.InvariantCulture);
+            }
+            return whitelist.MinTier.ToString(CultureInfo.InvariantCulture) + "-";
+        }
+
+        private static string FormatIntAny(int value)
+        {
+            return value < 0 ? "<any>" : value.ToString(CultureInfo.InvariantCulture);
+        }
+    }
+
+    internal static class AutopilotCarryLimits
+    {
+        public static bool CanAddWeight(GameObject actor, int itemWeight, double allowance, int plannedAdditionalWeight, out string reason)
+        {
+            reason = string.Empty;
+            if (actor == null)
+            {
+                reason = "no actor";
+                return false;
+            }
+
+            try
+            {
+                int current = actor.GetCarriedWeight();
+                int max = actor.GetMaxCarriedWeight();
+                if (max <= 0)
+                {
+                    return true;
+                }
+
+                double allowed = max * (1.0 + Math.Max(0.0, allowance));
+                int final = current + Math.Max(0, plannedAdditionalWeight) + Math.Max(0, itemWeight);
+                if (final <= allowed)
+                {
+                    return true;
+                }
+
+                reason = "would exceed carried weight allowance: " + final + " > " + allowed.ToString("0.###", CultureInfo.InvariantCulture)
+                    + " (current " + current + ", max " + max + ", allowance " + allowance.ToString("0.###", CultureInfo.InvariantCulture) + ")";
+                return false;
+            }
+            catch (Exception exception)
+            {
+                AutopilotLog.Debug("Could not check carry weight: " + exception.Message);
+                return true;
+            }
+        }
+
+        public static string Describe(GameObject actor, double allowance)
+        {
+            if (actor == null)
+            {
+                return "carry weight unavailable";
+            }
+
+            try
+            {
+                int current = actor.GetCarriedWeight();
+                int max = actor.GetMaxCarriedWeight();
+                double allowed = max * (1.0 + Math.Max(0.0, allowance));
+                return "current " + current + ", max " + max + ", allowed " + allowed.ToString("0.###", CultureInfo.InvariantCulture);
+            }
+            catch
+            {
+                return "carry weight unavailable";
+            }
+        }
+    }
+}
