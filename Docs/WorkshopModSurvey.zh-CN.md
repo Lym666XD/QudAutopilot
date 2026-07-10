@@ -1,6 +1,6 @@
 # 已订阅 Workshop Mod 调研
 
-更新日期：2026-07-09
+更新日期：2026-07-10
 
 本文件根据本机 Workshop 内容生成：
 
@@ -19,6 +19,28 @@
 - 近期新增订阅里，`M32's QoL` 与我们目标重叠最大：区域商人交易、自动拾取、液体集中、卸载弹药/电池、自动堆叠库存。它同时暴露了后续必须规避的风险：误交易同伴库存、自动拾取从临时储物箱拿回东西。
 - `Sundries` 的模块化和默认关闭策略很适合我们学习；它的“批量 Psychometry”“忽略 tinkering mod 的 scrap 匹配”“阻止 Take All 拿垃圾”值得加入 backlog。
 - 社区反复提到的痛点集中在库存/交易、自动拾取/区域战利品、自动拆解、自动装弹、自动挖掘和日志降噪。
+
+## 与 Qud Autopilot 当前功能对照（2026-07-10）
+
+本轮额外查看了线上 Workshop 页面/评论，并结合本地源码对比。结论是：`Qud Autopilot` 已经覆盖了 M32/QudUX/Sundries/Manage Liquids/Zone Loot List 的大部分非战斗 QoL 方向，但实现策略更保守：统一菜单、外部 JSON、运行时 patch，不默认给玩家、NPC、物品或 game system 写入我们的自定义持久化类型。
+
+| 功能领域 | Workshop 对标 | Qud Autopilot 当前状态 | 差异/风险 | 后续建议 |
+|---|---|---|---|---|
+| 统一入口 / 少按键 | `Caves of Quick Menu`、`QudUX` | 已实现 `QudAutopilot_OpenMenu` 主菜单，大部分功能开关和执行入口在菜单内，Options 只保留全局/日志/安全项。 | Quick Menu/QudUX 使用玩家 listener part；我们继续用 Harmony 命令路由。 | 保持少按键策略；后续只把真正高频的一步动作留快捷键。 |
+| 自动拾取 / 区域拾荒 | `QudUX`、`Autoget Anything`、`Zone Loot List`、`M32's QoL`、`Pick That Up!`、`Autoget Blacklist` | 已实现 nearby/zone pickup、原版 autoget hook、铜线拾取、zone loot browser、规则编辑、玩家掉落物/超重/液体容器策略。 | M32 评论区有“autoloot 从玩家箱子拿回物品”风险；Zone Loot List 用 beacon part。我们默认跳过容器、owned、creature、stasis，并用运行时 AutoAct。 | 继续简化规则 UI；Tidy Pack 自动触发改成长间隔/低频策略，不在每次拾取后触发。 |
+| 自动拆解 | `Auto Disassemble Rifles`、`Sundries`、`Recoverable Item Mod Bits` | 已实现手动/拾取后自动拆解、最高 bit tier 保护、robot limb / modded item scrap key 归一、规则 dry-run。 | XML 把物品标 scrap 的方案简单但会改全局规则；我们用外部 JSON，不写原版 scrap toggle 到存档。 | 继续 polish 拆解规则 UI；把 disassembly candidates 测试放在拆解模块，不放 Tidy Pack。 |
+| 自动交易 / 待售 / 购买 | `M32's QoL`、`Shopping List`、`Zone Loot List` | 已实现 Trade UI 一键选择出售/购买候选、Zone Trade 安全商人浏览、sell/buy 白名单、保留水和超重策略提示；不自动确认交易。 | M32 zone trade 评论区有误含同伴库存风险；Shopping List 持久化购物清单不适合默认照搬。 | 增加更像购物清单的目标匹配和水量 reserve 执行；保留“只选择、不成交”的安全边界。 |
+| 液体 / 堆叠 / Tidy Pack | `Manage Liquids`、`Consolidate Liquids`、`Fluid Storage`、`M32's QoL` | 已实现纯液体集中、reserve、液体电池填充、危险液体排除、Safe Stack，并合并为 Tidy Pack。 | M32 评论区近期有液体容器堆叠导致容量/饮用异常的反馈；混合液体整理风险高。 | 不做混合液体合并；自动 Tidy Pack 触发改成长冷却，例如每日或睡眠/切区后再讨论。 |
+| 装备维护 | `Automatically Reload`、`M32's QoL` | 已实现反应式装弹、手动装弹、卸载全部、低电量自动换背包中最高电量兼容 cell、手动充能。 | 不做 ammo recovery；它会影响平衡。 | 继续保持装备维护为低风险自动化；更多设备只靠实测补边界。 |
+| Psychometry / 烹饪 | `Sundries`、`QudUX` | 已实现 Sundries 风格主动 Psychometry 时批量确认、烹饪食材效果提示。 | 批量学习会改变原版已学 recipe 状态，但不写我们的自定义 part。 | 后续只做 UI polish，不默认后台自动触发。 |
+| 信息 / 本地 Wiki | `Let Me Wiki That For You`、`Show Weapon, Item Stats`、`Highlight unread`、`QudUX` | 已实现本地 blueprint/XML 面板、item action 入口、武器/弹匣/电池/液体/parts/tags 信息、未读书/未学盘/低电量/重要目标标记。 | 仍不是网络 wiki；现代 Look UI 深度入口还可以更自然。 | 继续做 item action / Look UI polish，默认保持本地 XML 而非网络链接。 |
+| 重要目标 / 位置 note | `You Spot a Legendary!`、`Automatic Player Location Note`、`Parasang Region` | 已实现运行时 importance markers、可选重要目标 journal note、可选当前位置 note、parasang 3x3 标记。 | `You Spot a Legendary!` 给 `GivesRep` 对象加 part；我们不照搬。Journal note 是原版持久内容，所以默认关闭。 | 继续增强 `[quest]`、`[trainer]`、`[restocks]` 的可靠信号；note 功能维持 opt-in。 |
+| 自动探索 | `Autoexplore+` | 已实现远处非追击额外感官 hostile 不打断探索、停止原因日志、autoexplore 前轻量准备。 | Autoexplore+ 评论里有“不生效”反馈，说明诊断很重要。 | 加更多 stop reason 解释和测试材料。 |
+| 自动挖掘 | `Auto Digging Tool` | 当前安全暂停：只保留 carried Drill 工具检测和日志，不再 patch `PathAsBurrower`，不再临时添加 `Digging` part。 | Auto Digging Tool 作者评论也提到“不加 Drill part / 直接 Dig ability”效果不好；我们旧实现会反复授予 `Dig` ability。 | 下一版改成“玩家撞墙时用背包挖掘工具对墙执行一次等价挖掘动作并耗费一回合”。 |
+| 日志降噪 | `You Pass by.. Nothing!`、`Sundries` | 已实现 Qud Autopilot 自身日志折叠和自动化摘要。 | 目前还没有完全 patch 原版 message log 的 watervine / blocked path 等重复文本。 | 参考 `You Pass by.. Nothing!` 做可选原版消息过滤，但必须避免隐藏危险消息。 |
+| 自动战斗 | `Automated fight and movement` | 暂缓。 | 战斗托管和平衡/误伤风险高。 | Milestone 9 暂不做，等非战斗功能稳定后再说。 |
+
+当前最大的差距不是“功能有没有”，而是四个工程化问题：规则菜单仍偏复杂、Trade UI 买卖还需要更多实测、auto-dig 需要无 part 的直接挖墙实现、原版重复 message log 还没真正过滤。
 
 ## 新增订阅项重点
 

@@ -1,12 +1,12 @@
 # Qud Autopilot 开发目标
 
-更新日期：2026-07-09
+更新日期：2026-07-10
 
 本文档是 `Qud Autopilot` 的开发约束、功能路线图和参考 mod 评估。目标不是照搬现有 Workshop mod，而是把自动化和 quality-of-life 功能统一到一个可配置、可卸载、尽量不污染存档的本地 mod 中。
 
 ## 当前实现状态
 
-截至 2026-07-09，本地 `Qud Autopilot` 已经完成这些基础模块：
+截至 2026-07-10，本地 `Qud Autopilot` 已经完成这些基础模块：
 
 - 无持久化命令路由：`CommandEvent.Send` Harmony patch 负责拦截主菜单和 Trade UI 命令，不给新存档默认安装玩家 command listener part。
 - 统一命令菜单：`QudAutopilot_OpenMenu` 用一个弹窗入口访问状态、安全报告、受保护储物容器、拾取、拆解、装弹、卸载、出售、库存建议、Safe Stack、液体整理、审计和日志命令。
@@ -42,6 +42,7 @@
 - 自动探索中断规则和停止原因：默认开启；patch `ExtraHostilePerceptionEvent.Check`，额外感官发现的远处非追击 hostile 不打断 autoexplore；未忽略的 hostile 感知会显示/记录原因；不给玩家添加 listener part。
 - 自动探索前整理：默认开启；按下 `CmdAutoExplore` 前可选执行安全装弹、附近 pickup 白名单和轻量库存提示，不给玩家添加 part。
 - 自动挖掘：当前安全暂停；保留已识别 `Drill` part 工具检测，但不再 patch `PathAsBurrower` 或临时加 `Digging` part，后续改成直接撞墙挖掘动作。
+- Git 仓库卫生：仓库已连接 `origin`；运行日志、`Config/state`、`.DS_Store` 和本地构建/反编译产物应忽略，不再作为后续提交内容。
 - 基础 preview UI：拆解、拾取、区域拾取、区域战利品浏览器、装弹、卸载、出售预览和库存建议器会显示游戏内弹窗列表，同时继续写完整日志。
 - 结构化 preview UI：只读浏览背包/装备、拆解候选、待售候选和库存建议列表，支持文本过滤、排序、选中查看详情，并可跳到本地 blueprint/XML 面板。
 - Test matrix helper：报告当前地点、库存/区域测试材料、主要开关、安全状态、footprint audit 摘要和下一步手动验证建议；提供 final validation wizard 批量引导剩余非暂缓实测项；可把手动 pass/fail/blocked 结果记录到外部 `test_matrix.json`，汇总剩余 milestone 是否已有最新 pass 证据，导出验证 markdown，并在证据齐全且确认后安全回填三条非暂缓实测 milestone。
@@ -445,6 +446,27 @@ QudUX 是最值得参考的 UX mod，但它的默认架构不适合我们的“�
 | Parasang Region | 本地 manifest 版本 1.1.0；小型 `Zone.DisplayName` patch，可在 lost 时隐藏，可要求 Mind's Compass。 | 自动位置 note 和区域拾取 UI 可复用 9 宫格区域标记。 |
 | submodule-management | Workshop 描述明确已 deprecated，因为本体已有等价功能，不再更新。 | 不作为依赖；如果要条件加载 XML，使用本体 mod manifest 能力。 |
 
+## 2026-07-10 Workshop 对照后的路线修订
+
+当前对照结论：`Qud Autopilot` 不需要继续追求“把每个单独 Workshop mod 都照搬一遍”，而是应该保持统一菜单、外部规则和卸载安全，把重叠功能收敛成少数稳定模块。
+
+近期优先级：
+
+1. 仓库卫生和分发：日志、`Config/state`、`.DS_Store`、本地构建/反编译产物不能继续跟踪；这些只属于本机测试环境。
+2. 规则菜单降复杂度：自动拾取、自动拆解、自动交易仍然是唯一需要玩家规则系统的三类模块；pickup/disassemble/buy/sell 的 preview 来源和实际执行要保持一致。
+3. Auto-dig 改为无 part 方案：不再使用 `PathAsBurrower`、`AllowDigging` 或临时 `Digging` part；下一步只做“撞墙时读取 carried Drill 工具并对目标墙执行一次等价挖掘动作”。
+4. Tidy Pack 自动触发降频：不再每次拾取后自动运行。候选触发点是每日一次、睡眠/长休后、切区后、或玩家主动菜单执行；具体间隔需要再测试后决定。
+5. Trade 模块实测：保留“不自动成交”的边界，下一步验证 sell/buy 选择数量、totals 刷新、保留水提示和 Zone Trade 安全过滤。
+6. 原版 message log 降噪：参考 `You Pass by.. Nothing!` 过滤 watervine/blocked path 等重复消息，但必须做成独立开关，避免吞掉危险提示。
+7. 本地 XML/Wiki 和 importance markers polish：继续完善 item action / Look 入口，增强 `[quest]`、`[trainer]`、`[restocks]` 信号可靠性。
+
+明确暂不做：
+
+- ammo recovery：用户已确认影响平衡，删除目标。
+- 混合液体合并：收益低，风险高。
+- Steam Deck 特化：用户当前无法测试。
+- Milestone 9 自动战斗：暂缓，等非战斗 QoL 稳定后再讨论。
+
 ## 社区需求和新增建议
 
 这些来自 Workshop 描述/评论、本地源码阅读、Steam Community 和 Reddit，适合纳入 backlog：
@@ -484,17 +506,17 @@ QudUX 是最值得参考的 UX mod，但它的默认架构不适合我们的“�
 
 ### 第一优先级：完善当前已做模块
 
-1. 给自动拾取/拆解/装弹增加结构化 dry-run UI：按规则分组、排序/过滤、显示预计重量变化和 bits 收益。
-2. 扩展规则 profile：给 `minimal-safe`、`tinker`、`rifle-looter`、`merchant-run` 补更完整的默认模板。
-3. 给规则 JSON 增加 profile：`tinker`、`rifle-looter`、`merchant-run`、`minimal-safe`，方便快速切换。
-4. 继续强化区域拾取的 M32 风险保护：不拿容器内物品、不拿 owned 物、不拿玩家丢弃物、不拿同伴库存。
+1. 简化自动拾取/拆解/交易的规则菜单和 preview 来源，让玩家能清楚看到“哪些真实物品会被处理、为什么”。
+2. 继续强化区域拾取的 M32 风险保护：不拿容器内物品、不拿 owned 物、不拿同伴库存；玩家掉落物是否拾取保持显式开关。
+3. Trade UI 买入/卖出和 Zone Trade 进游戏实测：确认选择数量、totals 刷新、退出交易后状态正常。
+4. 原版 message log 降噪：先只做可选低风险过滤，不影响警告、战斗、敌人和危险提示。
 
 ### 第二优先级：库存/交易批处理
 
-1. `Vendor Junk` 增强：待售标记、Trade UI 刷新实测、候选列表 UI 和商人差价提示。
-2. `Safe Stack` polish：实际游戏验证、可选自动触发、结构化分组 UI。
-3. `Drop/Keep Advisor` polish：水滴等价、预计 bits 收益、可操作规则编辑入口。
-4. `Unload All` polish：结构化预览 UI、更多 ammo/cell 示例规则和实际游戏验证。
+1. `Vendor Junk` / `Buy` 增强：更像 Shopping List 的目标匹配、保留水执行、候选列表解释。
+2. `Tidy Pack` 自动触发重做：改成长间隔/低频触发；不再在每次拾取后运行。
+3. `Safe Stack` polish：继续排除液体容器、普通容器、有 cell 物品和 artifact，避免 M32 那类堆叠副作用。
+4. `Unload All` polish：补更多 ammo/cell 示例规则和实际游戏验证。
 
 ### 第三优先级：信息增强和液体 polish
 
@@ -505,7 +527,7 @@ QudUX 是最值得参考的 UX mod，但它的默认架构不适合我们的“�
 ### 第四优先级：更高风险自动化
 
 1. 自动探索增强：远处低威胁敌人不打断、显示停止原因、支持安全继续。
-2. 自动挖掘：改成撞墙时用背包挖掘工具直接处理目标墙，不给玩家/武器加 part。
+2. 自动挖掘：改成撞墙时用背包挖掘工具直接处理目标墙，不给玩家/武器加 part，不授予 `Dig` ability。
 3. 一步自动战斗：当前暂缓；恢复后只执行单步安全动作，先做近战/装弹/射击，再加入技能规则。
 4. 位置 note、批量 Psychometry 和重要目标 note 的进游戏实测与 UI polish。
 
@@ -513,11 +535,12 @@ QudUX 是最值得参考的 UX mod，但它的默认架构不适合我们的“�
 
 从当前代码状态开始，建议按这个顺序继续：
 
-1. `Phase 1 polish`：补自动拾取/拆解/区域拾取的结构化 dry-run UI、规则分组、配置 profile。
-2. `Phase 2A`：烹饪提示进游戏验证、未读/未学/低电量/重要目标标记 polish、现代 Look UI 深度接入。
-3. `Phase 2B`：Safe Stack、液体整理、Trade UI 出售、位置 note 和 Unload All 的实测/polish。
-4. `Phase 3`：自动探索/自动挖掘进游戏验证。
-5. `Phase 4`：一步自动战斗和技能规则。该阶段当前暂缓，等进游戏测试反馈后再推进。
+1. `Repository hygiene`：忽略并停止跟踪本地日志/状态；后续提交只包含源码、默认规则和文档。
+2. `Phase 1 polish`：简化自动拾取/拆解/交易规则 UI，确保 preview 与执行同源。
+3. `Phase 2A`：Trade UI 买卖、Zone Trade、本地 XML/Wiki、importance markers 进游戏实测和 polish。
+4. `Phase 2B`：Tidy Pack 自动触发改成长间隔；Safe Stack、液体整理、Unload All 继续补边界。
+5. `Phase 3`：auto-dig 无 part 直接挖墙实现，之后再做自动探索继续策略。
+6. `Phase 4`：一步自动战斗和技能规则。该阶段当前暂缓，等进游戏测试反馈后再推进。
 
 ## 暂不做或默认关闭
 

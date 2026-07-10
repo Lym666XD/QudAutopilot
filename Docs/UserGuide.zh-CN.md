@@ -61,7 +61,7 @@ Trade UI 中还有一个可选快捷键：
 常用功能开关所在位置：
 
 - `Equipment maintenance`：自动填装、自动充电维护、反应式换电池、Mass Psychometry prompt。
-- `Tidy pack`：拾取后自动整理背包。
+- `Tidy pack`：手动整理背包，以及当前仍在重设策略的拾取后自动整理开关。
 - `Information / wiki`：local wiki/XML item action 和各类 importance marker 子开关。
 - `Explore`：auto digging、autoexplore prep、远距离非锁定敌人忽略策略。
 - `Notes / safety`：受保护储物、重要目标、位置 note 和安全报告。
@@ -304,6 +304,12 @@ Apple Silicon 原生启动时，如果 `Player.log` 出现 `mprotect returned EA
 进入后可以输入文本过滤；过滤范围包括物品名、blueprint、规则 id、动作、bits 和原因。随后可按来源/动作、名称、重量、基础价值、基础价值/重量、tinker bits 或动作/规则排序。选中条目后会显示详情，也可以在 blueprint/XML 模块开启时跳到本地 XML 面板。
 
 这个浏览器不会执行拆解、出售、丢弃、堆叠或拾取。若底层模块被关闭，例如拆解模块或出售模块关闭，对应来源也会拒绝浏览，避免绕过 Options 开关。
+
+## Tidy Pack
+
+`Run Tidy Pack once` 会先集中纯液体，再执行保守 Safe Stack。它跳过液体容器、普通容器、未识别 artifact、data disk、有 cell 的物品和其他容易带状态差异的对象，避免出现 M32's QoL 评论区提到的液体容器堆叠副作用。
+
+`Auto tidy after Qud Autopilot pickup` 当前仍是过渡开关，不建议长期常开。实际测试表明拾取后立即整理太频繁，后续应改成更长间隔的触发策略，例如每日一次、睡眠/长休后、切区后，或只保留玩家主动执行。这个改动还没写进代码，测试时以手动 `Run Tidy Pack once` 为准。
 
 ## 自动充能/换电池
 

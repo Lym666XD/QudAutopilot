@@ -35,7 +35,7 @@
 需要逐项覆盖的菜单开关：
 
 - `Equipment maintenance`：`Auto reload empty weapons`、`Auto charge maintenance`、`Reactive cell replacement`、`Mass psychometry prompt`。
-- `Tidy pack`：`Auto tidy after Qud Autopilot pickup`。
+- `Tidy pack`：`Auto tidy after Qud Autopilot pickup`。该开关当前只做回归观察，不建议长期常开；自动触发策略后续会改成长间隔。
 - `Information / wiki`：`Local wiki/XML item action`、`Unread book marker`、`Unlearned data disk marker`、`Low cell marker`、`Important NPC marker`、`Cooking ingredient hints`。
 - `Explore`：`Auto digging (safe-paused)`、`Prepare before autoexplore`、`Autoexplore prep reloads`、`Autoexplore prep picks up allowlist`、`Autoexplore prep inventory hint`、`Ignore distant non-targeting hostiles`、`Show autoexplore stop reasons`。
 

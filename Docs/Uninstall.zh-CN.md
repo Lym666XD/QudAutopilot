@@ -1,6 +1,6 @@
 # Qud Autopilot 卸载说明
 
-更新日期：2026-07-09
+更新日期：2026-07-10
 
 Qud Autopilot 的默认设计目标是尽量不向存档写入自定义对象、part、effect 或 game system。当前默认模块使用 Harmony patch、少量全局 Options、运行时状态和外部 JSON/log 文件。
 
@@ -19,6 +19,8 @@ Qud Autopilot 的默认设计目标是尽量不向存档写入自定义对象、
 
 如果结果显示 `No QudAutopilot save-state footprint found`，说明扫描范围内没有发现我们的持久化痕迹。
 
+2026-07-10 本地验证结果：禁用/删除 mod 后，主存档读取和保存未崩溃，当前主存档 `ModsEnabled` 为空。旧 checkpoint 可能仍记录历史启用 mod，这不等于当前主存档卸载失败。
+
 ## 推荐卸载步骤
 
 1. 在非战斗、非自动行动中断状态保存游戏。
@@ -33,10 +35,12 @@ Qud Autopilot 的默认设计目标是尽量不向存档写入自定义对象、
 这些文件不在游戏存档里，可以按需要保留或删除：
 
 - `Config/rules/*.json`
-- `Config/state/profile.json`
+- `Config/state/*.json`
 - `Logs/QudAutopilot.log`
 
 保留配置文件不会影响游戏读取存档；它们只在 mod 存在并运行时被读取。
+
+Git 仓库中只跟踪默认规则和文档；`Config/state/`、`Logs/`、`.DS_Store` 和本地构建/反编译产物是本机运行状态，已加入 `.gitignore`。
 
 ## 可选持久化模块
 

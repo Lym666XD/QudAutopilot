@@ -15,7 +15,7 @@
 - [x] 默认 JSON 配置：`autoget.json`、`disassemble.json`、`sell.json`、`buy.json`、`unload.json`、`liquids.json`、`combat.json`、`profile.json`、`automation_settings.json`。
 - [x] 存档痕迹审计：扫描玩家、库存、装备、当前区域对象、game systems 中的 `QudAutopilot` 类型/属性。
 - [x] 基础安全扫描：自动化执行前扫描可见 hostile。
-- [ ] 进游戏实测：新建角色、保存、退出、删除 mod 后验证不崩溃。
+- [x] 进游戏实测：禁用/删除 mod 后读取并保存主存档未崩溃；日志显示当前主存档 `ModsEnabled` 为空。历史 checkpoint 可能仍保留旧启用列表，不代表当前主存档失败。
 - [x] `Prepare Uninstall` 命令：执行审计并给出删除 mod 前提示；当前默认模块无持久化清理项。
 
 ## Milestone 1：规则引擎和物品事实
@@ -125,8 +125,9 @@
 - [x] Autoexplore+ 风格中断规则：远处低威胁、未追击敌人不打断。
 - [x] 自动探索停止原因日志/提示。
 - [x] 自动探索前整理：安全装弹、拾取白名单、轻量库存提示。
-- [x] 自动挖掘：携带 pickaxe/jackhammer/drill 工具即可 autoexplore 挖墙。
-- [x] 自动挖掘不默认给玩家/武器添加持久化 part。
+- [x] 自动挖掘安全暂停：已保留 carried Drill 工具检测和日志。
+- [x] 自动挖掘不默认给玩家/武器添加持久化 part，也不再临时授予原版 `Digging` part。
+- [ ] 自动挖掘直接动作：玩家撞墙时读取背包挖掘工具，对目标墙执行一次等价挖掘动作并耗费一回合。
 - [x] 自动位置 note：原版 journal note，可选，默认关闭。
 - [x] 位置 note 清理命令。
 - [x] Parasang 9 宫格区域标记，用于位置 note 和区域拾荒提示。
@@ -164,14 +165,20 @@
 ## Milestone 11：文档和调研
 
 - [x] Workshop mod 功能清单：`WorkshopModSurvey.zh-CN.md`。
+- [x] 2026-07-10 Workshop 对照：把 M32/QudUX/Sundries/Manage Liquids/Zone Loot/Auto Digging Tool 等与当前 Qud Autopilot 功能逐项比较，并更新后续优先级。
 - [x] 开发目标文档：`DevelopmentGoals.zh-CN.md`。
 - [x] Steam Community / Reddit QoL 需求归纳。
 - [x] 新增订阅 mod 调研：M32's QoL、Sundries、Quick Menu、Recoverable Arrows、You Spot a Legendary、BetterTime 等。
-- [x] 本轮实现后同步更新本 milestone：Trade UI `Vendor Junk` 执行版、Trade UI buy selection、简化规则菜单、撤下全 blueprint 模拟入口、基础 preview UI、`Unload All` 规则过滤、`Drop/Keep Advisor` 增强、Safe Stack、液体整理、本地 blueprint 面板、Look/item action 本地 XML 入口、fuzzy 规则、profile 切换、autoget hook、铜线、规则编辑、重要目标/位置 note、批量 Psychometry、烹饪提示、自动探索中断规则、自动探索停止原因、自动探索前整理、自动挖掘、用户/卸载文档。
+- [x] 本轮实现后同步更新本 milestone：Trade UI `Vendor Junk` 执行版、Trade UI buy selection、简化规则菜单、撤下全 blueprint 模拟入口、基础 preview UI、`Unload All` 规则过滤、`Drop/Keep Advisor` 增强、Safe Stack、液体整理、本地 blueprint 面板、Look/item action 本地 XML 入口、fuzzy 规则、profile 切换、autoget hook、铜线、规则编辑、重要目标/位置 note、批量 Psychometry、烹饪提示、自动探索中断规则、自动探索停止原因、自动探索前整理、自动挖掘安全暂停、用户/卸载文档。
 - [x] 写一份用户使用说明：如何绑定菜单键、如何编辑 JSON、如何看日志。见 `UserGuide.zh-CN.md`。
 - [x] 写一份卸载说明：如何审计、如何关闭可选 journal 模块、如何删除 mod。见 `Uninstall.zh-CN.md`。
 - [x] 写一份中文测试行为文档：覆盖开关隔离、功能行为、持久化和卸载验证。见 `TestPlan.zh-CN.md`。
+- [x] Git 仓库卫生文档/配置：增加忽略规则，后续不跟踪本机日志、`Config/state`、`.DS_Store` 和本地构建/反编译产物。
 
 ## 当前建议顺序
 
 1. Trade UI 出售 / Trade UI 买入 / Zone Trade / structured preview 进游戏实测。
+2. 自动拾取、自动拆解、自动交易规则菜单继续降复杂度，保持 preview 与执行同源。
+3. Tidy Pack 自动触发改成长间隔方案，不再每次拾取后触发；具体按每日/睡眠/切区再测试决定。
+4. 自动挖掘改为无 part 的直接撞墙挖掘动作。
+5. 原版 message log 降噪做成独立开关，优先处理 watervine / blocked path 等重复低价值消息。

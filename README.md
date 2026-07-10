@@ -56,10 +56,23 @@ Current version: `0.1.0`.
 
 Default modules should not add custom objects, parts, effects, game systems, or object blueprints to saved game state. Prefer Harmony patches, runtime-only caches, and external JSON settings.
 
+## Workshop Positioning
+
+Qud Autopilot intentionally overlaps with mods such as QudUX, Sundries, M32's QoL, Manage Liquids, Zone Loot List, Automatically Reload, and Auto Digging Tool, but consolidates those ideas into one menu and one external-rule model.
+
+The main difference is persistence discipline: default modules avoid save-resident custom parts/systems/objects, and features that change vanilla save data, such as journal notes or learned recipes, are explicit opt-in/actions. Auto-digging is currently safe-paused after testing showed temporary digging parts could repeatedly grant the vanilla Dig ability.
+
+See `Docs/WorkshopModSurvey.zh-CN.md` and `Docs/DevelopmentGoals.zh-CN.md` for the current feature comparison.
+
+## Repository Hygiene
+
+Runtime files are local-only and should not be committed: `Logs/`, `Config/state/`, `.DS_Store`, build outputs, and decompilation artifacts. Default rule templates under `Config/rules/` are tracked.
+
 ## Next Modules
 
-- Smart autoget profile and blacklist.
-- Profile templates and richer in-game configuration editing.
-- Modern Look UI polish and unified configuration editing.
-- Autoexplore and auto-digging in-game verification.
+- Simplify pickup, disassembly, buy, and sell rule menus so preview and execution are easier to reason about.
+- Finish Trade UI buy/sell and Zone Trade in-game validation.
+- Redesign automatic Tidy Pack triggering as a long-interval action rather than after every pickup.
+- Implement auto-digging as a direct carried-tool wall action without adding player/weapon parts.
+- Modern Look UI polish for the local XML/wiki item action.
 - One-step combat helpers are deferred until in-game testing feedback.

@@ -1,5 +1,7 @@
 # Subscribed Workshop Mod Survey
 
+Updated: 2026-07-10
+
 Generated from local Workshop content under:
 
 `~/Library/Application Support/Steam/steamapps/workshop/content/333640`
@@ -12,6 +14,18 @@ All subscribed Workshop items scanned here are source/XML mods. No `.dll` files 
 - Autoget behavior is commonly changed through `GameObject.ShouldAutoget`, `GameObject.CanAutoget`, or object parts that answer `AutoexploreObjectEvent`.
 - Large QoL mods such as QudUX and Zone Loot List are useful references for custom popups, command layers, persistent settings, and save-safe uninstall paths.
 - For our mod, the safest first modules should be non-destructive: command listeners, configurable autoget filters, zone loot selection, and status/reporting tools.
+
+## Current Qud Autopilot Comparison
+
+Qud Autopilot now covers much of the same territory as QudUX, Sundries, M32's QoL, Manage Liquids, Zone Loot List, Automatically Reload, Let Me Wiki That For You, Highlight Unread, You Spot a Legendary!, Automatic Player Location Note, and Autoexplore+. The implementation is deliberately different: one main menu, external JSON rules/state, runtime Harmony/event patches, and no default save-resident custom player/item/NPC parts or custom game systems.
+
+Main remaining gaps after the 2026-07-10 Workshop comparison:
+
+- Rule UX: pickup, disassembly, buy, and sell previews work, but the player-facing rule model still needs simplification.
+- Trade validation: buy/sell selection and Zone Trade are implemented as safe selectors, not auto-confirmed trades, and still need more in-game validation.
+- Tidy Pack cadence: automatic triggering should be long-interval, not after every pickup.
+- Auto-digging: currently safe-paused; the next design is a direct carried-tool wall action without `PathAsBurrower`, temporary `Digging`, or weapon/player part mutation.
+- Vanilla message-log noise: Qud Autopilot deduplicates its own logs, but has not yet fully filtered repeated vanilla messages such as movement-through-plants/blocked-path spam.
 
 ## Mod Inventory
 
@@ -59,8 +73,9 @@ All subscribed Workshop items scanned here are source/XML mods. No `.dll` files 
 
 ### Patterns To Prefer
 
-- Use player `IPart`/`IPlayerPart` for save-aware player behavior.
-- For Qud Autopilot, avoid `HasCallAfterGameLoaded` + `PlayerMutator` for default modules unless a feature explicitly accepts save-state footprint and provides a cleanup path.
+- Prefer Harmony/event hooks, runtime caches, and external JSON for default Qud Autopilot modules.
+- Use player `IPart`/`IPlayerPart` only when a feature explicitly accepts save-state footprint and provides a cleanup path.
+- Avoid `HasCallAfterGameLoaded` + `PlayerMutator` for default modules.
 - Use `OwnerGetInventoryActionsEvent` and `InventoryActionEvent` for item-menu commands.
 - Use Harmony only when vanilla has no exposed event path.
 - Store user choices by blueprint where possible; display names are less stable.

@@ -1,0 +1,13 @@
+.DS_Store
+*/.DS_Store
+
+# Runtime logs and player-local state are generated on this machine.
+Logs/
+Config/state/
+
+# Local build/decompilation artifacts.
+bin/
+obj/
+ModAssemblies/
+*.dll
+*.pdb
