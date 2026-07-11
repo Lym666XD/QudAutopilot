@@ -1,186 +1,123 @@
 # Qud Autopilot 测试计划
 
-更新日期：2026-07-10
+更新日期：2026-07-11
 
-本文件只保留后续需要反复执行的测试。已经完成且稳定的细项不再逐条保留。
+本文件是安全重构期间的永久回归清单。测试 ID 与 `SafetyRefactorPlan.zh-CN.md` 一致；已经跑过一次的高风险场景也不得从这里删除。
 
-## 每次改动后的 Smoke Test
+## 1. 状态与证据规则
 
-1. 启动游戏，确认 `Player.log` 没有 `MODERROR [Qud Autopilot]`。
-2. 打开 `QudAutopilot_OpenMenu`。
-3. 运行 `Show status`。
-4. 运行 `Show config/log paths`。
-5. 运行 `Safety report`。
-6. 运行 `Audit save footprint`，预期没有 Qud Autopilot 自定义 part/effect/system/object。
-7. 运行 `Prepare uninstall`，确认弹窗和日志正常。
+文档中的产品状态只使用以下语义：
 
-## 当前优先测试
+- `implemented`：代码路径已经存在；不代表正确，也不代表已在当前游戏版本验证。
+- `verified`：在明确记录的游戏 build、mod commit、配置 snapshot、测试存档和其他 mod 集合下，按本文件完成了测试并保留实际结果。
+- `known limitation`：限制已经复现、边界已经公开，并且不会被写成“已完成”。
+- `deferred`：出于产品范围或 API 安全性主动暂缓；保持关闭或不存在。
 
-### 1. 规则 UI 和 Preview
+`not verified` 是证据状态：当前矩阵没有足够证据。它不能被旧会话中的“基本没问题”、未检查日志的启动，或旧测试 ID 的记录替代。
 
-目标：确认 preview 和执行同源。
+测试记录中的 `pass` 只表示一次明确观察通过，不自动把功能状态改为 `verified`，也不自动更新 Milestones。改变文档状态前仍需人工核对测试范围、日志和 commit。
 
-测试：
+## 2. Batch 0 冻结基线
 
-- Pickup 简化 whitelist：blueprint、bits、tier。
-- Disassembly 简化 whitelist：blueprint、bits、tier、`MaxHighestBitTier`。
-- Buy/Sell 简化 whitelist：blueprint、bits、tier。
-- 关闭对应模块后，preview/run 应 no-op 或拒绝浏览。
+基线 build、commit、文件清单和 SHA-256 记录在 `Docs/ValidationBaseline.zh-CN.md`。该记录只证明审计起点，不证明任何功能通过。
 
-重点观察：
+当前重构矩阵尚未执行，因此下表所有项目初始证据状态均为 `not verified`。旧 `test_matrix.json` 中的 `save_uninstall`、`trade_ui_vendor_junk` 等 ID 作为历史保留，但不满足新矩阵。
 
-- nuclear cell 这类高阶 bit 物品不应被低阶拆解规则误拆。
-- 只填 tier 的宽规则是否容易误伤。
-- 日志里 skipped reason 是否足够清楚。
+## 3. 每次代码批次的基础检查
 
-### 2. 自动拾取
+### 3.1 静态检查
 
-测试材料：
+1. 确认 diff 只包含本批授权范围，没有删除或覆盖用户配置。
+2. 编译当前游戏 API 目标；记录命令、退出码、警告和 commit。
+3. 搜索新增的 `AddPart`、`RequirePart`、effect、ability、game system、对象 blueprint 或直接存档写入。
+4. 搜索受影响 patch 的签名和本体调用方；确认 Harmony 参数与当前 build 一致。
+5. 对配置和事务路径检查失败分支、异常清理及回滚。
 
-- 普通允许拾取物。
-- owned 物品。
-- 容器内物品。
-- 玩家刚丢下物。
-- 液体容器。
-- 接近负重上限的角色。
+静态检查通过不等于 in-game `verified`。
 
-动作：
+### 3.2 In-game smoke
 
-- `Preview nearby pickup`
-- `Run nearby pickup`
-- `Preview zone pickup`
-- `Run zone pickup`
-- `Browse/sort zone loot`
+只有在确认游戏进程状态并获得启动许可后执行：
 
-预期：
+1. 使用 disposable save 启动游戏，确认 `Player.log` 没有本批新增的 `MODERROR [Qud Autopilot]` 或 Harmony patch 失败。
+2. 打开主菜单，运行 `Show status`、`Show config/log paths`、`Safety report`。
+3. 运行有限范围的 `Audit save footprint`；记录它扫描到和没有扫描到的范围，不把它当作卸载证明。
+4. 总开关关闭后重跑受影响的 vanilla baseline。
+5. 执行本批对应永久回归 ID，并记录预期、实际和日志。
 
-- 默认不拿 owned、容器内、important、玩家刚丢下物。
-- `PickupPlayerDropped=true` 后，只有规则命中的玩家掉落物才可处理。
-- `OverweightAllowance=0` 不超重；`0.1` 可到 110%。
+## 4. P0 永久回归矩阵
 
-### 3. 自动拆解
+| 测试 ID | 最小场景与通过条件 | 当前证据 |
+|---|---|---|
+| `fresh_install_defaults` | 在空白本地配置目录启动；发布模板不得包含启用的个人拾取、拆解、买卖规则。 | `not verified` |
+| `config_migration_preserves_user_data` | 分别准备已知模板、用户修改和 ambiguous 文件；dry-run 正确分类，先备份，未确认文件不移动、不覆盖、不删除。 | `not verified` |
+| `master_switch_off` | 关闭总开关，逐项触发命令、Reactive Reload、探索、显示和交易 patch；结果与未加载 mod 的 vanilla baseline 一致，只允许状态/配置/卸载恢复入口。 | `not verified` |
+| `command_single_dispatch` | 对方向、autoexplore、开容器和菜单命令计数；一个命令只进入一次最深 handler，不重复扫描或执行动作。 | `not verified` |
+| `autoget_vanilla_veto` | 覆盖 hidden、异相、`NoAutoget`、玩家刚丢下、不可拿取、fungal vision 和模拟其他 mod veto；任何 vanilla `CanAutoget=false` 都不得翻转。 | `not verified` |
+| `pickup_topology` | 覆盖同格、合法相邻、隔墙、关闭/打开门、绕路、目标消失、超重、敌人出现和用户中断；每个回调最多一个耗能动作，退出后清理状态。 | `not verified` |
+| `charge_transaction` | 覆盖普通/堆叠 cell、损坏、锈蚀、EMP、socket 变化、事件 veto、能量不足和异常；使用原版事务，失败后 cell、socket、上下文和数量不变。 | `not verified` |
+| `journal_display_reentrancy` | 开关 important note，重复查看显示名、换 zone、清理和重建；不得递归、重复写 note 或留下无法清理记录。 | `not verified` |
+| `zone_trade_merchant_signal` | 使用 vanilla merchant、restocker、modded merchant、Mehmet、watervine farmer、同伴、玩家拥有生物和普通 Commerce 对象；只纳入可靠 merchant 正例。 | `not verified` |
+| `hostile_scope` | 分别运行 autoexplore、butcher、harvest 和其他 AutoAct；忽略远敌只在真实探索上下文生效，返回值与 hostile 引用一致。 | `not verified` |
+| `invalid_config_fail_closed` | 覆盖空 match、null match、缺 action、错误 action、坏 JSON、旧 schema、未知字段和越界值；受影响破坏性动作拒绝执行并指出 rule ID/原因。 | `not verified` |
+| `invalid_settings_profile_liquids` | 分别损坏 settings、profile、liquids；不得静默回落到更宽松默认值，允许只读诊断和恢复 last-known-good。 | `not verified` |
+| `liquid_transaction` | 在 split、移动、mix 和回滚各故障点注入失败；对象数量、总 volume、composition 与容器上下文守恒，首次失败后停止。 | `not verified` |
+| `uninstall_default` | 默认设置存档：启用时保存，禁用和物理移除后依次加载、行动、换 zone、保存、重载并回访旧 zone。 | `not verified` |
+| `uninstall_notes_legacy` | 测试 notes 已启用后清理的存档，以及含旧 CommandListener/旧 Dig 风险的迁移存档；移除后可读可存，notes 和意外 Dig ability 已核查。 | `not verified` |
 
-测试材料：
+## 5. P1 永久回归矩阵
 
-- 低阶 rifle。
-- nuclear cell 或其他高阶 bit 物。
-- 玩家制作/带 makers mark 物。
-- modded item。
-- robot limb。
-- 装备物/重要物。
+| 测试 ID | 最小场景与通过条件 | 当前证据 |
+|---|---|---|
+| `settings_single_source` | Options、外部 settings、旧值迁移、菜单显示和实际 feature gate 一致；不存在不可操作但暗中生效的默认开关。 | `not verified` |
+| `wiki_disclosure_boundary` | 已理解/未理解物品分别测试普通模式和 spoiler toggle；关闭时 context action、直接命令和最终 renderer 都不能泄露完整 blueprint/XML。 | `not verified` |
+| `psychometry_activation_gate` | 覆盖 confused、cooldown、Reality Distortion、能力不可用、空候选、过难对象、已知对象和 recipe 缺失；批量入口保留原版激活限制。 | `not verified` |
+| `marker_signal_matrix` | merchant、restocks、trainer、ritual、active quest、quest-giver 分别准备正负例；没有可靠信号时不猜测，显示路径不写对象状态。 | `not verified` |
+| `footprint_loaded_scope` | 检查 blueprint、递归库存、journal 前缀、当前 zone 和 loaded systems；报告明确列出 unloaded zone 等未覆盖范围。 | `not verified` |
+| `protected_storage_retired` | 旧 true 状态被安全关闭，运行时不再创建新文件或 hook 行为；需要的兼容清理入口仍可用。 | `not verified` |
+| `tidy_event_trigger` | 手动按钮始终存在；默认关闭 toggle；真实换区及 `r`/`r+`/`z` 完成或手动取消后各触发一次；普通 Wait/Make Camp/读档/同 zone 不触发；敌对打断清 pending。 | `not verified` |
+| `autodig_vanilla_fallback` | 背包工具通过原版装备事务处理：第一次 bump 只装备并只耗一次动作，下一次 bump 走完整 vanilla Digging/Drill/Combat；不自动换回武器。 | `not verified` |
+| `autodig_context_spike` | 仅在实验 gate 开启时测试 readiness、charge、EMP、损坏、能量、异常清理、装备槽和卸载；若无法满足则状态为 `deferred` 或回退，不用伪造 pass。 | `not verified` |
 
-动作：
+## 6. 临时 `safe-paused` 验证
 
-- `Preview disassembly`
-- `Run disassembly`
-- 开启/关闭拾取后自动拆解。
+Batch 0A 后必须单独证明：
 
-预期：
+- 自动换电池可预览但不能进入旧手写 replacement；cell 和 socket 不变。
+- important-target note 自动写入被封锁，note 清理仍可用。
+- 未验证的液体 transfer 不可从自动或手动入口触发；Safe Stack 等已允许子步骤必须在 UI 中明确区分。
+- enabled 但缺精确 action 或有效 match 的规则被拒绝；规则文件本身不被删除或重写。
+- UI、状态和日志使用 `safe-paused`，不得显示为执行成功或正式修复。
 
-- 最高 bit tier 保护生效。
-- 玩家制作物默认跳过。
-- 装备/重要物不处理。
-- 有敌人时安全模式阻止或中断。
+这些封锁通过只证明危险入口暂不可达，不满足对应正式事务测试。
 
-### 4. Trade UI / Zone Trade
+## 7. 卸载测试存档矩阵
 
-测试材料：
+永久维护三类 disposable save：
 
-- 一个普通商人。
-- 多个商人。
-- 同伴、玩家拥有生物、非商人、玩家容器。
-- 买入/卖出规则各一条。
+1. 只使用默认设置；
+2. 曾启用 important/location 两类 vanilla journal note，并执行清理；
+3. 含旧 `QudAutopilot_CommandListener` 或旧 Auto-dig 风险的迁移存档。
 
-动作：
+每类均执行：启用时保存；禁用后加载、行动、换 zone、保存、重载；物理移除后重复；回访多个曾加载的旧 zone。记录 vanilla journal 残留、Dig ability、加载警告和 `Player.log`。有限 footprint scan 不能替代此矩阵。
 
-- 进入 Trade UI。
-- `Preview vendor junk`
-- `Select vendor junk`
-- `Preview buy candidates`
-- `Select buy candidates`
-- `Browse Qud Autopilot zone trade`
-
-预期：
-
-- 只选择候选，不自动确认交易。
-- Trade totals 刷新正常。
-- 退出 Trade UI 后状态正常。
-- Zone Trade 排除同伴、玩家拥有对象、玩家容器、非商人。
-
-### 5. Tidy Pack
-
-动作：
-
-- `Run Tidy Pack once`
-- 观察液体集中、液体电池填充、Safe Stack。
-
-预期：
-
-- 只处理纯液体。
-- 不混合液体。
-- 不堆叠液体容器、普通容器、data disk、未识别 artifact、有 cell 物品。
-- `Auto tidy after pickup` 当前只做回归观察，不建议长期常开。
-
-### 6. 本地信息 / Wiki / Markers
-
-动作：
-
-- 从物品 action 打开 `open local wiki/XML panel`。
-- 查看书、data disk、低电量 cell、商人、传奇、任务对象、trainer、restocks。
-- 开关对应 marker。
-
-预期：
-
-- marker 只影响显示名，不写物品状态。
-- 本地 XML 面板不访问网络，不修改物品。
-- 关闭子开关后对应 marker 消失。
-
-### 7. Autoexplore / Auto-dig
-
-Autoexplore：
-
-- 远处非追击 hostile 不应打断。
-- 近处或正在追击 hostile 应打断。
-- stop reason 开启时应有节流提示。
-
-Auto-dig：
-
-- 当前安全暂停。
-- 开启后不应再获得重复 `Dig` activated ability。
-- 不应因为背包里有工具就把墙直接当可通过路径。
-- 真正撞墙挖掘动作完成后再补新测试。
-
-### 8. Journal Note / 卸载
-
-测试：
-
-- 默认 note 功能关闭。
-- 手动写一次 important target note。
-- 手动写一次 current location note。
-- 清理 note。
-- `Prepare uninstall`。
-- 禁用 mod 后读档和保存。
-
-预期：
-
-- note 是原版 journal 内容，默认关闭。
-- 清理后 audit 不出现 Qud Autopilot 自定义 part/effect/system/object。
-- 禁用/删除 mod 后主存档可读可存。
-
-## 记录格式
+## 8. 记录格式
 
 ```text
-日期：
-游戏版本：
-角色/地点：
+测试 ID：
+日期和时区：
+游戏 build / Unity：
+mod commit：
+测试存档类型：
 启用的其他 mod：
-测试模块：
-动作：
+配置 snapshot / 相关文件 hash：
+角色、zone 和对象 blueprint：
+动作与故障注入点：
 预期：
 实际：
-日志片段：
-是否通过：
+日志文件与片段：
+结果：pass / fail / blocked / needs retest / note only
 备注：
 ```
 
-也可以用 `Test matrix helper` 写外部 `Config/state/test_matrix.json`，但不要把 `Config/state` 提交到 Git。
+游戏内 `Test matrix helper` 可以把手动观察写入外部 `Config/state/test_matrix.json`。它只接受当前永久测试 ID；旧 ID 记录不会被删除，但不计入当前矩阵。Helper 已移除自动改写 `Docs/Milestones.zh-CN.md` 的入口；JSON 中出现 `pass` 也不能直接产生文档完成状态。

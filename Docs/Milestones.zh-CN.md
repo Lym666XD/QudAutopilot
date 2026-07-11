@@ -1,66 +1,84 @@
 # Qud Autopilot Milestones
 
-更新日期：2026-07-10
+更新日期：2026-07-11
 
-本文档只记录当前还需要关注的 milestone。大量已经稳定完成的子项不再逐条保留。
+当前进入安全重构期。审计发现的 P0/P1 完成前冻结新功能；旧文档中的 `[x]` 只证明曾有实现，不能继续作为当前 build 的验证证据。
 
-## 已完成的基础能力
+## 状态语义
 
-- [x] 本地 mod manifest、README、中文文档。
-- [x] 统一主菜单 `QudAutopilot_OpenMenu`。
-- [x] 无持久化命令路由：Harmony 拦截命令，不默认给玩家安装 command listener part。
-- [x] 外部规则和状态目录：`Config/rules`、`Config/state`、`Logs`。
-- [x] `.gitignore`：不跟踪本机日志、运行状态、`.DS_Store`、构建/反编译产物。
-- [x] 日志、路径面板、debug dump、重复日志折叠。
-- [x] 安全扫描、footprint audit、prepare uninstall。
-- [x] 禁用/删除 mod 后主存档读取和保存未崩溃；当前主存档 `ModsEnabled` 为空。
+- `implemented`：实现存在，但不代表当前游戏 build 已验证。
+- `verified`：在记录了游戏 build、mod commit、配置 snapshot 和测试存档的永久回归中通过。
+- `known limitation`：限制已确认并公开，不能写成完成。
+- `deferred`：主动暂缓并保持关闭/不存在。
 
-## 已实现的功能模块
+没有当前证据的项目记为“待验证”，不得从“没有看到报错”推导为 `verified`。
 
-- [x] 高级 JSON 规则：pickup、disassemble、sell、buy、unload、charge、liquids。
-- [x] 简化规则菜单：pickup、disassemble、buy、sell 白名单和策略。
-- [x] 规则 profile：`default`、`minimal-safe`、`tinker`、`rifle-looter`、`merchant-run`。
-- [x] 规则编辑器：从当前物品创建 pickup allow/deny、disassemble、sell、buy 规则。
-- [x] 附近拾取、区域拾取、Zone Loot 浏览器、原版 autoget hook、铜线拾取。
-- [x] 自动拆解：预览/执行、拾取后可选拆解、最高 bit tier、玩家制作物保护。
-- [x] Trade UI 自动选择：卖出候选、买入候选，不自动确认交易。
-- [x] Zone Trade：当前 zone 商人库存浏览，排除同伴/玩家拥有对象/非商人。
-- [x] 装备维护：反应式装弹、手动装弹、卸载、低电量换兼容 cell。
-- [x] Tidy Pack：纯液体集中、液体电池补充、Safe Stack。
-- [x] 本地 blueprint/XML 面板、item action、本地物品信息增强。
-- [x] Importance markers：未读书、未学 data disk、低电量、商人、传奇、水仪式、任务、trainer、restocks。
-- [x] 可选 journal note：重要目标和当前位置，默认关闭，并提供清理。
-- [x] 批量 Psychometry prompt。
-- [x] 烹饪食材效果提示。
-- [x] Autoexplore+ 风格远处非追击敌人忽略、停止原因、探索前轻量准备。
+## 当前基线
 
-## 仍需测试或打磨
+- 实施起点：commit `76dea33a96f890adc485ad7262b39878a403f10a`。
+- 审计目标：Caves of Qud `2.0.211.50`、Unity `6000.0.77f1`。
+- 完整文件 hash 和来源边界：`Docs/ValidationBaseline.zh-CN.md`。
+- 永久回归矩阵：`Docs/TestPlan.zh-CN.md`；安全重构前的项目当前均为 `not verified`。
+- 游戏内 Test Matrix 只记录外部观察，不再自动改写本文件。
 
-| 项目 | 状态 | 下一步 |
+## 安全重构进度
+
+| Batch | 状态 | 当前结果 / 完成条件 |
 |---|---|---|
-| 规则 UI | 可用但偏复杂 | 把 pickup/disassemble/trade 规则入口继续压缩，强化 preview 与执行同源。 |
-| Trade UI sell/buy | 已实现 | 继续实测选择数量、totals 刷新、退出交易状态。 |
-| Zone Trade | 已实现 | 继续实测商人/同伴/容器/非商人的排除边界。 |
-| 自动拾取 | 已实现 | 继续实测玩家掉落物、owned、container、超重、液体容器。 |
-| 自动拆解 | 已实现 | 继续实测 nuclear cell / 高阶 bit / 玩家制作物 / modded item。 |
-| Tidy Pack 自动触发 | 需要重做 | 改成长间隔触发，暂不建议长期常开拾取后自动整理。 |
-| 本地 Wiki/Look UI | 可用 | 继续 polish item action / context menu 入口。 |
-| 原版 message log 降噪 | 未完成 | 做独立开关，优先处理 watervine/blocked path 重复消息。 |
-| Auto-dig | 安全暂停 | 改成撞墙时用背包工具直接挖一次，不加 part。 |
+| Batch 0 基线与测试骨架 | `implemented`；静态编译通过 | 永久测试 ID 已建立；旧自动改写 Milestones 逻辑已移除；基线 hash 已记录。已使用游戏 2.0.211.50 Managed 引用编译全部 Scripts；未运行 gameplay 测试。 |
+| Batch 0A 临时 P0 封锁 | 待实施 | 换电池手写事务、自动 journal note、未验证液体 transfer 和危险规则入口必须显示 `safe-paused`。 |
+| Batch 1 配置与默认规则 | 待实施 | 迁移 repository、验证、备份、原子写入和 dry-run；确认后才净化发布模板。 |
+| Batch 2 总开关与 patch 作用域 | 待实施 | 单次 CommandEvent、真实 master gate、hostile scope、设置单一来源和 Protected Storage 退役。 |
+| Batch 3 Pickup / Autoget | 待实施 | 保留 vanilla veto，修复 topology、动作预算和退出清理。 |
+| Batch 4 电池与液体事务 | 待实施 | 改用原版/已验证事务并证明异常路径守恒。 |
+| Batch 5 Markers / Zone Trade | 待实施 | 移除 display/note 递归，采用可靠 merchant、trainer、ritual 和 quest 信号。 |
+| Batch 6 Wiki / Psychometry | 待实施 | 实现未鉴定信息 toggle，恢复完整原版能力 gate。 |
+| Batch 7 日志与性能 | 待实施 | 精确 watervine/blocked-path 降噪；拆分开关并加入缓存/节流。 |
+| Batch 8 Tidy | 待实施 | 保留手动按钮；默认关闭 toggle 控制 zone change 与休息结束触发。 |
+| Batch 8A Auto-dig | `deferred`（当前实现） | 先验证原版自动装备、下一次 bump 挖掘的稳定回退；实验 contextual attack 默认关闭。 |
+| Batch 9 卸载与 RC | 待实施 | 三类存档完成禁用/物理移除矩阵；所有 P0/P1 有证据或公开限制。 |
 
-## 暂缓/取消
+## 已实现但需要重新验证的能力
 
-- [ ] Milestone 9 自动战斗：暂缓。
-- [x] Ammo recovery：取消，影响游戏平衡。
-- [x] Steam Deck 特化：取消，当前无法测试。
-- [x] 混合液体合并：暂不做。
-- [x] 全 blueprint 模拟：撤下，临时创建对象风险和卡顿不适合作为常规测试。
+以下能力目前只能标记为 `implemented`：统一菜单、外部 JSON/日志、拾取和拆解规则、Trade UI 选择、Zone Trade、装弹/卸载/充能、Tidy Pack、本地 XML/Wiki、importance markers、可选 vanilla journal notes、Psychometry prompt、烹饪提示和 autoexplore 辅助。
 
-## 当前建议顺序
+它们需要按永久 ID 重新验证，尤其是：
 
-1. 规则 UI 降复杂度。
-2. Trade UI 买/卖与 Zone Trade 实测。
-3. Tidy Pack 自动触发改成长间隔。
-4. Auto-dig 无 part 直接挖墙。
-5. 原版 message log 降噪。
-6. 本地 Wiki/Look UI 与 importance markers polish。
+- 发布规则模板当前含启用的个人/测试规则。
+- Autoget、Pickup、自动换电池和液体移动存在事务或 veto 风险。
+- CommandEvent、总开关和 hostile patch 作用域不正确。
+- display marker / journal note 存在递归路径。
+- Zone Trade、trainer、ritual 和 quest marker 存在误判。
+- Local Wiki 对未鉴定物品的披露边界尚未实现用户 toggle。
+- Footprint audit 是有限 loaded-scope 扫描，不能证明完整卸载安全。
+
+这些是已知审计结果，不得用旧的“已完成”清单覆盖。
+
+## 已确认产品决策
+
+- Tidy 永久保留手动按钮；一个默认关闭的 toggle 同时控制真实 zone change 与 `r`/`r+`/`z` 休息结束。运行至少一回合后手动取消也算，敌对打断清 pending。
+- Auto-dig 优先完整原版事务；实验不安全时采用“第一次 bump 原版自动装备、下一次 bump 原版挖掘”，最终可回退 `safe-paused`。
+- Local Wiki 增加默认关闭的未鉴定物品完整信息 toggle。
+- `[quest]` 只用于当前已接任务的可靠直接关系；静态候选使用 `[quest-giver]`。
+- 可变配置迁到 `DataManager.LocalPath("QudAutopilot/...")`，先 dry-run、分类和备份，ambiguous 文件等待确认。
+- 临时封锁、迁移和实验都必须可独立回退；不恢复已知不安全旧实现。
+
+## `known limitation`
+
+- 当前 footprint audit 不覆盖 unloaded zones，不能代替实际卸载测试。
+- 旧 no-mod `Player.log` 是历史 smoke 迹象，但没有覆盖新的永久卸载矩阵，因此不标 `verified`。
+- Auto-dig contextual attack 没有已确认的安全 API，保持实验关闭。
+- Steam Deck 无测试环境。
+
+## `deferred` / 取消
+
+- Milestone 9 自动战斗：`deferred`。
+- Ammo recovery：取消，避免改变平衡。
+- Steam Deck 特化：取消。
+- 混合液体合并：取消。
+- 全 blueprint 实例化模拟：取消。
+
+## 下一验收门
+
+1. 独立 review 并验证 Batch 0A 的临时 `safe-paused` 封锁。
+2. 从 Batch 1 开始逐批实施，每批同时更新 Milestones、TestPlan 和受影响用户/规则/卸载文档。

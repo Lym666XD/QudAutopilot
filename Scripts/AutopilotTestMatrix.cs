@@ -13,9 +13,9 @@ namespace QudAutopilot
 {
     internal sealed class AutopilotTestMatrixState
     {
-        public int Version { get; set; } = 1;
+        public int Version { get; set; } = 2;
         public string CreatedBy { get; set; } = "Qud Autopilot";
-        public string Notes { get; set; } = "Manual in-game validation records. This file is external to Caves of Qud saves.";
+        public string Notes { get; set; } = "Manual regression evidence. Records never edit milestone documentation and are external to Caves of Qud saves.";
         public List<AutopilotTestMatrixRecord> Records { get; set; } = new List<AutopilotTestMatrixRecord>();
     }
 
@@ -35,35 +35,61 @@ namespace QudAutopilot
     {
         private static readonly string[] TestIds =
         {
-            "save_uninstall",
-            "trade_ui_vendor_junk",
-            "joppa_baseline",
-            "grit_gate_matrix",
-            "merchant_zone_trade",
-            "liquids",
-            "guns_reload",
-            "data_disk_markers",
-            "modded_item_scrap",
-            "structured_preview",
-            "autoexplore_digging",
-            "custom_observation"
+            "fresh_install_defaults",
+            "config_migration_preserves_user_data",
+            "master_switch_off",
+            "command_single_dispatch",
+            "autoget_vanilla_veto",
+            "pickup_topology",
+            "charge_transaction",
+            "journal_display_reentrancy",
+            "zone_trade_merchant_signal",
+            "hostile_scope",
+            "invalid_config_fail_closed",
+            "invalid_settings_profile_liquids",
+            "liquid_transaction",
+            "uninstall_default",
+            "uninstall_notes_legacy",
+            "settings_single_source",
+            "wiki_disclosure_boundary",
+            "psychometry_activation_gate",
+            "marker_signal_matrix",
+            "footprint_loaded_scope",
+            "protected_storage_retired",
+            "tidy_event_trigger",
+            "autodig_vanilla_fallback",
+            "autodig_context_spike"
         };
 
         private static readonly string[] TestNames =
         {
-            "Save/uninstall no-crash test",
-            "Trade UI vendor junk selection",
-            "Joppa baseline matrix",
-            "Grit Gate matrix",
-            "Merchant / Zone Trade",
-            "Liquid consolidation",
-            "Guns / reload / ammo",
-            "Data disk markers",
-            "Modded item scrap normalization",
-            "Structured preview browser",
-            "Autoexplore / auto-digging",
-            "Custom observation"
+            "P0: Fresh-install defaults",
+            "P0: Config migration preserves user data",
+            "P0: Master switch off",
+            "P0: Command single dispatch",
+            "P0: Autoget preserves vanilla veto",
+            "P0: Pickup topology and interruption",
+            "P0: Charge transaction",
+            "P0: Journal/display reentrancy",
+            "P0: Zone Trade merchant signal",
+            "P0: Hostile-check scope",
+            "P0: Invalid rules fail closed",
+            "P0: Invalid settings/profile/liquids fail closed",
+            "P0: Liquid transaction conservation",
+            "P0: Default uninstall path",
+            "P0: Notes/legacy uninstall path",
+            "P1: Settings have one source",
+            "P1: Local Wiki disclosure boundary",
+            "P1: Psychometry activation gate",
+            "P1: Marker signal matrix",
+            "P1: Footprint loaded-scope wording",
+            "P1: Protected Storage retired",
+            "P1: Tidy zone/rest trigger",
+            "P1: Auto-dig vanilla fallback",
+            "P1: Auto-dig contextual spike"
         };
+
+        private const int P0TestCount = 15;
 
         private static readonly string[] Results =
         {
@@ -72,30 +98,6 @@ namespace QudAutopilot
             "blocked",
             "needs retest",
             "note only"
-        };
-
-        private static readonly string[] MatrixMilestoneRequiredTestIds =
-        {
-            "joppa_baseline",
-            "grit_gate_matrix",
-            "merchant_zone_trade",
-            "liquids",
-            "guns_reload",
-            "data_disk_markers",
-            "modded_item_scrap"
-        };
-
-        private static readonly string[] FinalValidationWizardTestIds =
-        {
-            "save_uninstall",
-            "trade_ui_vendor_junk",
-            "joppa_baseline",
-            "grit_gate_matrix",
-            "merchant_zone_trade",
-            "liquids",
-            "guns_reload",
-            "data_disk_markers",
-            "modded_item_scrap"
         };
 
         public static void Show(GameObject actor)
@@ -115,12 +117,10 @@ namespace QudAutopilot
                 Intro: "Optional manual validation records are written to external JSON, not to the save.",
                 Options: new string[]
                 {
-                    "Run final validation wizard",
-                    "Record a manual test result",
+                    "Record a manual regression result",
                     "Show recorded results",
-                    "Show milestone readiness",
+                    "Show regression evidence summary",
                     "Export validation markdown",
-                    "Apply milestone checklist from pass records",
                     "Clear recorded results",
                     "Close"
                 });
@@ -128,24 +128,18 @@ namespace QudAutopilot
             switch (choice)
             {
                 case 0:
-                    RunFinalValidationWizard(actor);
-                    break;
-                case 1:
                     RecordResult(actor);
                     break;
-                case 2:
+                case 1:
                     ShowRecordedResults();
                     break;
-                case 3:
-                    ShowMilestoneReadiness();
+                case 2:
+                    ShowRegressionEvidence();
                     break;
-                case 4:
+                case 3:
                     ExportValidationMarkdown();
                     break;
-                case 5:
-                    ApplyMilestoneChecklistFromPassRecords();
-                    break;
-                case 6:
+                case 4:
                     ClearRecords();
                     break;
             }
@@ -346,98 +340,6 @@ namespace QudAutopilot
             MessageQueue.AddPlayerMessage(message);
         }
 
-        private static void RunFinalValidationWizard(GameObject actor)
-        {
-            int introChoice = Popup.PickOption(
-                Title: "Qud Autopilot Final Validation",
-                Intro: "This wizard records your manual observations to external JSON only. Choose pass only after you have actually completed the described in-game action. Save/uninstall must be recorded after you restore/re-enable this mod and return to the helper.",
-                Options: new string[] { "Start wizard", "Cancel" });
-            if (introChoice != 0)
-            {
-                return;
-            }
-
-            TestContext context = new TestContext(actor);
-            AutopilotTestMatrixState state = Load();
-            if (state.Records == null)
-            {
-                state.Records = new List<AutopilotTestMatrixRecord>();
-            }
-
-            int added = 0;
-            for (int i = 0; i < FinalValidationWizardTestIds.Length; i++)
-            {
-                string testId = FinalValidationWizardTestIds[i];
-                int resultChoice = Popup.PickOption(
-                    Title: "Qud Autopilot Final Validation",
-                    Intro: BuildWizardPrompt(testId, context),
-                    Options: new string[]
-                    {
-                        "pass",
-                        "fail",
-                        "blocked",
-                        "needs retest",
-                        "skip"
-                    });
-
-                if (resultChoice < 0 || resultChoice == 4)
-                {
-                    continue;
-                }
-
-                string result = Results[resultChoice];
-                string defaultNote = BuildWizardDefaultNote(testId);
-                string note = Popup.AskString(
-                    "Optional note for " + GetTestName(testId) + ". Include exact action, expected/actual result, or log snippet.",
-                    Default: defaultNote,
-                    MaxLength: 240,
-                    ReturnNullForEscape: true);
-                if (note == null)
-                {
-                    continue;
-                }
-
-                state.Records.Add(new AutopilotTestMatrixRecord
-                {
-                    TestId = testId,
-                    TestName = GetTestName(testId),
-                    Result = result,
-                    Note = note.Trim(),
-                    ZoneId = context.ZoneId,
-                    ZoneDisplay = context.ZoneDisplay,
-                    Profile = AutopilotProfile.ActiveName,
-                    RecordedAtLocal = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")
-                });
-                added++;
-            }
-
-            if (added == 0)
-            {
-                MessageQueue.AddPlayerMessage("Qud Autopilot final validation wizard did not record any results.");
-                return;
-            }
-
-            TrimOldRecords(state);
-            Write(state);
-            string readiness = BuildMilestoneReadinessReport();
-            AutopilotLog.Info("Final validation wizard recorded " + added + " result(s).\n" + readiness);
-            AutopilotReportPopup.Show("Qud Autopilot: Final Validation Readiness", readiness);
-            MessageQueue.AddPlayerMessage("Qud Autopilot recorded " + added + " validation result(s).");
-
-            Dictionary<string, AutopilotTestMatrixRecord> latest = LatestByTestId(state);
-            if (IsLatestPass(latest, "save_uninstall") && IsLatestPass(latest, "trade_ui_vendor_junk") && IsInGameMatrixReady(latest))
-            {
-                int applyChoice = Popup.PickOption(
-                    Title: "Qud Autopilot Final Validation",
-                    Intro: "All non-deferred in-game milestone evidence is now latest pass. Apply checklist updates now?",
-                    Options: new string[] { "Not now", "Apply milestone checklist" });
-                if (applyChoice == 1)
-                {
-                    ApplyMilestoneChecklistFromPassRecords();
-                }
-            }
-        }
-
         private static void ShowRecordedResults()
         {
             string report = BuildRecordedReport();
@@ -446,12 +348,12 @@ namespace QudAutopilot
             MessageQueue.AddPlayerMessage("Qud Autopilot test records shown. Details in log.");
         }
 
-        private static void ShowMilestoneReadiness()
+        private static void ShowRegressionEvidence()
         {
-            string report = BuildMilestoneReadinessReport();
+            string report = BuildRegressionEvidenceReport();
             AutopilotLog.Info(report);
-            AutopilotReportPopup.Show("Qud Autopilot: Milestone Readiness", report);
-            MessageQueue.AddPlayerMessage("Qud Autopilot milestone readiness shown. Details in log.");
+            AutopilotReportPopup.Show("Qud Autopilot: Regression Evidence", report);
+            MessageQueue.AddPlayerMessage("Qud Autopilot regression evidence shown. Details in log.");
         }
 
         private static void ExportValidationMarkdown()
@@ -469,131 +371,6 @@ namespace QudAutopilot
             {
                 AutopilotLog.Warn("Could not export validation markdown: " + exception.Message);
                 Popup.Show("Qud Autopilot could not export validation markdown: " + exception.Message);
-            }
-        }
-
-        private static void ApplyMilestoneChecklistFromPassRecords()
-        {
-            AutopilotTestMatrixState state = Load();
-            Dictionary<string, AutopilotTestMatrixRecord> latest = LatestByTestId(state);
-            bool saveReady = IsLatestPass(latest, "save_uninstall");
-            bool tradeReady = IsLatestPass(latest, "trade_ui_vendor_junk");
-            bool matrixReady = IsInGameMatrixReady(latest);
-            string preview = BuildMilestoneApplyPreview(latest, saveReady, tradeReady, matrixReady);
-
-            if (!saveReady && !tradeReady && !matrixReady)
-            {
-                AutopilotLog.Info(preview);
-                AutopilotReportPopup.Show("Qud Autopilot: Milestone Update", preview);
-                MessageQueue.AddPlayerMessage("Qud Autopilot milestone checklist not changed; no latest pass evidence is ready.");
-                return;
-            }
-
-            if (!File.Exists(AutopilotPaths.MilestonesFile))
-            {
-                string missing = preview
-                    + "\nMilestone file not found: " + AutopilotPaths.MilestonesFile
-                    + "\nNo changes were made.";
-                AutopilotLog.Warn(missing);
-                Popup.Show(missing);
-                return;
-            }
-
-            int choice = Popup.PickOption(
-                Title: "Qud Autopilot Test Matrix",
-                Intro: preview + "\nApply latest pass evidence to Docs/Milestones.zh-CN.md? A backup is written to Logs first. Milestone 9 remains deferred.",
-                Options: new string[] { "Cancel", "Apply checked evidence" });
-            if (choice != 1)
-            {
-                return;
-            }
-
-            try
-            {
-                AutopilotPaths.EnsureDirectories();
-                string original = File.ReadAllText(AutopilotPaths.MilestonesFile);
-                List<string> lines = SplitMilestoneLines(original);
-                StringBuilder report = new StringBuilder();
-                report.AppendLine("Qud Autopilot milestone checklist update");
-                report.AppendLine("Source: " + AutopilotPaths.TestMatrixFile);
-                report.AppendLine("Target: " + AutopilotPaths.MilestonesFile);
-                report.AppendLine("Rule: only latest pass records are applied. Milestone 9 is not touched.");
-                report.AppendLine();
-
-                int changed = 0;
-                if (saveReady)
-                {
-                    ApplyMilestoneReplacement(
-                        lines,
-                        "Milestone 0 save/uninstall",
-                        "进游戏实测：",
-                        "- [x] 进游戏实测：新建角色、保存、退出、删除 mod 后验证不崩溃。证据：`test_matrix.json` 最新 `save_uninstall=pass`。",
-                        report,
-                        ref changed);
-                }
-                else
-                {
-                    report.AppendLine("- Milestone 0 save/uninstall: missing latest pass; not changed.");
-                }
-
-                if (tradeReady)
-                {
-                    ApplyMilestoneReplacement(
-                        lines,
-                        "Milestone 5 Trade UI vendor junk",
-                        "Trade UI 进游戏实测：",
-                        "- [x] Trade UI 进游戏实测：绑定 Trade 层命令后确认选中数量、totals 刷新、退出交易后状态正常。证据：`test_matrix.json` 最新 `trade_ui_vendor_junk=pass`。",
-                        report,
-                        ref changed);
-                }
-                else
-                {
-                    report.AppendLine("- Milestone 5 Trade UI vendor junk: missing latest pass; not changed.");
-                }
-
-                if (matrixReady)
-                {
-                    ApplyMilestoneReplacement(
-                        lines,
-                        "Milestone 10 in-game matrix",
-                        "in-game test matrix：",
-                        "- [x] in-game test matrix：Joppa、Grit Gate、商人、液体、枪械、数据盘、modded item。证据：`test_matrix.json` 中 Joppa/Grit Gate/商人/液体/枪械/数据盘/modded item 子项最新记录均为 `pass`。",
-                        report,
-                        ref changed);
-                }
-                else
-                {
-                    report.AppendLine("- Milestone 10 in-game matrix: missing one or more latest pass records; not changed.");
-                    AppendMissingMatrixEvidence(report, latest);
-                }
-
-                if (changed == 0)
-                {
-                    report.AppendLine();
-                    report.AppendLine("No file changes were necessary.");
-                    AutopilotLog.Info(report.ToString());
-                    AutopilotReportPopup.Show("Qud Autopilot: Milestone Update", report.ToString());
-                    MessageQueue.AddPlayerMessage("Qud Autopilot milestone checklist already matched ready evidence.");
-                    return;
-                }
-
-                File.WriteAllText(AutopilotPaths.MilestoneUpdateBackupFile, original);
-                File.WriteAllText(AutopilotPaths.MilestonesFile, JoinMilestoneLines(lines));
-                bool copied = AutopilotClipboard.TrySetText(AutopilotPaths.MilestonesFile);
-
-                report.AppendLine();
-                report.AppendLine("Updated lines: " + changed);
-                report.AppendLine("Backup: " + AutopilotPaths.MilestoneUpdateBackupFile);
-                report.AppendLine("Milestone file: " + AutopilotPaths.MilestonesFile + (copied ? " (path copied)" : string.Empty));
-
-                AutopilotLog.Info(report.ToString());
-                AutopilotReportPopup.Show("Qud Autopilot: Milestone Update", report.ToString());
-                MessageQueue.AddPlayerMessage("Qud Autopilot updated milestone checklist from latest pass evidence.");
-            }
-            catch (Exception exception)
-            {
-                AutopilotLog.Warn("Could not update milestone checklist: " + exception.Message);
-                Popup.Show("Qud Autopilot could not update milestone checklist: " + exception.Message);
             }
         }
 
@@ -657,55 +434,36 @@ namespace QudAutopilot
         {
             AutopilotTestMatrixState state = Load();
             Dictionary<string, AutopilotTestMatrixRecord> latest = LatestByTestId(state);
-            bool saveReady = IsLatestPass(latest, "save_uninstall");
-            bool tradeReady = IsLatestPass(latest, "trade_ui_vendor_junk");
-            bool matrixReady = IsInGameMatrixReady(latest);
 
             StringBuilder builder = new StringBuilder();
-            builder.AppendLine("# Qud Autopilot In-Game Validation Results");
+            builder.AppendLine("# Qud Autopilot Permanent Regression Evidence");
             builder.AppendLine();
             builder.AppendLine("Generated: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
             builder.AppendLine("Source JSON: `" + AutopilotPaths.TestMatrixFile + "`");
-            builder.AppendLine("Rule: only the latest `pass` record counts as ready. Milestone 9 remains deferred by user request.");
+            builder.AppendLine("Scope: manual observations only. This report never edits `Docs/Milestones.zh-CN.md`.");
+            builder.AppendLine("Rule: an unrecorded test is `not verified`; an old or legacy test ID does not satisfy the current permanent matrix.");
             builder.AppendLine();
 
-            builder.AppendLine("## Remaining Non-Deferred Milestones");
+            builder.AppendLine("## Current Permanent Matrix");
             builder.AppendLine();
-            builder.AppendLine("| Milestone item | Readiness | Latest evidence |");
-            builder.AppendLine("| --- | --- | --- |");
-            AppendMarkdownRow(builder, "Milestone 0 save/uninstall no-crash", saveReady, Latest(latest, "save_uninstall"));
-            AppendMarkdownRow(builder, "Milestone 5 Trade UI vendor junk", tradeReady, Latest(latest, "trade_ui_vendor_junk"));
-            AppendMarkdownRow(builder, "Milestone 10 in-game matrix", matrixReady, null);
-            builder.AppendLine();
-
-            builder.AppendLine("## Matrix Subtests");
-            builder.AppendLine();
-            builder.AppendLine("| Test | Readiness | Latest evidence |");
-            builder.AppendLine("| --- | --- | --- |");
-            AppendMarkdownRow(builder, "Joppa baseline", IsLatestPass(latest, "joppa_baseline"), Latest(latest, "joppa_baseline"));
-            AppendMarkdownRow(builder, "Grit Gate matrix", IsLatestPass(latest, "grit_gate_matrix"), Latest(latest, "grit_gate_matrix"));
-            AppendMarkdownRow(builder, "Merchant / Zone Trade", IsLatestPass(latest, "merchant_zone_trade"), Latest(latest, "merchant_zone_trade"));
-            AppendMarkdownRow(builder, "Liquid consolidation", IsLatestPass(latest, "liquids"), Latest(latest, "liquids"));
-            AppendMarkdownRow(builder, "Guns / reload / ammo", IsLatestPass(latest, "guns_reload"), Latest(latest, "guns_reload"));
-            AppendMarkdownRow(builder, "Data disk markers", IsLatestPass(latest, "data_disk_markers"), Latest(latest, "data_disk_markers"));
-            AppendMarkdownRow(builder, "Modded item scrap", IsLatestPass(latest, "modded_item_scrap"), Latest(latest, "modded_item_scrap"));
+            builder.AppendLine("| Test ID | Priority | Evidence status | Latest evidence |");
+            builder.AppendLine("| --- | --- | --- | --- |");
+            for (int i = 0; i < TestIds.Length; i++)
+            {
+                AppendMarkdownRow(builder, TestIds[i], i < P0TestCount ? "P0" : "P1", Latest(latest, TestIds[i]));
+            }
             builder.AppendLine();
 
             builder.AppendLine("## Missing Pass Evidence");
             builder.AppendLine();
             int missing = 0;
-            missing += AppendMissingMarkdown(builder, !saveReady, "save_uninstall");
-            missing += AppendMissingMarkdown(builder, !tradeReady, "trade_ui_vendor_junk");
-            if (!matrixReady)
+            for (int i = 0; i < TestIds.Length; i++)
             {
-                for (int i = 0; i < MatrixMilestoneRequiredTestIds.Length; i++)
-                {
-                    missing += AppendMissingMarkdown(builder, !IsLatestPass(latest, MatrixMilestoneRequiredTestIds[i]), MatrixMilestoneRequiredTestIds[i]);
-                }
+                missing += AppendMissingMarkdown(builder, !IsLatestPass(latest, TestIds[i]), TestIds[i]);
             }
             if (missing == 0)
             {
-                builder.AppendLine("- None. Review the notes/logs, then update `Docs/Milestones.zh-CN.md` manually.");
+                builder.AppendLine("- None in the external record. Review the notes, logs, game build, commit, configuration snapshot and affected documentation manually before changing release status.");
             }
             builder.AppendLine();
 
@@ -726,12 +484,14 @@ namespace QudAutopilot
             return builder.ToString();
         }
 
-        private static void AppendMarkdownRow(StringBuilder builder, string label, bool ready, AutopilotTestMatrixRecord latest)
+        private static void AppendMarkdownRow(StringBuilder builder, string testId, string priority, AutopilotTestMatrixRecord latest)
         {
             builder.Append("| ");
-            builder.Append(EscapeMarkdown(label));
+            builder.Append(EscapeMarkdown(testId));
             builder.Append(" | ");
-            builder.Append(ready ? "ready" : "missing pass");
+            builder.Append(priority);
+            builder.Append(" | ");
+            builder.Append(latest == null ? "not verified" : latest.Result);
             builder.Append(" | ");
             builder.Append(EscapeMarkdown(FormatLatestEvidence(latest)));
             builder.AppendLine(" |");
@@ -773,273 +533,32 @@ namespace QudAutopilot
             return value.Replace("|", "\\|").Replace("\r", " ").Replace("\n", " ");
         }
 
-        private static string BuildMilestoneReadinessReport()
+        private static string BuildRegressionEvidenceReport()
         {
             AutopilotTestMatrixState state = Load();
             Dictionary<string, AutopilotTestMatrixRecord> latest = LatestByTestId(state);
             StringBuilder builder = new StringBuilder();
-            builder.AppendLine("Qud Autopilot milestone readiness");
+            builder.AppendLine("Qud Autopilot permanent regression evidence");
             builder.AppendLine("Source: " + AutopilotPaths.TestMatrixFile);
-            builder.AppendLine("Rule: only latest result=pass counts as ready; Milestone 9 remains deferred by user request.");
+            builder.AppendLine("Scope: manual observations only; this helper never edits milestone documentation.");
+            builder.AppendLine("Rule: an absent current test ID is not verified. Legacy IDs remain as history but do not satisfy this matrix.");
             builder.AppendLine();
 
-            bool saveReady = IsLatestPass(latest, "save_uninstall");
-            bool tradeReady = IsLatestPass(latest, "trade_ui_vendor_junk");
-            bool matrixReady = IsInGameMatrixReady(latest);
-
-            AppendReadinessRow(builder, "Milestone 0 in-game save/uninstall", saveReady, Latest(latest, "save_uninstall"));
-            AppendReadinessRow(builder, "Milestone 5 Trade UI vendor junk", tradeReady, Latest(latest, "trade_ui_vendor_junk"));
-            AppendReadinessRow(builder, "Milestone 10 in-game matrix", matrixReady, null);
-            AppendReadinessRow(builder, "  Joppa baseline", IsLatestPass(latest, "joppa_baseline"), Latest(latest, "joppa_baseline"));
-            AppendReadinessRow(builder, "  Grit Gate matrix", IsLatestPass(latest, "grit_gate_matrix"), Latest(latest, "grit_gate_matrix"));
-            AppendReadinessRow(builder, "  Merchant / Zone Trade", IsLatestPass(latest, "merchant_zone_trade"), Latest(latest, "merchant_zone_trade"));
-            AppendReadinessRow(builder, "  Liquids", IsLatestPass(latest, "liquids"), Latest(latest, "liquids"));
-            AppendReadinessRow(builder, "  Guns / reload / ammo", IsLatestPass(latest, "guns_reload"), Latest(latest, "guns_reload"));
-            AppendReadinessRow(builder, "  Data disk markers", IsLatestPass(latest, "data_disk_markers"), Latest(latest, "data_disk_markers"));
-            AppendReadinessRow(builder, "  Modded item scrap", IsLatestPass(latest, "modded_item_scrap"), Latest(latest, "modded_item_scrap"));
-
-            builder.AppendLine();
-            if (saveReady && tradeReady && matrixReady)
-            {
-                builder.AppendLine("Non-deferred in-game evidence is complete. Update Milestones.zh-CN.md only after reviewing the actual notes/logs.");
-            }
-            else
-            {
-                builder.AppendLine("Still missing pass evidence:");
-                if (!saveReady)
-                {
-                    builder.AppendLine("- save_uninstall");
-                }
-                if (!tradeReady)
-                {
-                    builder.AppendLine("- trade_ui_vendor_junk");
-                }
-                if (!matrixReady)
-                {
-                    AppendMissingMatrixEvidence(builder, latest);
-                }
-            }
-
-            return builder.ToString();
-        }
-
-        private static void AppendMissingMatrixEvidence(StringBuilder builder, Dictionary<string, AutopilotTestMatrixRecord> latest)
-        {
-            for (int i = 0; i < MatrixMilestoneRequiredTestIds.Length; i++)
-            {
-                if (!IsLatestPass(latest, MatrixMilestoneRequiredTestIds[i]))
-                {
-                    builder.AppendLine("- " + MatrixMilestoneRequiredTestIds[i]);
-                }
-            }
-        }
-
-        private static string BuildWizardPrompt(string testId, TestContext context)
-        {
-            StringBuilder builder = new StringBuilder();
-            builder.AppendLine(GetTestName(testId));
-            builder.AppendLine();
-            builder.AppendLine(GetWizardCriteria(testId));
-            builder.AppendLine();
-            builder.AppendLine("Current context:");
-            builder.AppendLine("- zone: " + (context == null ? "<unknown>" : context.ZoneDisplay + " [" + context.ZoneId + "]"));
-            builder.AppendLine("- profile: " + AutopilotProfile.ActiveName);
-            builder.AppendLine();
-            builder.AppendLine("Choose pass only after the observed behavior matches the criteria.");
-            return builder.ToString();
-        }
-
-        private static string GetWizardCriteria(string testId)
-        {
-            if (string.Equals(testId, "save_uninstall", StringComparison.OrdinalIgnoreCase))
-            {
-                return "Criteria: create or use a test character, save, exit, remove/disable Qud Autopilot, reload that save, confirm the game reports at most recoverable mod warnings and does not crash, then restore/re-enable the mod and record the result here.";
-            }
-            if (string.Equals(testId, "trade_ui_vendor_junk", StringComparison.OrdinalIgnoreCase))
-            {
-                return "Criteria: open a real merchant Trade UI, run Run vendor junk in trade UI, confirm selected count/totals refresh correctly, do not auto-confirm trade, exit trade, and confirm normal state afterward.";
-            }
-            if (string.Equals(testId, "joppa_baseline", StringComparison.OrdinalIgnoreCase))
-            {
-                return "Criteria: in Joppa, run status/safety/helper, preview-only pickup/disassemble/reload/vendor/info actions, confirm menus work and disabled module switches no-op cleanly.";
-            }
-            if (string.Equals(testId, "grit_gate_matrix", StringComparison.OrdinalIgnoreCase))
-            {
-                return "Criteria: in or near Grit Gate, cover tinker/vendor/data disk/modded-item contexts, confirm no custom Qud Autopilot saved object/part/effect/system is added by default.";
-            }
-            if (string.Equals(testId, "merchant_zone_trade", StringComparison.OrdinalIgnoreCase))
-            {
-                return "Criteria: stand in a zone with merchants, run Zone Trade and Trade UI vendor junk diagnostics, confirm merchant filtering, item selection, and exit behavior are correct.";
-            }
-            if (string.Equals(testId, "liquids", StringComparison.OrdinalIgnoreCase))
-            {
-                return "Criteria: carry water/acid/oil/blood or comparable pure liquids and liquid-fueled cells, preview/run liquids, confirm reserve rules, dangerous-liquid exclusions, and final containers are correct.";
-            }
-            if (string.Equals(testId, "guns_reload", StringComparison.OrdinalIgnoreCase))
-            {
-                return "Criteria: carry empty or low-ammo missile weapons, matching ammo, and cell devices; preview/run reload/charge/unload as applicable and confirm safe summaries match observed item state.";
-            }
-            if (string.Equals(testId, "data_disk_markers", StringComparison.OrdinalIgnoreCase))
-            {
-                return "Criteria: carry an unlearned data disk and relevant books/cells/containers; confirm display markers and local XML/info actions show expected details without adding custom saved parts.";
-            }
-            if (string.Equals(testId, "modded_item_scrap", StringComparison.OrdinalIgnoreCase))
-            {
-                return "Criteria: carry a modded item or robot limb, preview disassembly/scrap behavior, confirm normalized scrap key behavior and protected item rules are correct.";
-            }
-            return "Criteria: complete the manual observation described in Docs/TestPlan.zh-CN.md.";
-        }
-
-        private static string BuildWizardDefaultNote(string testId)
-        {
-            if (string.Equals(testId, "save_uninstall", StringComparison.OrdinalIgnoreCase))
-            {
-                return "manual save/uninstall/reload observed";
-            }
-            if (string.Equals(testId, "trade_ui_vendor_junk", StringComparison.OrdinalIgnoreCase))
-            {
-                return "manual Trade UI selection/totals/exit observed";
-            }
-            return "manual matrix observation";
-        }
-
-        private static string GetTestName(string testId)
-        {
+            int passing = 0;
             for (int i = 0; i < TestIds.Length; i++)
             {
-                if (string.Equals(TestIds[i], testId, StringComparison.OrdinalIgnoreCase))
+                bool passed = IsLatestPass(latest, TestIds[i]);
+                if (passed)
                 {
-                    return TestNames[i];
+                    passing++;
                 }
+                AppendReadinessRow(builder, TestNames[i], passed, Latest(latest, TestIds[i]));
             }
-            return string.IsNullOrEmpty(testId) ? "<unknown test>" : testId;
-        }
 
-        private static string BuildMilestoneApplyPreview(
-            Dictionary<string, AutopilotTestMatrixRecord> latest,
-            bool saveReady,
-            bool tradeReady,
-            bool matrixReady)
-        {
-            StringBuilder builder = new StringBuilder();
-            builder.AppendLine("Qud Autopilot milestone checklist apply preview");
-            builder.AppendLine("Source: " + AutopilotPaths.TestMatrixFile);
-            builder.AppendLine("Target: " + AutopilotPaths.MilestonesFile);
-            builder.AppendLine("Backup: " + AutopilotPaths.MilestoneUpdateBackupFile);
-            builder.AppendLine("Rule: latest result must be pass. Milestone 9 remains deferred and is never changed here.");
             builder.AppendLine();
-            AppendReadinessRow(builder, "Milestone 0 save/uninstall", saveReady, Latest(latest, "save_uninstall"));
-            AppendReadinessRow(builder, "Milestone 5 Trade UI vendor junk", tradeReady, Latest(latest, "trade_ui_vendor_junk"));
-            AppendReadinessRow(builder, "Milestone 10 in-game matrix", matrixReady, null);
-            if (!matrixReady)
-            {
-                builder.AppendLine("Missing matrix pass evidence:");
-                AppendMissingMatrixEvidence(builder, latest);
-            }
+            builder.AppendLine("Observed latest pass records: " + passing + "/" + TestIds.Length + ".");
+            builder.AppendLine("A complete record is still not release approval: review game build, mod commit, other mods, configuration snapshot, notes and logs manually.");
             return builder.ToString();
-        }
-
-        private static bool IsInGameMatrixReady(Dictionary<string, AutopilotTestMatrixRecord> latest)
-        {
-            for (int i = 0; i < MatrixMilestoneRequiredTestIds.Length; i++)
-            {
-                if (!IsLatestPass(latest, MatrixMilestoneRequiredTestIds[i]))
-                {
-                    return false;
-                }
-            }
-            return true;
-        }
-
-        private static void ApplyMilestoneReplacement(
-            List<string> lines,
-            string label,
-            string marker,
-            string replacement,
-            StringBuilder report,
-            ref int changed)
-        {
-            bool found;
-            bool wasChecked;
-            bool lineChanged;
-            ReplaceMilestoneLine(lines, marker, replacement, out found, out wasChecked, out lineChanged);
-            if (!found)
-            {
-                report.AppendLine("- " + label + ": ready, but matching milestone line was not found; not changed.");
-                return;
-            }
-
-            if (lineChanged)
-            {
-                changed++;
-                report.AppendLine("- " + label + ": checked from latest pass evidence" + (wasChecked ? " (refreshed existing checked line)." : "."));
-                return;
-            }
-
-            report.AppendLine("- " + label + ": already checked with current evidence text.");
-        }
-
-        private static void ReplaceMilestoneLine(
-            List<string> lines,
-            string marker,
-            string replacement,
-            out bool found,
-            out bool wasChecked,
-            out bool changed)
-        {
-            found = false;
-            wasChecked = false;
-            changed = false;
-
-            if (lines == null)
-            {
-                return;
-            }
-
-            for (int i = 0; i < lines.Count; i++)
-            {
-                string line = lines[i] ?? string.Empty;
-                if (!IsMilestoneLineForMarker(line, marker))
-                {
-                    continue;
-                }
-
-                found = true;
-                wasChecked = line.StartsWith("- [x] ", StringComparison.OrdinalIgnoreCase);
-                if (!string.Equals(line, replacement, StringComparison.Ordinal))
-                {
-                    lines[i] = replacement;
-                    changed = true;
-                }
-                return;
-            }
-        }
-
-        private static bool IsMilestoneLineForMarker(string line, string marker)
-        {
-            return line != null
-                && (line.StartsWith("- [ ] " + marker, StringComparison.Ordinal)
-                    || line.StartsWith("- [x] " + marker, StringComparison.OrdinalIgnoreCase));
-        }
-
-        private static List<string> SplitMilestoneLines(string text)
-        {
-            string normalized = (text ?? string.Empty).Replace("\r\n", "\n").Replace('\r', '\n');
-            List<string> lines = new List<string>(normalized.Split('\n'));
-            if (lines.Count > 0 && lines[lines.Count - 1].Length == 0)
-            {
-                lines.RemoveAt(lines.Count - 1);
-            }
-            return lines;
-        }
-
-        private static string JoinMilestoneLines(List<string> lines)
-        {
-            if (lines == null || lines.Count == 0)
-            {
-                return string.Empty;
-            }
-            return string.Join("\n", lines.ToArray()) + "\n";
         }
 
         private static void AppendReadinessRow(StringBuilder builder, string label, bool ready, AutopilotTestMatrixRecord latest)
@@ -1047,7 +566,7 @@ namespace QudAutopilot
             builder.Append("- ");
             builder.Append(label);
             builder.Append(": ");
-            builder.Append(ready ? "ready" : "missing pass");
+            builder.Append(ready ? "latest pass recorded" : "not verified");
             if (latest != null)
             {
                 builder.Append(" | latest=");
@@ -1162,6 +681,8 @@ namespace QudAutopilot
                 {
                     state.Records = new List<AutopilotTestMatrixRecord>();
                 }
+                state.Version = 2;
+                state.Notes = "Manual regression evidence. Records never edit milestone documentation and are external to Caves of Qud saves.";
                 File.WriteAllText(AutopilotPaths.TestMatrixFile, JsonConvert.SerializeObject(state, Formatting.Indented));
             }
             catch (Exception exception)
