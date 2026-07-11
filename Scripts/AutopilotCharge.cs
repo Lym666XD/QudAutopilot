@@ -21,7 +21,9 @@ namespace QudAutopilot
 
     internal sealed class AutopilotChargeReport
     {
+        public bool ExecutionRequested;
         public bool Executed;
+        public bool SafePaused;
         public bool MissingOrEmptyOnly;
         public bool Blocked;
         public string BlockReason;
@@ -48,14 +50,20 @@ namespace QudAutopilot
                 {
                     return "replaced " + ReplacementsDone + " energy cell(s).";
                 }
-                return "planned " + ReplacementsPlanned + " replacement(s) for " + TargetsNeedingCell + " low/missing cell target(s).";
+                string planned = "planned " + ReplacementsPlanned + " replacement(s) for " + TargetsNeedingCell + " low/missing cell target(s).";
+                return SafePaused ? planned + " Execution is safe-paused." : planned;
             }
         }
 
         public string ToLogText()
         {
             StringBuilder builder = new StringBuilder();
-            builder.AppendLine("Charge " + (Executed ? "run" : "preview"));
+            string mode = SafePaused
+                ? (ExecutionRequested ? "safe-paused run request" : "preview (execution safe-paused)")
+                : (Executed ? "run" : (ExecutionRequested ? "run request" : "preview"));
+            builder.AppendLine("Charge " + mode);
+            builder.AppendLine("Execution requested: " + ExecutionRequested);
+            builder.AppendLine("Execution performed: " + Executed);
             builder.AppendLine("Missing/empty only: " + MissingOrEmptyOnly);
             builder.AppendLine("Rules loaded: " + RulesLoaded);
             builder.AppendLine("Target rules loaded: " + TargetRulesLoaded);
@@ -107,6 +115,13 @@ namespace QudAutopilot
 
     internal static class AutopilotCharge
     {
+        internal const string ExecutionSafePauseReason = "safe-paused: energy-cell replacement is disabled until it uses the verified vanilla replacement transaction";
+
+        internal static bool IsExecutionSafePaused
+        {
+            get { return true; }
+        }
+
         private sealed class ChargeRules
         {
             public readonly List<AutopilotItemRule> Targets = new List<AutopilotItemRule>();
@@ -137,7 +152,9 @@ namespace QudAutopilot
         {
             AutopilotChargeReport report = new AutopilotChargeReport
             {
-                Executed = execute,
+                ExecutionRequested = execute,
+                Executed = false,
+                SafePaused = IsExecutionSafePaused,
                 MissingOrEmptyOnly = missingOrEmptyOnly
             };
 
@@ -148,7 +165,7 @@ namespace QudAutopilot
                 return report;
             }
 
-            if (execute && AutopilotOption.IsSafeMode)
+            if (execute && !IsExecutionSafePaused && AutopilotOption.IsSafeMode)
             {
                 AutopilotSafetyReport safety = AutopilotSafety.Assess(actor);
                 if (!safety.Safe)
@@ -237,6 +254,15 @@ namespace QudAutopilot
             {
                 return report;
             }
+
+            if (execute && IsExecutionSafePaused)
+            {
+                report.Blocked = true;
+                report.BlockReason = ExecutionSafePauseReason;
+                return report;
+            }
+
+            report.Executed = true;
 
             for (int i = 0; i < report.Candidates.Count; i++)
             {
@@ -406,6 +432,15 @@ namespace QudAutopilot
 
         private static void ExecuteReplacement(GameObject actor, Inventory inventory, AutopilotChargeReport report, AutopilotChargeCandidate candidate)
         {
+            if (IsExecutionSafePaused)
+            {
+                report.SafePaused = true;
+                report.Blocked = true;
+                report.BlockReason = ExecutionSafePauseReason;
+                AddSkip(report, candidate == null ? null : candidate.Target, ExecutionSafePauseReason);
+                return;
+            }
+
             GameObject target = candidate.Target;
             GameObject replacement = candidate.ReplacementCell;
             if (target == null || replacement == null || !target.IsValid() || !replacement.IsValid())

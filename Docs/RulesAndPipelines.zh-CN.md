@@ -112,8 +112,8 @@
 | 出售 | 玩家直接背包 / Trade UI 玩家侧 | `sell` | Trade UI 内设置选择数量，不自动成交。 |
 | 购买 | Trade UI 商人侧 | `buy` | Trade UI 内设置选择数量，不自动成交。 |
 | Zone Trade | 当前 zone 商人直接库存 | `buy`/浏览过滤 | 选择商人后打开原版 Trade UI。 |
-| 液体整理 | 玩家直接背包和装备 | `liquids.json` | 只集中纯液体，支持 reserve 和液体电池。 |
-| Tidy Pack | 玩家直接背包和装备 | liquids + safe stack | 先整理液体，再保守堆叠。 |
+| 液体整理 | 玩家直接背包和装备 | `liquids.json` | Preview 可用；mutation 当前 `safe-paused`，等待 P0-10 事务守恒验证。 |
+| Tidy Pack | 玩家直接背包和装备 | liquids + safe stack | 液体步骤当前 `safe-paused`；保守 Safe Stack 继续执行。 |
 
 ## 关键边界
 
@@ -137,10 +137,17 @@
 
 ### 液体/Tidy Pack
 
-- 只处理纯液体，不混合不同液体。
+- 设计上只处理纯液体，不混合不同液体；当前 transfer 执行被临时安全封锁。
 - 默认排除 neutron flux 和危险/未知混合物。
 - Safe Stack 排除 data disk、未识别 artifact、液体容器、普通容器、有 cell 的物品。
-- 拾取后自动 Tidy Pack 当前不建议长期常开，后续改成长间隔触发。
+- 旧拾取后自动触发将退役；目标是保留手动按钮，并用默认关闭的单一 toggle 控制真实换区/休息结束触发。
+
+### 临时 `safe-paused`
+
+- Charge preview 保留；旧手写 cell replacement 不可执行。
+- Important-target note preview/index/cleanup 保留；新 note 创建不可执行。
+- Liquid preview 与 Safe Stack 保留；`Split/MixWith` mutation 不可执行。
+- enabled 规则必须有精确 action 和至少一个有效 item match constraint，否则 fail closed 并记录规则 ID/原因。
 
 ## 模拟和测试
 

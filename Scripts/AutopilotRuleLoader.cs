@@ -57,6 +57,12 @@ namespace QudAutopilot
 
         private static List<AutopilotItemRule> LoadRuleSet(string path, string actionFilter, bool useDeny)
         {
+            if (string.IsNullOrWhiteSpace(actionFilter))
+            {
+                AutopilotLog.Warn("Rule safe-pause rejected load without an exact action filter: " + path);
+                return new List<AutopilotItemRule>();
+            }
+
             if (!File.Exists(path))
             {
                 AutopilotLog.Warn("Rule file missing: " + path);
@@ -94,8 +100,25 @@ namespace QudAutopilot
                         continue;
                     }
 
-                    if (!string.IsNullOrEmpty(actionFilter) && !string.IsNullOrEmpty(definition.Action) && !definition.Action.Equals(actionFilter, StringComparison.OrdinalIgnoreCase))
+                    if (!definition.Enabled)
                     {
+                        continue;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(definition.Action))
+                    {
+                        WarnRejectedRule(path, actionFilter, useDeny, i, definition, "missing action");
+                        continue;
+                    }
+
+                    if (!definition.Action.Equals(actionFilter, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    if (!HasEffectiveMatchConstraint(definition))
+                    {
+                        WarnRejectedRule(path, actionFilter, useDeny, i, definition, "no effective item match constraint");
                         continue;
                     }
 
@@ -115,6 +138,102 @@ namespace QudAutopilot
                 AutopilotLog.Error("Failed to load rules from " + path, exception);
                 return new List<AutopilotItemRule>();
             }
+        }
+
+        private static void WarnRejectedRule(
+            string path,
+            string expectedAction,
+            bool useDeny,
+            int index,
+            AutopilotRuleDefinition definition,
+            string reason)
+        {
+            string id = definition == null || string.IsNullOrWhiteSpace(definition.Id)
+                ? "<missing id>"
+                : definition.Id;
+            string setName = useDeny ? "deny" : "allow";
+            AutopilotLog.Warn(
+                "Rule safe-pause rejected enabled " + setName + " rule '" + id + "' at index " + index
+                + " from " + path + ": " + reason + "; expected exact action '" + expectedAction + "'.");
+        }
+
+        private static bool HasEffectiveMatchConstraint(AutopilotRuleDefinition definition)
+        {
+            if (definition == null)
+            {
+                return false;
+            }
+
+            AutopilotRuleMatch match = definition.Match;
+            if (match != null)
+            {
+                if (HasNonBlankValue(match.BlueprintEquals)
+                    || HasNonBlankValue(match.BlueprintContains)
+                    || HasNonBlankValue(match.BlueprintFuzzy)
+                    || HasNonBlankValue(match.NameContains)
+                    || HasNonBlankValue(match.NameFuzzy)
+                    || HasNonBlankValue(match.TextFuzzy)
+                    || HasNonBlankValue(match.PartsAny)
+                    || HasNonBlankValue(match.TagsOrPropertiesAny)
+                    || HasBitValue(match.BitsAny)
+                    || HasBitValue(match.BitsAll)
+                    || IsNonNegative(match.MinTier)
+                    || IsNonNegative(match.MaxTier)
+                    || IsNonNegative(match.MaxHighestBitTier))
+                {
+                    return true;
+                }
+            }
+
+            return HasBitValue(definition.RequireBitsAny) || HasBitValue(definition.RequireBitsAll);
+        }
+
+        private static bool HasNonBlankValue(List<string> values)
+        {
+            if (values == null)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < values.Count; i++)
+            {
+                if (!string.IsNullOrWhiteSpace(values[i]))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool HasBitValue(List<string> values)
+        {
+            if (values == null)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < values.Count; i++)
+            {
+                string value = values[i];
+                if (string.IsNullOrEmpty(value))
+                {
+                    continue;
+                }
+
+                for (int j = 0; j < value.Length; j++)
+                {
+                    if (!char.IsWhiteSpace(value[j]) && value[j] != ',')
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static bool IsNonNegative(int? value)
+        {
+            return value.HasValue && value.Value >= 0;
         }
 
         private static AutopilotItemRule ToRuntimeRule(AutopilotRuleDefinition definition)

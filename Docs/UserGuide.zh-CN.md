@@ -128,21 +128,21 @@ Zone 中：
 ### 装备维护
 
 - 空枪射击可触发反应式 reload。
-- `Run charge maintenance once` 会给缺失/空/临界低电量设备换上背包中最高电量兼容 cell。
+- Charge preview 仍会列出缺失/空/临界低电量设备和候选 cell。
+- `Run charge maintenance once` 与后台自动换 cell 当前标记为 `safe-paused`：旧手写 replacement 事务不会执行，直到改用并验证原版事务。
 - 低电量阈值固定为 `<=1%`。
 - `Unload all` 只处理规则允许的 ammo/cell，默认跳过装备。
 
 ### Tidy Pack
 
-`Run Tidy Pack once`：
+`Run Tidy Pack once` 当前：
 
-1. 集中纯液体。
-2. 填充兼容液体电池。
-3. 执行保守 Safe Stack。
+1. 液体 transfer 报告 `safe-paused`，不会执行尚未验证守恒的 Split/MixWith。
+2. 已验证边界的保守 Safe Stack 仍会执行。
 
-不会处理混合液体。Safe Stack 会跳过 data disk、未识别 artifact、液体容器、普通容器、有 cell 的物品。
+液体 preview 仍可使用。Safe Stack 会跳过 data disk、未识别 artifact、液体容器、普通容器、有 cell 的物品。
 
-`Auto tidy after Qud Autopilot pickup` 当前不建议长期常开，后续会改成长间隔触发。
+旧的 `Auto tidy after Qud Autopilot pickup` 将在重构中退役。确认后的目标是保留手动按钮，并提供一个默认关闭的 toggle，在真实换区或持续休息结束后触发。
 
 ### 本地 XML / Wiki
 
@@ -174,7 +174,7 @@ Zone 中：
 - `Record important target journal notes`
 - `Record current location journal note`
 
-启用过后，卸载前用对应菜单清理 Qud Autopilot note。
+Important-target 新 note 创建当前额外处于 `safe-paused`，避免 display-name 递归；preview、index 和既有 note 清理仍可用。Current-location note 未使用该危险 display 路径，仍按原开关工作。启用过后，卸载前用对应菜单清理 Qud Autopilot note。
 
 ### Psychometry
 

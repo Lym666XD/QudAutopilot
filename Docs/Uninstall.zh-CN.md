@@ -44,7 +44,7 @@ Git 仓库中只跟踪默认规则和文档；`Config/state/`、`Logs/`、`.DS_S
 
 ## 可选持久化模块
 
-当前默认功能没有启用 journal note 或其他会改变存档内容的模块。
+Journal note 默认关闭。Important-target 新 note 创建在安全重构期间额外处于 `safe-paused`；既有 note 的 index 和清理入口仍保留。Current-location note 仍可按原开关写入原版 map note。
 
 如果你手动打开过 `Record important target journal notes`，它会写原版 map note。卸载前建议：
 

@@ -208,10 +208,6 @@ namespace QudAutopilot
                     e.AddAdjective("[{{W|restocks}}]", 0);
                 }
 
-                if (kind != AutopilotImportantTargetKind.None)
-                {
-                    AutopilotImportantTargets.Observe(obj, kind, "display marker");
-                }
             }
             catch (Exception exception)
             {

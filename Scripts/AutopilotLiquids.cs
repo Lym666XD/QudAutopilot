@@ -115,6 +115,13 @@ namespace QudAutopilot
 
     internal static class AutopilotLiquids
     {
+        internal const string TransferSafetyPauseReason = "safe-paused: liquid transfer is disabled until transaction conservation is verified";
+
+        // Batch 0A safety gate. Keep this separate from the user's liquid-rule
+        // setting: disabling the gate requires the transaction implementation to
+        // pass the P0-10 conservation and rollback tests first.
+        private static readonly bool LiquidTransfersSafePaused = true;
+
         private sealed class LiquidContainer
         {
             public GameObject Item;
@@ -155,6 +162,14 @@ namespace QudAutopilot
             {
                 report.Blocked = true;
                 report.BlockReason = "no actor";
+                return report;
+            }
+
+            if (execute && LiquidTransfersSafePaused)
+            {
+                report.Blocked = true;
+                report.BlockReason = TransferSafetyPauseReason;
+                AutopilotLog.Warn("Liquid execution " + TransferSafetyPauseReason + ". Preview and conservative safe stacking remain available.");
                 return report;
             }
 
@@ -495,6 +510,15 @@ namespace QudAutopilot
 
         private static bool Transfer(GameObject actor, LiquidContainer source, LiquidContainer target, int amount, AutopilotLiquidReport report)
         {
+            // Defense in depth for Batch 0A. The public execution path is already
+            // stopped in BuildReport, but no future caller may reach Split/MixWith
+            // while the transaction remains unverified.
+            if (LiquidTransfersSafePaused)
+            {
+                AddSkip(report, source == null ? null : source.Item, TransferSafetyPauseReason);
+                return false;
+            }
+
             try
             {
                 if (!GameObject.Validate(ref source.Item) || !GameObject.Validate(ref target.Item))

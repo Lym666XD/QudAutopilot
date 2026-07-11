@@ -10,11 +10,22 @@ namespace QudAutopilot
     internal static class AutopilotAutoCharge
     {
         private static int _lastTurn = -1;
+        private static bool _safePauseLogged;
 
         public static void TryRun(string reason)
         {
             if (!AutopilotOption.IsEnabled || (!AutopilotOption.IsAutoChargeMaintenance && !AutopilotOption.IsReactiveCellReplacement))
             {
+                return;
+            }
+
+            if (AutopilotCharge.IsExecutionSafePaused)
+            {
+                if (!_safePauseLogged)
+                {
+                    _safePauseLogged = true;
+                    AutopilotLog.Warn("Auto charge " + AutopilotCharge.ExecutionSafePauseReason + "; no cell replacement was attempted.");
+                }
                 return;
             }
 

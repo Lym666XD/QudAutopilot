@@ -48,9 +48,16 @@ namespace QudAutopilot
     {
         private const int MaxRecords = 500;
         private const string NoteTextPrefix = "Qud Autopilot: ";
+        internal const string JournalCreationSafePauseReason = "safe-paused: important-target journal note creation is disabled until observation no longer runs from display-name formatting";
 
         private static DateTime _timestamp = DateTime.MinValue;
         private static AutopilotImportantTargetState _cachedState;
+        private static bool _journalCreationPauseLogged;
+
+        internal static bool IsJournalCreationSafePaused
+        {
+            get { return true; }
+        }
 
         public static AutopilotImportantTargetKind Classify(GameObject obj)
         {
@@ -102,6 +109,12 @@ namespace QudAutopilot
                 return;
             }
 
+            if (IsJournalCreationSafePaused)
+            {
+                LogJournalCreationSafePause(source);
+                return;
+            }
+
             TryAddJournalNote(obj, kind, source, force: false, showMessage: false);
         }
 
@@ -110,7 +123,7 @@ namespace QudAutopilot
             string[] options =
             {
                 "Preview visible important targets",
-                "Add journal notes for visible targets",
+                "Add journal notes for visible targets [safe-paused]",
                 "Show Qud Autopilot important-target note index",
                 "Clear Qud Autopilot important-target journal notes",
                 "Cancel"
@@ -118,7 +131,7 @@ namespace QudAutopilot
 
             int choice = Popup.PickOption(
                 Title: "Qud Autopilot Important Targets",
-                Intro: "Journal notes are vanilla map notes. They are optional and will persist in the save until removed.",
+                Intro: "Journal notes are vanilla map notes. New important-target note creation is currently safe-paused; preview, index, and cleanup remain available.",
                 Options: options);
 
             switch (choice)
@@ -159,6 +172,16 @@ namespace QudAutopilot
 
         private static void AddVisibleJournalNotes(GameObject actor)
         {
+            if (IsJournalCreationSafePaused)
+            {
+                string message = "Qud Autopilot important-target journal note creation is "
+                    + JournalCreationSafePauseReason
+                    + ". No note or external record was created. Existing notes and the cleanup action are unchanged.";
+                AutopilotLog.Warn(message);
+                Popup.Show(message);
+                return;
+            }
+
             List<GameObject> targets = CollectVisibleTargets(actor);
             if (targets.Count == 0)
             {
@@ -283,6 +306,12 @@ namespace QudAutopilot
 
         private static bool TryAddJournalNote(GameObject obj, AutopilotImportantTargetKind kind, string source, bool force, bool showMessage)
         {
+            if (IsJournalCreationSafePaused)
+            {
+                LogJournalCreationSafePause(source);
+                return false;
+            }
+
             if (!force && (!AutopilotOption.IsImportantTargetsModule || !AutopilotOption.IsImportantTargetJournalNotes))
             {
                 return false;
@@ -377,6 +406,7 @@ namespace QudAutopilot
         {
             StringBuilder builder = new StringBuilder();
             builder.AppendLine("Important targets");
+            builder.AppendLine("Journal note creation: " + JournalCreationSafePauseReason);
             builder.AppendLine("Journal auto notes: " + AutopilotOption.IsImportantTargetJournalNotes + " (option is off by default)");
             builder.AppendLine("State file: " + AutopilotPaths.ImportantTargetsFile);
             builder.AppendLine("Visible targets: " + (targets == null ? 0 : targets.Count));
@@ -399,6 +429,20 @@ namespace QudAutopilot
             }
 
             return builder.ToString();
+        }
+
+        private static void LogJournalCreationSafePause(string source)
+        {
+            if (_journalCreationPauseLogged)
+            {
+                return;
+            }
+
+            _journalCreationPauseLogged = true;
+            AutopilotLog.Warn("Important-target journal note creation "
+                + JournalCreationSafePauseReason
+                + "; no note or external record was created"
+                + (string.IsNullOrEmpty(source) ? "." : " (source: " + source + ")."));
         }
 
         private static string BuildIndexReport()

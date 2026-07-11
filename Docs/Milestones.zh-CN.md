@@ -26,7 +26,7 @@
 | Batch | 状态 | 当前结果 / 完成条件 |
 |---|---|---|
 | Batch 0 基线与测试骨架 | `implemented`；静态编译通过 | 永久测试 ID 已建立；旧自动改写 Milestones 逻辑已移除；基线 hash 已记录。已使用游戏 2.0.211.50 Managed 引用编译全部 Scripts；未运行 gameplay 测试。 |
-| Batch 0A 临时 P0 封锁 | 待实施 | 换电池手写事务、自动 journal note、未验证液体 transfer 和危险规则入口必须显示 `safe-paused`。 |
+| Batch 0A 临时 P0 封锁 | `implemented`；静态编译通过 | 手写换电池、important-target note 创建和未验证 liquid transfer 已封锁；空 action/空 match 规则 fail closed。预览、Safe Stack 和既有 note 清理保留；仍需游戏内验证。 |
 | Batch 1 配置与默认规则 | 待实施 | 迁移 repository、验证、备份、原子写入和 dry-run；确认后才净化发布模板。 |
 | Batch 2 总开关与 patch 作用域 | 待实施 | 单次 CommandEvent、真实 master gate、hostile scope、设置单一来源和 Protected Storage 退役。 |
 | Batch 3 Pickup / Autoget | 待实施 | 保留 vanilla veto，修复 topology、动作预算和退出清理。 |
@@ -80,5 +80,6 @@
 
 ## 下一验收门
 
-1. 独立 review 并验证 Batch 0A 的临时 `safe-paused` 封锁。
-2. 从 Batch 1 开始逐批实施，每批同时更新 Milestones、TestPlan 和受影响用户/规则/卸载文档。
+1. 游戏内验证 Batch 0A 的临时 `safe-paused` 封锁。
+2. 实施 Batch 1 配置仓库、迁移 dry-run 和发布模板净化。
+3. 后续每批同时更新 Milestones、TestPlan 和受影响用户/规则/卸载文档。
