@@ -1,0 +1,966 @@
+# Qud Autopilot 安全修复与重构方案
+
+- 更新日期：2026-07-11
+- 文档状态：讨论稿，尚未开始实施
+- 基线提交：`90058f8 Simplify QudAutopilot documentation`
+- 工作分支：`audit/safety-refactor-plan`
+
+## 1. 文档目的
+
+本文档把 2026-07-11 严格代码审计中确认的问题整理为可讨论、可分批实施、可验收的修复计划。
+
+当前阶段只确定：
+
+- 哪些行为已经被代码、本体 API、日志或配置证据确认；
+- 哪些问题必须先修，才能继续增加功能；
+- 每项修复不能突破哪些存档安全边界；
+- 修复完成后应如何证明它没有绕过原版规则、损坏物品或向存档留下自定义依赖；
+- 哪些产品行为仍需要用户决定。
+
+本文档本身不授权启动游戏、修改存档、删除用户配置、发布或推送代码。实际实施仍按小批次讨论和确认。
+
+## 2. 审计结论
+
+Qud Autopilot 的总体方向可以保留：运行时主要通过 Harmony、外部 JSON 和原版对象 API 工作；当前活跃实现没有主动向玩家添加自定义 part、effect、activated ability 或 game system；Auto-dig 也已经停在不会执行挖掘的安全状态。
+
+但是，当前实现存在一组高优先级边界问题：
+
+- 个别模块会把原版明确拒绝的动作重新判定为允许；
+- 个别库存操作绕过原版事务 API，异常时缺少完整回滚；
+- 若启用可选 journal note，显示名称路径存在递归崩溃风险；
+- 命令和敌人感知 patch 的作用域比功能名称暗示的更广；
+- 受 Git 跟踪的默认规则混入了已启用的个人测试规则；
+- UI、外部设置、Options 和测试文档之间已经出现多处状态不一致；
+- 高频路径反复读取磁盘、扫描区域和重新解析相同规则。
+
+因此，当前建议的发布判断为：
+
+> 在 P0 安全问题完成修复和回归测试前，不新增自动化功能，不将当前版本视为可发布版本。
+
+### 2.1 快速审阅索引
+
+若先做第一轮讨论，建议优先审阅下表和第 12 节的待决定项，再阅读各问题的完整证据与验收标准。
+
+| ID | 问题 | 首选处理批次 |
+|---|---|---|
+| P0-01 | 发布模板混入启用的个人规则 | Batch 1 |
+| P0-02 | Autoget 覆盖原版 `CanAutoget=false` | Batch 3 |
+| P0-03 | 自动换电池绕过原版事务 | Batch 0A 封锁；Batch 4 修复 |
+| P0-04 | Display marker / journal note 递归 | Batch 0A 封锁；Batch 5 修复 |
+| P0-05 | CommandEvent 双重拦截与总开关不完整 | Batch 2 |
+| P0-06 | Pickup 隔墙、动作预算和退出清理 | Batch 3 |
+| P0-07 | Zone Trade 商人信号过宽 | Batch 5 |
+| P0-08 | Autoexplore hostile patch 作用域过宽 | Batch 2 |
+| P0-09 | 空/缺字段规则可能 fail open 为匹配全部 | Batch 0A 封锁；Batch 1 修复 |
+| P0-10 | 液体 split/mix 异常路径可能不守恒 | Batch 0A 封锁；Batch 4 修复 |
+
+首次建议实施范围见第 14 节；该范围不会一次处理全部 P0，而是先建立可验证的安全基线。
+
+## 3. 不可妥协的设计约束
+
+后续每一项实现都必须满足以下约束。
+
+### 3.1 存档与卸载安全
+
+- 不向存档写入 Qud Autopilot 自定义 object、part、effect、quest、game system 或 activated ability。
+- 不为了临时动作给玩家或物品调用 `AddPart`、`RequirePart` 或等价的持久结构修改。
+- 不修改地图 pathability、墙体定义或角色永久能力来模拟临时自动化。
+- 可选 journal note 必须默认关闭、使用可识别的稳定前缀，并提供可验证的清理流程。
+- 使用原版能力正常学会的 recipe、原版交易结果和原版拾取结果可以写入存档，但文档必须明确它们属于正常且通常不可自动回滚的原版进度。
+- 外部状态不得被宣传为“完全不影响存档语义”；若它跨读档影响自动化行为，必须按游戏存档身份隔离。
+
+### 3.2 原版规则优先
+
+- 原版或其他 mod 返回“不可执行”时，Qud Autopilot 默认不得把结果翻转为“可以执行”。
+- 尽量调用原版公开事务/API，而不是复制其中一部分逻辑。
+- 无法确认完整前置条件、事件、能量消耗和回滚语义时，动作必须 fail closed。
+- 自动化不得绕过 owned、hidden、phase、`NoAutoget`、损坏、EMP、现实扭曲或能力 cooldown 等原版限制。
+
+### 3.3 动作与回合边界
+
+- 一个自动动作回调最多执行一个本应消耗回合的原版动作。
+- 预览只读；执行时必须重新验证对象仍存在、仍属于同一上下文、仍满足安全和规则条件。
+- 批量动作应能在敌人出现、玩家状态变化、路径失效或用户取消时立即停止。
+- 异常不能留下半安装电池、脱离上下文的物品、已拆分但未恢复的液体或未清理的全局状态。
+
+### 3.4 配置安全
+
+- 配置错误必须阻止对应破坏性动作，而不是静默回退到可能更宽松的默认值。
+- 发布模板与用户可变配置分离；升级不得覆盖用户规则。
+- 配置写入使用临时文件、原子替换和可恢复备份。
+- 热重载应基于文件版本/mtime 缓存，而不是在每个对象和每个回合重复读取。
+
+### 3.5 可测试性
+
+- 每个高风险模块必须有永久回归项目，不能因为“以前测过”就从 TestPlan 删除。
+- 文档状态区分 `implemented`、`verified`、`known limitation`、`deferred`。
+- Footprint audit 只能陈述它真正扫描到的范围，不能替代禁用/删除 mod 后的实际读档测试。
+
+## 4. 优先级定义
+
+| 优先级 | 定义 | 处理规则 |
+|---|---|---|
+| P0 | 可能绕过原版拒绝、错误移动/损坏对象、递归崩溃、污染新安装，或让总开关失效 | 先修；完成前冻结新功能 |
+| P1 | 明显的功能误判、全局作用域错误、剧透旁路、配置不一致或卸载声明过度 | P0 后立即处理 |
+| P2 | 高频 I/O、算法复杂度、日志噪声、UI 复杂度和维护性问题 | 在正确性稳定后优化 |
+| Deferred | 当前没有足够安全 API 或不在产品范围 | 保持关闭，不用临时方案绕过 |
+
+## 5. 已确认问题清单
+
+### 5.1 正式修复前的临时安全封锁
+
+部分 P0 的完整修复位于后续批次，但不能因此在数个批次期间继续暴露已知危险路径。第一次代码变更应先加入可单独回退的临时封锁：
+
+- 在自动换电池改用原版事务前，阻止 `ExecuteReplacement` 执行；预览可以保留，但必须明确显示“安全暂停”。
+- 在 display observation 重构前，阻止自动 important-target journal note 写入；note 清理入口继续可用。
+- 在液体事务守恒得到验证前，阻止自动液体整理；手动入口显示已知风险，并建议保持暂停。若无法保证异常回滚，手动执行也暂时封锁。
+- 在 rule schema validation 生效前，enabled 但缺少精确 action 或有效 match 的规则一律不执行。
+- 临时封锁不得删除用户配置、旧 notes 或 inventory 对象，也不得写入存档中的自定义标记。
+
+临时封锁不是功能修复，不得在 Milestones 中标记为完成；对应 P0 仍需通过正式事务和回归测试。
+
+### P0-01 发布模板包含已启用的个人规则
+
+证据：
+
+- `Config/rules/autoget.json` 包含 Scrap Metal、Chem Cell、Scrap Electronics、Laser Pistol、ScrapX 等启用规则。
+- `Config/rules/disassemble.json` 包含 Scrap Metal、Desert Rifle、Scrap Electronics 等启用规则。
+- `Config/rules/sell.json` 包含 Steel Arrow、Lead Slug 等启用规则。
+- README 把这些受跟踪文件描述为默认规则模板。
+
+风险：
+
+- fresh install 会继承个人偏好甚至测试项；
+- 默认 autoget hook 开启时会立即改变游戏行为；
+- 直接清空文件又可能删除当前用户真正需要的规则。
+
+拟议修复：
+
+1. 在任何清理前，对现有文件做来源分类并生成迁移报告。
+2. 受跟踪模板只保留空规则或明确禁用的示例。
+3. 可变规则迁移到 `DataManager.LocalPath(...)` 下的 Qud Autopilot 专用目录。
+4. 首次迁移必须可重复执行；已迁移时不得重复覆盖。
+5. 若目标目录不可写或 JSON 无法验证，停止迁移并保留原文件。
+
+来源分类至少包含：
+
+- 与某个已知发布提交 blob/hash 完全一致的 packaged template；
+- 相对发布模板发生本地修改的文件；
+- 带 `ui_*` ID、时间戳或其他生成痕迹的规则；
+- 无法可靠判断来源的 ambiguous 文件。
+
+任何类别都先完整备份。ambiguous 文件不自动丢弃，也不直接作为启用规则迁入；迁移报告列出差异并等待用户确认。不能仅凭“文件存在”认定它是用户规则，也不能仅凭“与已知污染模板一致”认定用户不需要其中内容。
+
+验收：
+
+- 从全新安装启动时没有任何启用的自动拾取、拆解、买卖规则。
+- 现有规则迁移前后逐项一致，原文件有备份或明确保持未动。
+- 模拟 Workshop 更新后，用户规则不被模板覆盖。
+- 坏 JSON 不会被空默认配置静默取代。
+
+### P0-02 Autoget 覆盖原版 capability veto
+
+证据：
+
+- `AutopilotAutoget.cs` 同时 patch `ShouldAutoget` 和 `CanAutoget`。
+- `CanAutoget` postfix 可以把原版 `false` 改成 `true`。
+- 本体 `CanAutoget` 还检查真实/临时对象、相位、隐藏、可拿取、`NoAutoget`、玩家丢弃物等条件；本 mod 的替代检查没有完整覆盖。
+
+风险：
+
+- 自动拿取原版明确不允许 autoget 的对象；
+- 覆盖其他 mod 的安全 veto；
+- 随游戏版本更新产生新的漏检条件。
+
+拟议修复：
+
+- 删除或永久禁用翻转 `CanAutoget=false` 的逻辑。
+- 规则只影响偏好层 `ShouldAutoget`。
+- Qud Autopilot 的 allow 规则只能在原版 capability 已允许后生效。
+- deny 规则仍可以把结果收紧为 false。
+- `PickupPlayerDropped` 不再影响 vanilla autoget hook。若保留该能力，只能用于玩家主动打开的 Nearby/Zone Pickup 预览与确认路径，并在 UI 中明确标出玩家丢弃物。
+
+验收：
+
+- hidden、异相、`NoAutoget`、玩家刚丢弃、不可拿取对象均不被自动拾取。
+- 另一个测试 patch 返回 `CanAutoget=false` 时，本 mod 不覆盖它。
+- 普通允许对象仍能按 allow/deny 规则工作。
+- 手动批量拾取是否允许选择玩家丢弃物与 autoget veto 分开测试，不共用同一个布尔含义。
+
+### P0-03 自动换电池绕过原版事务
+
+证据：
+
+- `AutopilotCharge.ExecuteReplacement` 直接执行 `SetCell(null)`、移动对象和重新 `SetCell(...)`。
+- 本体提供 `EnergyCellSocket.AttemptReplaceCell(...)`，包含事件、损坏/EMP、上下文、能量、声音和失败处理。
+- 当前实现先拆旧 cell，后续任一步异常都可能留下部分完成状态。
+- 当前候选去重按对象引用处理，堆叠 cell 可能只能服务一个目标。
+
+风险：
+
+- socket 留空；
+- cell 脱离正确 inventory/context；
+- 绕过其他 part 或 mod 监听的事件；
+- 批量替换与能量消耗不一致。
+
+拟议修复：
+
+- 执行层改用原版 `AttemptReplaceCell` 或经验证的同等原版事务入口。
+- 每次自动执行最多更换一个 cell；后续目标留给下一个合法动作时机。
+- 预览以 stack 数量为容量，执行前重新取得具体 stack member。
+- 如果原版 API 无法满足自动调用，需要先完成独立 API spike；不得继续维护手写半事务。
+
+验收：
+
+- 覆盖正常、堆叠 cell、损坏 socket、EMP、不同 cell 类型、物品在容器内、替换中对象失效。
+- 先通过本体 IL/API 枚举当前版本真实存在的 replacement events；至少验证已确认的 `BeforeReplaceCell` 仍被触发，不预先假设一定存在 After 事件。
+- 任一失败路径前后 inventory、socket 和 cell 数量保持一致。
+- 一次触发不会无偿完成多个本应消耗动作的更换。
+- 事务包装器提供测试用 adapter/fault hook，能在移除旧 cell、移动 replacement 和安装 replacement 等边界注入失败；测试 hook 不进入发布运行路径。
+
+### P0-04 Display marker 与 journal note 递归
+
+证据：
+
+- `GetDisplayNameEvent` postfix 调用 important target observation。
+- observation 可调用 `TryAddJournalNote`。
+- note ID/正文构造再次获取 clean display name，从而重新进入同一 postfix。
+- record/note 尚未写入时没有稳定终止条件。
+
+风险：
+
+- 启用可选 location/target notes 后发生无限递归或 StackOverflow；
+- StackOverflow 不能依赖普通 `catch` 安全恢复。
+
+拟议修复：
+
+- display postfix 只做无副作用的格式化，不写外部状态、不写 journal。
+- important target observation 移到明确的可见对象扫描、zone 进入、Look 或用户主动扫描事件。
+- 名称标识使用不触发 display event 的稳定 blueprint/基础名称。
+- 增加 thread-local reentrancy guard 作为防御，但不把 guard 当作主要架构修复。
+
+验收：
+
+- 开关 notes 后连续查看同一目标不会递归、重复 note 或重复写磁盘。
+- 关闭 notes 时 display marker 不产生任何外部写入。
+- 清理 notes 后可重新观察并只创建一条 note。
+
+### P0-05 CommandEvent 双重拦截与总开关不完整
+
+证据：
+
+- `QudAutopilot.cs` 同时 patch 非 ref overload 和 ref-bool overload。
+- 本体外层 overload 会调用内部 overload。
+- 对未完全消费的命令，两层 prefix 都可能执行准备逻辑。
+- 命令路由和部分 Reactive Reload 路径未统一检查 `QudAutopilot_OptionEnabled`。
+
+风险：
+
+- autoexplore prep、扫描、配置写入或未来挖掘执行两次；
+- 用户关闭总开关后仍有行为变化；
+- 难以推断一次按键对应几次副作用。
+
+拟议修复：
+
+- 只 patch 最深层、真正决定结果的 ref overload；或在无法稳定定位时使用严格的 thread-local depth guard。
+- 建立单一 `FeatureGate.CanRun(feature, actor, context)`。
+- 总开关关闭时，只允许打开状态/诊断/清理/卸载准备等明确的恢复入口。
+- 所有 Harmony reactive patch 在入口处检查同一 gate。
+
+验收：
+
+- 每个方向命令只记录一次 handler trace。
+- 总开关关闭后，拾取、整理、交易选择、Reactive Reload、markers、wiki action 和 autoexplore patch 均不改变原版行为。
+- 重新开启后无需读档即可恢复预期行为。
+
+### P0-06 Pickup 动作边界与清理不完整
+
+证据：
+
+- nearby pickup 对九宫格对象直接调用 `TakeObject`，没有验证 LOS、阻挡或合法边。
+- zone pickup 以几何相邻判断是否可拿，实际路径可能需要绕墙。
+- 一个 `Continue` 可以拾取多个对象后又移动，连续消耗多个动作。
+- `PlayerAvoid` 等临时状态主要在正常 Complete 时清理；中断、无路或移动失败可能遗留。
+- 每次继续都会为所有剩余目标重新构造和排序完整路径，最坏接近 O(N² × pathfinding)。
+
+风险：
+
+- 隔墙或隔门拿物；
+- 一个调度回调跨越多个回合；
+- 中断后影响玩家后续寻路；
+- 大区域卡顿。
+
+拟议修复：
+
+- 保守版本只允许同格 pickup；若支持相邻格，必须证明存在合法一步路径并通过原版拿取命令入口。
+- 每个 `Continue` 最多执行一次移动或一次拿取。
+- action 自己拥有的临时状态统一在 complete/cancel/error/finally 清理。
+- 缓存当前目标和路径；目标失效后再选择下一目标。
+- 对不可达目标建立本次 action 的 blacklist，避免反复寻路。
+- 无论全部还是部分完成，拾取后 hook 最多执行一次，并传入真实完成数量。
+
+验收：
+
+- 覆盖同格、相邻无遮挡、隔墙、关闭的门、路径绕行、目标被其他对象拿走、路径中出现敌人。
+- 每个 scheduler step 只有一个耗能动作。
+- 所有退出路径后临时 avoid/path 状态恢复。
+- 在 zone topology 不变、N=100、没有路径失效的固定场景中，以诊断计数验证完整 action 的 pathfinding 次数不超过 N；每次因 topology/目标失效重算都单独计数并记录原因。
+
+### P0-07 Zone Trade 商人信号过宽
+
+证据：
+
+- 当前逻辑接受 `WillTrade()` 或 `Commerce` part。
+- 现有日志把 Joppa 多名普通 NPC、watervine farmer 和 Six Day Stilt zealot 列为 merchant。
+- 当前本体 `GameObject.IsMerchant()` 使用 `Merchant` tag/property 或 `GenericInventoryRestocker`。
+
+风险：
+
+- Zone Trade 展示大量非目标 NPC；
+- 自动选择边界与文档承诺不一致；
+- future feature 可能对普通 NPC 执行批量逻辑。
+
+拟议修复：
+
+- merchant 候选使用本体 `obj.IsMerchant()`。
+- `[restocks]` marker 使用 `GenericInventoryRestocker`，不等价于所有愿意交易对象。
+- 任何额外例外必须有明确 blueprint/API 证据和单独测试，不再使用 `WillTrade()` 兜底。
+
+验收：
+
+- Joppa 普通农民、普通愿意交易 NPC、同伴和玩家拥有对象不出现。
+- 有 Merchant 信号的商人和带 restocker 的商人出现。
+- modded merchant 正负例各至少两个。
+- 测试前在 TestPlan 固定实际 blueprint/mod 版本；若当前环境没有合适 fixture，该兼容性项记录为 pending，不用临时创建会进入正式存档的自定义测试对象。
+
+### P0-08 Autoexplore hostile patch 作用域过宽
+
+证据：
+
+- postfix patch `ExtraHostilePerceptionEvent.Check`，通过清空 `Hostile` 忽略远处敌人。
+- 当前本体调用方额外检查 null，所以当前版本通常不会因返回值仍为 true 而崩溃。
+- 同一 hostile 检查还被 ActionManager、butcher、harvest 和其他持续动作使用，并非 autoexplore 专属。
+
+风险：
+
+- 非探索动作也可能忽略本应中断它们的敌人；
+- `Hostile=null` 与返回值 true 的 API 契约不一致，对未来版本或其他 mod 脆弱。
+
+拟议修复：
+
+- 仅在 `AutoAct.IsExploration()` 或等价、经过本体验证的探索上下文启用。
+- 忽略敌人时同时设置 `ref __result=false`。
+- 将“远处且未追击”的判定封装为无副作用函数并单独测试 range 边界。
+
+验收：
+
+- autoexplore 可按设计忽略范围外且未追击的敌人。
+- butcher、harvest、普通等待和其他 AutoAct 不受影响。
+- 敌人进入范围、开始追击或在探索中途出现时立即停止。
+
+### P0-09 Rule loader 可能把无约束规则解释为匹配全部
+
+证据：
+
+- 缺失 `action` 时，当前 action 比较可以被跳过。
+- `match:null` 或所有谓词为空时，`Matches` 中没有失败条件，可能返回 true。
+- schema version、未知字段、tier/range 边界没有统一验证。
+- Rule Editor 若目标 blueprint 为空，可能生成不具有效约束的规则。
+
+风险：
+
+- 一个手写错误、旧版本规则或 UI 边界值可能选择全部可见对象；
+- 对 disassemble、sell、buy、unload、charge 或 liquid 动作而言，这是破坏性 fail open；
+- preview 正常但配置在执行前重载时，候选集合可能发生不可预期的扩大。
+
+拟议修复：
+
+- 文件级 schema version 必须属于受支持范围。
+- 每条 enabled rule 必须具有 ID、精确 action 和至少一个有效约束。
+- 不支持或越界字段使该规则无效，并提供包含 rule ID 的诊断。
+- 整个配置无法解析时，对应破坏性模块停止执行；可使用明确标记的 last-known-good，但不得静默使用宽松默认值。
+- preview 和 run 使用同一个已经验证的 immutable rules snapshot；执行时只重新验证对象状态，不在中途切换规则版本。
+
+验收：
+
+- 覆盖空 match、null match、缺 action、未知 action、缺 ID、旧 schema、未知字段、越界 tier/range 和坏 JSON。
+- 任一无效规则都不能增加候选；错误信息能定位文件和 rule ID。
+- 配置在 preview 后发生变化时，本次 run 要么继续使用原 snapshot，要么要求重新 preview，不静默扩大选择。
+
+### P0-10 液体事务异常路径可能不守恒
+
+证据：
+
+- 当前液体移动通常先 `Split(amount)`，再对目标执行 `MixWith(...)`。
+- split 成功后若 mix 或后续上下文操作抛出异常，当前回滚是 best effort，并会吞掉部分恢复异常。
+- 没有统一验证源和目标在失败前后的总 volume/composition 守恒。
+
+风险：
+
+- 异常路径可能丢失液体、留下额外对象或改变混合组成；
+- 自动 Tidy 可能连续处理后续目标，扩大一次失败的影响。
+
+拟议修复：
+
+- 完整事务落地前执行第 5.1 节的安全封锁。
+- 优先调查本体是否存在完整 liquid transfer API。
+- 若只能继续 split/mix，抽出可故障注入的 transfer adapter；执行前记录源、目标、volume 和 composition，任一步失败立即停止批次并恢复或报告不可恢复错误。
+- rollback 自身失败时记录 Critical 并禁止后续自动液体动作，不把异常吞成普通 skip。
+
+验收：
+
+- 对 split 后、mix 前、mix 内部和目标失效四个故障点分别注入失败。
+- 每个可恢复失败前后对象数量、源/目标 volume 与 composition 一致。
+- 无法恢复的故障会停止整个批次并给出显式诊断，不继续移动其他液体。
+- 自动整理关闭时，pickup 和 autoexplore prep 不触发任何液体变更。
+
+## 6. P1 正确性与产品边界
+
+### P1-01 设置、Options 和菜单统一
+
+已确认问题：
+
+- 代码引用大量不存在于 `XML/Options.xml` 的 option ID；
+- 缺失 option 使用 fallback，部分模块因此永远无法由玩家关闭；
+- `AutoDisassembleAfterPickup` 默认 No，但没有可操作的 UI 入口；
+- 菜单提示“module switches 在 Options”，实际并不存在。
+
+拟议方案：
+
+- Options 只保留 mod 总开关、日志/debug、兼容性等全局设置。
+- 自动化行为统一由外部 automation settings 和主菜单管理。
+- 引入一次性 legacy option migration，之后不再读取不可见 option。
+- 菜单显示“当前生效来源”，避免 Options 与 JSON 互相覆盖。
+
+### P1-02 Local Wiki 的鉴定/剧透边界
+
+已确认问题：
+
+- 未理解 artifact 也能获得 Local XML action。
+- 面板使用 `AsIfKnown=true` 名称，并显示精确 blueprint、tags、properties、parts 和 XML。
+- handler 没有再次验证总开关、本地 wiki 开关和已有 action result。
+
+拟议默认：
+
+- 只对 `Understood()` 的物品显示完整面板。
+- 未理解物品隐藏入口，或只显示不超过原版已知信息的 redacted 页面。
+- 如需当前完整行为，增加明确且默认关闭的 `Developer/Spoiler mode`。
+- 只读 popup 不主动 `RequestInterfaceExit`，返回 inventory/context 的行为需要实测。
+
+待决定：见第 12 节 D-03。
+
+### P1-03 Mass Psychometry 必须经过原版激活门槛
+
+已确认问题：
+
+- 批量 Run 直接学习 blueprint/recipe，没有调用原版 `Psychometry.Activate(item)`。
+- 因此绕过 confused、activated ability 可用性/cooldown，以及 Reality Distortion 检查。
+- prompt 数量可能包含太复杂、已知或无法生成 recipe 的对象。
+
+拟议方案：
+
+- 只拦截玩家主动触发 Psychometry 的正常交互。
+- 对首个实际候选执行一次原版 Activate 门槛；失败则整个批次终止。
+- 预览数量只统计真正可学习的对象。
+- 每个 recipe 写入前重新验证，并处理 sample/recipe 缺失。
+- 增加 actor player check 和批次 reentrancy guard。
+
+### P1-04 Importance marker 使用本体可靠信号
+
+已确认问题：
+
+- trainer 通过猜测 SkillTrainer/Trainer/Teaches 等 tag/property，Base XML 中没有可靠对应。
+- 原版 Water Ritual 学技能实际通过对象属性、`WaterRitual/SellSkill` xTag 和 faction skill 链路解析。
+- `WaterRitualLiquid` 是液体偏好，不是可进行水仪式的充分条件，会给大量继承对象误标。
+- `[quest]` 主要依赖静态 QuestGiver，不能代表当前活跃任务关系。
+
+拟议方案：
+
+- `[restocks]`：只认 `GenericInventoryRestocker`。
+- `[merchant]`：只认本体 `IsMerchant()`。
+- `[trainer]`：复用本体 Water Ritual skill resolution 链路；解析不到则不标。
+- `[ritual]`：以真实 Water Ritual eligibility/GivesRep 等信号为准，不使用 `WaterRitualLiquid` 兜底。
+- `[quest]`：先定义产品语义；静态 quest giver 和“当前任务相关”不能使用同一个标签冒充。
+- 每次 display 请求只读取一次 settings snapshot，不重复访问磁盘。
+
+### P1-05 Footprint audit 与卸载文档收紧
+
+已确认问题：
+
+- 当前 audit 只扫描 game systems、玩家、直接 inventory/equipment 和当前 zone。
+- 没有扫描 unloaded zones、嵌套容器、journal、recipes、activated abilities 或 object blueprint。
+- 旧自动挖掘留下的原版 Dig ability 不包含 QudAutopilot 字符串，当前 audit 无法发现。
+- Milestones/Uninstall 的完成措辞强于 test matrix；另一方面，现有 Player.log 确有一次 mod disabled 后加载和保存成功的运行迹象。
+
+拟议方案：
+
+- 文档将其改名/描述为“有限 loaded-scope footprint scan”。
+- 能安全扩展的部分加入 blueprint、递归玩家 inventory 和 Qud Autopilot journal 前缀。
+- 明确列出永远无法由该扫描证明的范围。
+- 正式卸载验收继续依赖禁用/物理删除后的加载、行动、保存和回访旧 zone。
+- 测试记录同时保存游戏版本、mod commit、其他 mod 列表和测试存档类型。
+
+### P1-06 Protected Storage 退役策略
+
+已确认问题：
+
+- 产品决定是暂缓/不做，但字段、状态文件、容器 hook 和部分调用仍存在。
+- 菜单没有关闭旧 true 状态的入口。
+
+拟议方案：
+
+- 迁移时强制将旧 setting 设为 false。
+- 停止新建 `protected_storage.json`，移除活跃运行时 hook。
+- 保留一个只读迁移/清理路径，直到确认没有旧状态需要处理。
+- 不删除 `QudAutopilot_CommandListener` 的 ObjectLoaded 自删除兼容壳；旧存档仍可能依赖它清除遗留 part。
+
+## 7. P2 性能与维护性重构
+
+### P2-01 配置仓库的缓存与可观测性优化
+
+最小可用的统一配置仓库属于 Batch 1 的正确性基础设施，不等到 P2 才建立。本节只描述在验证、迁移和原子写入已经正确以后追加的缓存与可观测性优化。
+
+目标结构：
+
+```text
+AutopilotConfigRepository
+├── immutable packaged defaults
+├── validated user rules snapshot
+├── validated automation settings snapshot
+├── last-known-good snapshot
+└── atomic writer + migration report
+```
+
+要求：
+
+- 按路径和 mtime/version 缓存；
+- 一次 action 使用同一个 snapshot；
+- reload 成功后再整体替换 snapshot；
+- 日志只记录实际 reload 或错误，不记录每次 cache hit；
+- JSON model 的计算属性使用 `JsonIgnore`，不写回无意义字段。
+
+需要迁出 mod 安装目录的可变文件不只包括 pickup/sell 等规则，还包括：
+
+- 全部 `Config/rules/*.json`，包括 charge、liquids、unload 和当前未使用/预留文件；
+- `automation_settings.json`、profile 和所有会改变执行行为的 state；
+- `important_targets`、未来 Tidy cooldown 等按存档隔离的外部状态；
+- test matrix、运行日志和诊断输出等本地开发产物。
+
+`protected_storage` 按退役策略处理；无消费者的 `combat.json` 不迁移成活跃配置。每类文件都必须定义 malformed/unsupported 时的行为。特别是 automation settings、profile 和 liquids 配置不能在解析失败后静默回到更宽松默认值并继续破坏性动作。
+
+### P2-02 SafetyContext 集中计算
+
+当前多个模块各自扫描安全范围，并可能在同一次动作内重复扫描。
+
+拟议结构：
+
+```text
+AutomationRequest
+├── actor / feature / source
+├── settings snapshot
+├── rules snapshot
+├── SafetyContext
+└── cancellation / action budget
+```
+
+同一 request 只进行一次危险扫描。SafetyContext 必须明确当前只保证什么，例如可见 Brain hostile 和距离范围；未检查的环境危险、状态效果或其他行动不得在 UI 中暗示为已覆盖。
+
+### P2-03 Autocharge 触发节流
+
+当前 `PlayerTurn` 高频触发时会重复：读取 settings、解析 charge 规则、读取 profile、扫描安全范围和写 Info 日志。
+
+拟议顺序：
+
+1. 快速检查玩家是否存在可能需要处理的 socket；
+2. 检查 feature gate 和 cooldown/dirty flag；
+3. 获取一次 settings/rules snapshot；
+4. 获取一次 SafetyContext；
+5. 最多执行一个原版事务。
+
+优先考虑 inventory/equipment 变化驱动；若本体事件不稳定，使用明确的游戏 tick 节流，而不是每回合全量扫描。
+
+### P2-04 Zone pickup 路径规划
+
+采用“当前目标 + 当前路径 + 不可达集合”，不在每个 step 对所有剩余对象全量 pathfind 和排序。目标选择可以先用廉价距离排序，再只为少量候选求真实路径。
+
+### P2-05 外部状态按存档隔离
+
+`important_targets`、Tidy 自动冷却等会影响后续行为的状态，建议保存到：
+
+```text
+QudAutopilot/state/<GameID>/...
+```
+
+要求：
+
+- 只读取原版 `The.Game.GameID`，不向存档写自定义 ID；
+- 无 GameID、主菜单或新游戏初始化阶段不得误用上一个存档状态；
+- 为旧的全局状态提供一次性、保守迁移；无法确认归属的记录不自动分配给任意存档。
+
+## 8. 功能专项方案
+
+### 8.1 原版 message log 降噪
+
+当前问题：
+
+- `DeduplicateLogMessages` 的文案只描述外部日志去重，但实际还切换原版 `Player.Messages.Terse`。
+- 同一开关默认开启。
+- `LiquidVolume.ProcessContact` 在当前本体并不通过 Terse 控制 swim/wade 文本，因此现有 patch 无效。
+- prefix/postfix 没有 Harmony finalizer；异常时全局 Terse 状态可能无法恢复。
+
+拟议方案：
+
+- 外部日志去重和 vanilla message filtering 完全拆开。
+- vanilla filtering 使用独立、默认关闭的选项。
+- 删除无效的 liquid Terse patch。
+- 针对 watervine、blocked path 的实际消息生产点或消息 ID 做精确 patch。
+- 不对 MessageQueue 做宽泛 substring 全局过滤。
+- 若必须临时改变全局状态，使用 depth counter + finalizer 确保异常恢复。
+
+验收：
+
+- 开关关闭时与 vanilla 完全一致。
+- 只抑制目标重复消息，不抑制战斗、伤害、敌人、状态、任务和交易信息。
+- 相同消息跨时间窗口、不同对象和不同上下文的边界明确。
+- 使用测试专用 fault hook 让被包裹的消息生产调用抛异常，验证 Harmony finalizer/depth guard 会恢复原版日志状态；fault hook 不进入发布运行路径。
+
+### 8.2 Tidy Pack 自动触发
+
+当前实现每个 nearby/zone pickup 批次结束都可能立即运行 Liquids + Safe Stack；autoexplore prep 也会间接触发 pickup，因此频率过高。
+
+拟议默认策略：
+
+- 安全加固阶段保持手动执行。
+- 恢复自动触发后，每个存档每个游戏日最多一次。
+- 日 key 使用 `Calendar.TotalTimeTicks / Calendar.TurnsPerDay`，并保存在按 GameID 隔离的外部状态中。
+- 只有 Qud Autopilot 实际拾取了对象且廉价 preflight 发现有整理变化时才尝试。
+- 因危险、配置错误或动作上下文不安全而跳过时，不消耗当天额度。
+- 手动 Tidy 不消耗自动额度，也不受自动 cooldown 限制。
+- 只有实际完成至少一个变化后才写入 last-success day。
+
+待决定：见第 12 节 D-01。
+
+### 8.3 Auto-dig
+
+本体 API 调查结论：
+
+- `DiggingTool.EquippedEvent` 本身会给装备者 `RequirePart<Digging>`，不能用于无持久副作用的模拟装备。
+- Drill 主要通过武器命中/伤害事件增强对墙攻击。
+- `Combat.MeleeAttackWithWeapon` 会拒绝未装备且非默认的武器。
+- 当前没有确认到可让“背包内 Drill 等价攻击相邻墙”且完整保留原版耗能、损坏、电源和事件语义的公开 API。
+
+拟议决定：
+
+- 保持 safe-paused，不执行挖掘。
+- 暂停期间也不在每个方向命令扫描整个 inventory；先确认目标是否为可挖墙，或完全移除暂停功能的 move hook。
+- 后续只做独立 API spike，不直接进入产品实现。
+- 若没有干净入口，只支持玩家正常装备工具时调用原版动作，或维持不实现。
+- 不接受临时 Add/Require Digging part、添加 ability、修改 pathability、伪造长期装备状态或复制整套 Combat 逻辑。
+
+待决定：见第 12 节 D-02。
+
+### 8.4 液体整理事务
+
+液体事务已经提升为 P0-10，完整证据、临时封锁和验收条件见第 5 节。它不再作为普通 polish 延后处理。
+
+### 8.5 Carry limit
+
+当前重量 API 抛异常或最大承重无法读取时，`CanAddWeight` 返回允许，属于 fail open。
+
+拟议方案：
+
+- 自动拾取和自动购买在无法可靠取得重量时拒绝执行并显示原因。
+- 计划累计重量使用 `long` 或经过检查的算术。
+- 如确实需要不安全模式，必须由用户显式开启，不能作为异常 fallback。
+
+## 9. 测试策略
+
+### 9.1 测试层级
+
+#### A. 静态检查
+
+- 搜索自定义 `AddPart`、`RequirePart`、`AddEffect`、`AddActivatedAbility`、game system 注册和 custom blueprint 引用。
+- 检查所有 Harmony patch 是否有明确作用域和总开关 gate。
+- 检查所有配置写入是否位于允许的外部目录并采用原子写入。
+- 编译当前游戏版本引用，记录 warning 和 patch target 解析结果。
+
+#### B. 纯逻辑自动测试
+
+优先把以下逻辑抽成不依赖 UI/zone 的纯函数：
+
+- rule schema、AND/OR、action/profile、deny 优先级；
+- merchant/trainer/marker 信号分类；
+- Tidy day/cooldown 状态机；
+- candidate ordering 和 action budget；
+- message dedup 时间窗口。
+
+#### C. 游戏内 disposable save 测试
+
+- 仅在用户确认后启动游戏。
+- 先确认当前没有运行中的游戏进程。
+- 使用专用测试存档，不先在主存档验证破坏性路径。
+- 第一轮关闭其他 mod 建立 vanilla baseline；第二轮再加入代表性兼容 mod。
+- 每次记录游戏 build、mod commit、配置 snapshot 和测试对象 blueprint。
+
+#### D. 卸载测试
+
+至少维护三类测试存档：
+
+1. 只使用默认设置；
+2. 曾启用两种 journal notes，并执行清理；
+3. 含旧 `QudAutopilot_CommandListener` 或旧 Auto-dig 历史风险的迁移存档。
+
+每类分别验证：
+
+- mod 启用时保存；
+- 关闭 mod 后加载、行动、换 zone、保存和再次加载；
+- 物理移除 mod 后重复上述步骤；
+- 回访多个曾加载的旧 zone；
+- journal 中不再存在应清理的 Qud Autopilot note；
+- 玩家没有新增的 Qud Autopilot 自定义结构，也没有旧方案意外增加的 Dig ability。
+
+### 9.2 P0 永久回归矩阵
+
+| 测试 ID | 覆盖内容 |
+|---|---|
+| `fresh_install_defaults` | 全新安装没有启用的个人规则 |
+| `config_migration_preserves_user_data` | 已知模板、本地修改和 ambiguous 文件的备份、分类、确认与迁移 |
+| `master_switch_off` | 总开关关闭后所有 gameplay patch 与 vanilla 一致 |
+| `command_single_dispatch` | 一次命令只进入一次 handler |
+| `autoget_vanilla_veto` | hidden、phase、NoAutoget、player-dropped、其他 mod veto |
+| `pickup_topology` | 同格、合法相邻、隔墙、门、绕路与中断 |
+| `charge_transaction` | 正常、堆叠、损坏、EMP、失效和异常回滚 |
+| `journal_display_reentrancy` | note 开关、重复查看、清理和重建 |
+| `zone_trade_merchant_signal` | vanilla/modded merchant 正负例 |
+| `hostile_scope` | exploration 与 butcher/harvest/其他 AutoAct 隔离 |
+| `invalid_config_fail_closed` | 空 match、缺 action、坏 JSON、旧 schema、未知字段 |
+| `invalid_settings_profile_liquids` | settings/profile/liquids 损坏时不执行受影响的破坏性动作 |
+| `liquid_transaction` | split/mix 各故障点的对象、volume 和 composition 守恒 |
+| `uninstall_default` | 默认设置禁用/删除后加载保存 |
+| `uninstall_notes_legacy` | notes 与 legacy listener 清理后的卸载路径 |
+
+### 9.3 P1 永久回归矩阵
+
+| 测试 ID | 覆盖内容 |
+|---|---|
+| `settings_single_source` | Options、外部 settings、legacy migration 与菜单显示一致 |
+| `wiki_disclosure_boundary` | 已理解、未理解、普通模式和 spoiler mode 的信息边界 |
+| `psychometry_activation_gate` | confused、cooldown、Reality Distortion、空候选和 recipe 缺失 |
+| `marker_signal_matrix` | merchant、restocks、trainer、ritual、quest 正负例 |
+| `footprint_loaded_scope` | blueprint、递归库存、journal 前缀和明确未覆盖范围 |
+| `protected_storage_retired` | 旧 true 状态被关闭、旧文件不再新建、兼容清理仍可用 |
+
+### 9.4 文档同步规则
+
+每个代码批次完成时同时更新：
+
+- `Docs/Milestones.zh-CN.md`：真实状态和下一步；
+- `Docs/TestPlan.zh-CN.md`：永久回归和当次实测结果；
+- `Docs/RulesAndPipelines.zh-CN.md`：配置位置、schema 和执行语义；
+- `Docs/UserGuide.zh-CN.md`：用户可见行为和默认值；
+- `Docs/Uninstall.zh-CN.md`：持久状态、清理范围与证据边界；
+- 必要时更新 README，但不使用“完成”代替“已实现但未验证”。
+
+## 10. 实施批次
+
+每一批独立 review、测试和提交，不把整个重构压成一个大 commit。
+
+### 10.1 问题、批次与验收映射
+
+| 问题 | 实施批次 | 主要测试 ID |
+|---|---|---|
+| P0-01 默认规则/迁移 | Batch 1 | `fresh_install_defaults`, `config_migration_preserves_user_data` |
+| P0-02 Autoget veto | Batch 3 | `autoget_vanilla_veto` |
+| P0-03 电池事务 | Batch 0A 封锁；Batch 4 修复 | `charge_transaction` |
+| P0-04 display/note 递归 | Batch 0A 封锁；Batch 5 修复 | `journal_display_reentrancy` |
+| P0-05 命令/总开关 | Batch 2 | `master_switch_off`, `command_single_dispatch` |
+| P0-06 Pickup 边界 | Batch 3 | `pickup_topology` |
+| P0-07 merchant 信号 | Batch 5 | `zone_trade_merchant_signal` |
+| P0-08 hostile 作用域 | Batch 2 | `hostile_scope` |
+| P0-09 rule fail open | Batch 0A 封锁；Batch 1 修复 | `invalid_config_fail_closed` |
+| P0-10 液体事务 | Batch 0A 封锁；Batch 4 修复 | `liquid_transaction` |
+| P1-01 设置来源 | Batch 2 | `settings_single_source` |
+| P1-02 Local Wiki | Batch 6 | `wiki_disclosure_boundary` |
+| P1-03 Psychometry | Batch 6 | `psychometry_activation_gate` |
+| P1-04 markers | Batch 5 | `marker_signal_matrix` |
+| P1-05 footprint/uninstall | Batch 9 | `footprint_loaded_scope`, `uninstall_*` |
+| P1-06 Protected Storage | Batch 2 | `protected_storage_retired` |
+
+### Batch 0：冻结基线与测试记录
+
+- 更新 TestPlan 的永久回归骨架。
+- 冻结 `AutopilotTestMatrix` 自动改写 Milestones 的旧逻辑。
+- 记录当前游戏 build、基线 commit、现有外部文件和用户规则 hash/摘要。
+- 不改变 gameplay。
+
+完成条件：能够区分旧失败、当前未测和新回归。
+
+### Batch 0A：临时 P0 安全封锁
+
+- 阻止自动换电池执行手写 replacement 事务。
+- 阻止 display/observation 路径自动写 important-target journal note；保留清理入口。
+- 阻止自动液体整理；无法保证异常守恒时也暂时封锁手动执行。
+- 拒绝 enabled 但缺少精确 action 或有效 match 的规则。
+- UI 和日志明确显示 `safe-paused`，不伪装为正常成功或永久修复。
+
+完成条件：相应危险路径不可触发，且没有删除规则、notes、cell、液体或其他用户状态。
+
+### Batch 1：配置与默认规则安全
+
+- 先建立最小 `AutopilotConfigRepository`：路径解析、schema validation、immutable snapshot、last-known-good、备份和原子写入。
+- 覆盖 rules、automation settings、profile、liquids 等所有会改变动作选择的可变配置，不先为某一种文件重复实现临时仓库。
+- 对现有文件执行 hash/blob/生成痕迹分类，输出 dry-run 迁移报告。
+- ambiguous 文件等待确认；所有原文件先备份。
+- 在迁移成功或获得明确确认后，清理受跟踪模板中的启用规则。
+- malformed settings/profile/liquids 必须阻止受影响的破坏性动作，不能静默使用宽松默认值。
+
+依赖：需要先确认用户规则目标目录和迁移保留策略。
+
+### Batch 2：总开关与 patch 作用域
+
+- 建立 FeatureGate。
+- 移除 CommandEvent 双重处理。
+- 修复 Reactive Reload 等遗漏 gate。
+- 将 autoexplore hostile patch 限定为探索上下文。
+- 暂停功能不再运行隐性扫描。
+- 统一 Options、automation settings 与菜单的职责，迁移后停止读取不可见 legacy module options。
+- 强制关闭旧 Protected Storage setting，停止新建状态文件并移除活跃 hook；保留必要的只读迁移/清理路径。
+
+完成条件：`master_switch_off`、`command_single_dispatch`、`hostile_scope`、`settings_single_source`、`protected_storage_retired` 通过。
+
+### Batch 3：拾取安全
+
+- Autoget 不再覆盖原版 veto。
+- 修复 nearby/zone pickup 拓扑、动作预算和清理。
+- Carry limit 改为 fail closed。
+- 优化 zone pickup target/path 生命周期。
+
+完成条件：`autoget_vanilla_veto`、`pickup_topology` 通过。
+
+### Batch 4：库存事务
+
+- 自动换电池改用原版事务。
+- 修复堆叠 cell 容量和一次一动作语义。
+- 调查并修复 liquid transfer 回滚。
+- 所有执行路径在 preview 后重新验证。
+
+完成条件：事务失败前后对象和体积守恒。
+
+### Batch 5：观察、markers 与 journal
+
+- Display marker 变为纯格式化。
+- observation 移出 display event。
+- 修复 journal reentrancy 和 per-save 外部状态。
+- 重建 merchant/restocks/trainer/ritual/quest 信号。
+
+完成条件：正负例矩阵和 note 清理测试通过。
+
+### Batch 6：Wiki 与 Psychometry
+
+- 落实鉴定/剧透策略。
+- item action 尊重总开关、feature setting 和已有 action result。
+- Psychometry 回到原版 activation 门槛。
+- 验证 inventory/context 返回行为。
+
+### Batch 7：日志与性能
+
+- 拆分外部 log dedup 和 vanilla filtering。
+- 精确处理 watervine/blocked path。
+- 设置/规则缓存、SafetyContext 共用、autocharge 节流。
+- 建立性能基线，避免只凭日志数量判断。
+
+### Batch 8：Tidy 自动间隔
+
+- 在前述事务和 per-save state 稳定后再实现。
+- 先完成 preflight，再加入每天一次策略。
+- 手动和自动触发分别测试。
+
+### Batch 9：卸载与发布候选
+
+- 扩展有限 footprint scan 并修正文档措辞。
+- 执行三类卸载存档矩阵。
+- 重新核对默认配置、manifest 版本和 release notes。
+- 所有 P0/P1 有明确 pass 或公开 known limitation 后才形成 release candidate。
+
+## 11. 明确不做的事情
+
+- 不开始 Milestone 9 自动战斗。
+- 不恢复 ammo recovery。
+- 不做 Steam Deck 特化。
+- 不合并混合液体。
+- 不恢复全 blueprint 实例化模拟。
+- 不用 GitHub API 低级提交绕过正常 push。
+- 不为了快速实现 Auto-dig 添加 Digging part/ability 或修改 pathability。
+- 不在修复时顺手改变游戏平衡或扩大自动交易范围。
+
+## 12. 待用户决定
+
+### D-01 Tidy Pack 自动频率
+
+推荐方案：安全加固期关闭自动 Tidy；手动入口只运行已经验证安全的子步骤，液体子步骤在 P0-10 完成前保持 safe-paused。之后按存档每游戏日最多自动一次，只有实际完成变化才消耗当天额度。
+
+备选：
+
+- 永久保持手动；
+- 按固定游戏 tick 冷却；
+- 只在 zone change 或休息后触发。
+
+需要确认：是否接受推荐方案，以及自动整理是否应默认关闭。
+
+### D-02 Auto-dig 产品范围
+
+推荐方案：继续 safe-paused；只接受使用原版完整事务的实现。若背包工具没有安全 API，则只考虑已正常装备的工具或维持不实现。
+
+需要确认：是否接受“不保证实现背包工具挖墙”这一边界。
+
+### D-03 Local Wiki 与未鉴定物品
+
+推荐方案：普通模式只展示原版已经知道的信息；完整 blueprint/XML 仅对已理解物品开放。另提供默认关闭的 Developer/Spoiler mode。
+
+需要确认：是否保留显式 spoiler mode，以及它只属于 debug 设置还是普通用户设置。
+
+### D-04 Quest marker 的语义
+
+候选定义：
+
+1. `[quest]` 只表示与当前已接任务直接相关；
+2. `[quest-giver]` 表示静态可能提供任务的对象；
+3. 两者分开显示。
+
+推荐方案：采用第 3 种，避免把静态 QuestGiver 冒充当前任务目标。
+
+### D-05 用户规则迁移位置
+
+推荐使用 `DataManager.LocalPath("QudAutopilot/...")` 对应的游戏本地数据目录，不继续把可变用户配置保存在 mod 安装目录。
+
+需要确认：是否希望在 mod 目录继续保留一个只读的“打开实际配置位置”说明文件，方便手动编辑。
+
+### D-06 临时安全封锁
+
+推荐在完整修复前暂时关闭手写换电池事务、自动 journal note 写入和未验证的液体 transfer。对应配置和用户数据全部保留，UI 显示 `safe-paused`，正式修复通过后再恢复。
+
+需要确认：是否接受短期功能降级，以避免已知 P0 在修复排期中继续可触发。
+
+## 13. Definition of Done
+
+一项工作只有同时满足以下条件才可标为完成：
+
+- 代码只改变已讨论范围；
+- 原版 veto 和事务语义得到保留；
+- 异常路径 fail closed，且没有部分对象状态遗留；
+- 总开关关闭时行为与 vanilla baseline 一致；
+- 相关自动或手动回归项目通过，并记录游戏版本与 commit；
+- 未向存档加入 Qud Autopilot 自定义持久类型；
+- Milestones、TestPlan、用户指南、规则或卸载文档已按影响同步；
+- `git diff` 不包含用户未授权的配置删除或无关修改；
+- 提交可独立 review，必要时可独立回退。
+
+## 14. 建议的首次实施范围
+
+在本文档讨论通过并确认 D-06 后，建议第一次代码交付只包含：
+
+1. Batch 0 的测试/状态骨架；
+2. Batch 0A 的临时 P0 安全封锁；
+3. 对现有配置只做只读来源分类和迁移 dry-run 报告，不移动或删除文件。
+
+这一范围不会声称已经修复配置污染、库存事务或 journal 架构；它只建立可复核基线，并让已知高危事务在正式修复排期中不可触发。默认模板净化必须等来源分类、备份和迁移策略确认后在 Batch 1 完成。CommandEvent 与总开关进入 Batch 2，Autoget 与 pickup 进入 Batch 3，分别 review，避免一次 diff 过大。
