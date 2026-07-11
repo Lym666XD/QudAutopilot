@@ -1,7 +1,7 @@
 # Qud Autopilot 安全修复与重构方案
 
 - 更新日期：2026-07-11
-- 文档状态：讨论稿，尚未开始实施
+- 文档状态：产品目标已确认，尚未开始实施
 - 基线提交：`90058f8 Simplify QudAutopilot documentation`
 - 工作分支：`audit/safety-refactor-plan`
 
@@ -9,15 +9,15 @@
 
 本文档把 2026-07-11 严格代码审计中确认的问题整理为可讨论、可分批实施、可验收的修复计划。
 
-当前阶段只确定：
+本文档确定：
 
 - 哪些行为已经被代码、本体 API、日志或配置证据确认；
 - 哪些问题必须先修，才能继续增加功能；
 - 每项修复不能突破哪些存档安全边界；
 - 修复完成后应如何证明它没有绕过原版规则、损坏物品或向存档留下自定义依赖；
-- 哪些产品行为仍需要用户决定。
+- 已确认的产品行为、回退路径与默认值。
 
-本文档本身不授权启动游戏、修改存档、删除用户配置、发布或推送代码。实际实施仍按小批次讨论和确认。
+本文档本身不授权启动游戏、修改存档、删除用户配置、发布或推送代码。实际实施仍按小批次说明、验证和确认。
 
 ## 2. 审计结论
 
@@ -39,7 +39,7 @@ Qud Autopilot 的总体方向可以保留：运行时主要通过 Harmony、外�
 
 ### 2.1 快速审阅索引
 
-若先做第一轮讨论，建议优先审阅下表和第 12 节的待决定项，再阅读各问题的完整证据与验收标准。
+建议先审阅下表和第 12 节的已确认产品决策，再阅读各问题的完整证据与验收标准。
 
 | ID | 问题 | 首选处理批次 |
 |---|---|---|
@@ -440,14 +440,14 @@ Qud Autopilot 的总体方向可以保留：运行时主要通过 Harmony、外�
 - 面板使用 `AsIfKnown=true` 名称，并显示精确 blueprint、tags、properties、parts 和 XML。
 - handler 没有再次验证总开关、本地 wiki 开关和已有 action result。
 
-拟议默认：
+已确认方案：
 
-- 只对 `Understood()` 的物品显示完整面板。
-- 未理解物品隐藏入口，或只显示不超过原版已知信息的 redacted 页面。
-- 如需当前完整行为，增加明确且默认关闭的 `Developer/Spoiler mode`。
+- 保留 Local Wiki 总开关。
+- 新增面向玩家的“对未鉴定物品开放完整 Local Wiki/XML”子开关，默认关闭。
+- 子开关关闭时，只对 `Understood()` 的物品显示完整面板；未理解物品不泄露 blueprint、parts 或 XML。
+- 子开关开启时允许完整显示，但 UI 明确标注这是 spoiler 行为。
+- 在构建 context action、执行 handler 和最终渲染三处都重新检查总开关与子开关，不能只隐藏菜单入口。
 - 只读 popup 不主动 `RequestInterfaceExit`，返回 inventory/context 的行为需要实测。
-
-待决定：见第 12 节 D-03。
 
 ### P1-03 Mass Psychometry 必须经过原版激活门槛
 
@@ -480,7 +480,8 @@ Qud Autopilot 的总体方向可以保留：运行时主要通过 Harmony、外�
 - `[merchant]`：只认本体 `IsMerchant()`。
 - `[trainer]`：复用本体 Water Ritual skill resolution 链路；解析不到则不标。
 - `[ritual]`：以真实 Water Ritual eligibility/GivesRep 等信号为准，不使用 `WaterRitualLiquid` 兜底。
-- `[quest]`：先定义产品语义；静态 quest giver 和“当前任务相关”不能使用同一个标签冒充。
+- `[quest]`：只在对象与当前已接任务存在可靠直接关系时显示；没有可靠信号则不猜测。
+- `[quest-giver]`：单独表示静态可能提供任务的对象，不冒充当前任务目标。
 - 每次 display 请求只读取一次 settings snapshot，不重复访问磁盘。
 
 ### P1-05 Footprint audit 与卸载文档收紧
@@ -543,7 +544,7 @@ AutopilotConfigRepository
 
 - 全部 `Config/rules/*.json`，包括 charge、liquids、unload 和当前未使用/预留文件；
 - `automation_settings.json`、profile 和所有会改变执行行为的 state；
-- `important_targets`、未来 Tidy cooldown 等按存档隔离的外部状态；
+- `important_targets` 等需要按存档隔离的外部状态；Tidy pending 只保存在进程内，不持久化；
 - test matrix、运行日志和诊断输出等本地开发产物。
 
 `protected_storage` 按退役策略处理；无消费者的 `combat.json` 不迁移成活跃配置。每类文件都必须定义 malformed/unsupported 时的行为。特别是 automation settings、profile 和 liquids 配置不能在解析失败后静默回到更宽松默认值并继续破坏性动作。
@@ -585,7 +586,7 @@ AutomationRequest
 
 ### P2-05 外部状态按存档隔离
 
-`important_targets`、Tidy 自动冷却等会影响后续行为的状态，建议保存到：
+`important_targets` 等会跨读档影响后续行为的状态，建议保存到：
 
 ```text
 QudAutopilot/state/<GameID>/...
@@ -628,36 +629,65 @@ QudAutopilot/state/<GameID>/...
 
 当前实现每个 nearby/zone pickup 批次结束都可能立即运行 Liquids + Safe Stack；autoexplore prep 也会间接触发 pickup，因此频率过高。
 
-拟议默认策略：
+已确认交互：
 
-- 安全加固阶段保持手动执行。
-- 恢复自动触发后，每个存档每个游戏日最多一次。
-- 日 key 使用 `Calendar.TotalTimeTicks / Calendar.TurnsPerDay`，并保存在按 GameID 隔离的外部状态中。
-- 只有 Qud Autopilot 实际拾取了对象且廉价 preflight 发现有整理变化时才尝试。
-- 因危险、配置错误或动作上下文不安全而跳过时，不消耗当天额度。
-- 手动 Tidy 不消耗自动额度，也不受自动 cooldown 限制。
-- 只有实际完成至少一个变化后才写入 last-success day。
+- 永久保留 `Run Tidy Pack once` 手动按钮。
+- 增加一个“换区或休息后自动整理”开关，同时控制两种自动触发，默认关闭。
+- 手动按钮不受自动开关影响。
+- 废弃 `AutoTidyAfterPickup`；旧值不自动启用新开关。
+- 不使用每天一次或固定 tick cooldown。
 
-待决定：见第 12 节 D-01。
+Zone change 语义：
+
+- 以 `ZoneManager.SetActiveZone(Zone)` 完成后的真实 old/new playable ZoneID 变化为信号。
+- 初次读档、同 zone 重新激活和 world map 本身不触发；world map 进入本地区域可以触发。
+- zone postfix 只创建进程内 pending，不在 `SetActiveZone` 调用栈中修改 inventory。
+
+Rest 语义：
+
+- 包含 `Rest until healed`、`Rest until party is healed`、`Rest until morning`，对应 AutoAct `r`、`r+`、`z` 会话。
+- 不包含单回合 Wait、Wait 20/100/N、Make Camp。
+- 会话必须至少经过一个游戏回合；自然完成或玩家手动取消均视为“休息后”。
+- 敌对事件打断时，SafetyGuard 单次跳过并清除 pending，不在战斗后补跑。
+
+调度与安全：
+
+- zone/rest hook 只排队；下一次玩家有效、AutoAct 空闲且安全的 player-turn boundary 最多尝试一次。
+- 同一边界内的多个 reason 合并为一次。
+- preflight 无变化、配置无效或上下文不安全时清除本次 pending，不持续重试。
+- pending 是进程内临时状态，不写入存档或外部 cooldown 文件。
+- P0-10 完成前，手动和自动入口只运行已经验证安全的子步骤；液体 transfer 保持 safe-paused。
+
+验收：
+
+- 开关关闭时，任何换区或休息都不自动整理，手动按钮仍可用。
+- 覆盖本地换区、上下楼、传送、world map 往返、读档、同 zone 重激活和 zone/rest 同时 pending。
+- 覆盖三种 Rest、手动取消、敌对打断和普通 Wait；每个逻辑事件最多执行一次。
+- 自动执行前后的对象/液体守恒仍受 P0-10 和 Safe Stack 测试约束。
 
 ### 8.3 Auto-dig
 
 本体 API 调查结论：
 
 - `DiggingTool.EquippedEvent` 本身会给装备者 `RequirePart<Digging>`，不能用于无持久副作用的模拟装备。
-- Drill 主要通过武器命中/伤害事件增强对墙攻击。
-- `Combat.MeleeAttackWithWeapon` 会拒绝未装备且非默认的武器。
-- 当前没有确认到可让“背包内 Drill 等价攻击相邻墙”且完整保留原版耗能、损坏、电源和事件语义的公开 API。
+- 原版装备工具后，移动撞墙会进入 `AttackDirection -> AttackCell -> BeginAttack -> PerformMeleeAttack`，由原版消耗 `Combat Melee` 能量。
+- `Drill` 在武器事件内执行 readiness、损坏、EMP、电池消耗、HitsRequired 和 penetration 逻辑。
+- 当前没有公开的一站式 API 能让背包内 Drill 直接进入这条完整链路。
+- 原版存在 `EquipObject`/`AutoEquip` 事务，可安全留下合法的 vanilla 装备状态。
 
-拟议决定：
+已确认的两级策略：
 
-- 保持 safe-paused，不执行挖掘。
-- 暂停期间也不在每个方向命令扫描整个 inventory；先确认目标是否为可挖墙，或完全移除暂停功能的 move hook。
-- 后续只做独立 API spike，不直接进入产品实现。
-- 若没有干净入口，只支持玩家正常装备工具时调用原版动作，或维持不实现。
-- 不接受临时 Add/Require Digging part、添加 ability、修改 pathability、伪造长期装备状态或复制整套 Combat 逻辑。
+1. 稳定回退：玩家手动 bump 相邻可挖墙时，若合适工具在直接 inventory 中但未装备，使用原版装备事务装备工具；本次只完成原版装备动作，下一次 bump 再完全走原版挖掘链。初版不自动换回原武器。
+2. 实验优化：允许做默认关闭的非持久 contextual attack API spike。它只能用 thread-static/调用栈 token 指定 actor、tool、target，必须继续进入原版 BeginAttack/Combat/Drill readiness/能量链，并在 `finally` 清除上下文。
 
-待决定：见第 12 节 D-02。
+产品边界：
+
+- 只响应玩家手动 bump 相邻可挖墙，不加入 autoexplore 自动挖掘。
+- 目标格存在 creature 时不触发；工具必须是已理解、兼容且可用的原版 digging tool。
+- 实验方案只在 readiness、charge、损坏、EMP、墙可挖性、能量、异常和卸载测试全部通过后才可替代稳定回退。
+- 若无法在不改变对象结构/装备关系的情况下指定背包工具，实验立即判定失败，回退原版自动装备或 safe-paused。
+- 战斗伤害开始后不做退款式回滚；异常时 fail-stop、清除上下文并禁止自动重试。
+- 不接受 Add/Require Digging part、ability/effect、PathAsBurrower patch、手写 TakeDamage/Drill 公式、临时修改 Drill 字段，或同一回调 equip + attack + restore。
 
 ### 8.4 液体整理事务
 
@@ -690,7 +720,7 @@ QudAutopilot/state/<GameID>/...
 
 - rule schema、AND/OR、action/profile、deny 优先级；
 - merchant/trainer/marker 信号分类；
-- Tidy day/cooldown 状态机；
+- Tidy zone/rest pending、合并、取消和单次消费状态机；
 - candidate ordering 和 action budget；
 - message dedup 时间窗口。
 
@@ -749,6 +779,9 @@ QudAutopilot/state/<GameID>/...
 | `marker_signal_matrix` | merchant、restocks、trainer、ritual、quest 正负例 |
 | `footprint_loaded_scope` | blueprint、递归库存、journal 前缀和明确未覆盖范围 |
 | `protected_storage_retired` | 旧 true 状态被关闭、旧文件不再新建、兼容清理仍可用 |
+| `tidy_event_trigger` | 手动按钮、toggle、真实换区、三种 Rest、手动取消、敌对打断和普通 Wait |
+| `autodig_vanilla_fallback` | 原版装备事务只占一次动作，下一次 bump 走完整 vanilla Digging/Drill 链 |
+| `autodig_context_spike` | 非持久上下文的 readiness、charge、EMP、损坏、能量、异常清理与卸载安全 |
 
 ### 9.4 文档同步规则
 
@@ -785,6 +818,8 @@ QudAutopilot/state/<GameID>/...
 | P1-04 markers | Batch 5 | `marker_signal_matrix` |
 | P1-05 footprint/uninstall | Batch 9 | `footprint_loaded_scope`, `uninstall_*` |
 | P1-06 Protected Storage | Batch 2 | `protected_storage_retired` |
+| D-01 Tidy 事件触发 | Batch 8 | `tidy_event_trigger`, `liquid_transaction` |
+| D-02 Auto-dig | Batch 8A | `autodig_vanilla_fallback`, `autodig_context_spike` |
 
 ### Batch 0：冻结基线与测试记录
 
@@ -869,11 +904,20 @@ QudAutopilot/state/<GameID>/...
 - 设置/规则缓存、SafetyContext 共用、autocharge 节流。
 - 建立性能基线，避免只凭日志数量判断。
 
-### Batch 8：Tidy 自动间隔
+### Batch 8：Tidy 事件触发
 
-- 在前述事务和 per-save state 稳定后再实现。
-- 先完成 preflight，再加入每天一次策略。
-- 手动和自动触发分别测试。
+- 永久保留手动按钮，增加默认关闭的 zone/rest 自动 toggle。
+- 废弃 pickup 后自动触发，不把旧 true 值迁移为新开关 true。
+- 使用真实 zone ID 变化和 `r`/`r+`/`z` 会话结束排队，下一安全 player-turn boundary 单次消费。
+- 合并同时发生的 reason；unsafe、无变化和敌对打断都清除本次 pending，不延迟补跑。
+- 液体事务必须先通过 P0-10；手动和自动触发分别测试。
+
+### Batch 8A：Auto-dig API spike 与稳定回退
+
+- 先实现并验证原版 auto-equip assistance：一次 bump 只装备，下一次 bump 由 vanilla 挖掘。
+- 在独立、默认关闭的实验 gate 下调查 nonpersistent contextual attack。
+- 实验不能修改对象结构、pathability 或装备关系；失败立即回退 auto-equip 或 safe-paused。
+- 只在 disposable save 验证，覆盖装备槽、诅咒/不可卸装备、Pickaxe、Nanopneumatic Jackhammer、电池、EMP、损坏、敌对建筑后果和卸载。
 
 ### Batch 9：卸载与发布候选
 
@@ -893,53 +937,55 @@ QudAutopilot/state/<GameID>/...
 - 不为了快速实现 Auto-dig 添加 Digging part/ability 或修改 pathability。
 - 不在修复时顺手改变游戏平衡或扩大自动交易范围。
 
-## 12. 待用户决定
+## 12. 已确认的产品决策
 
-### D-01 Tidy Pack 自动频率
+以下决策于 2026-07-11 确认，后续实现不得自行改回未选择的备选方案。
 
-推荐方案：安全加固期关闭自动 Tidy；手动入口只运行已经验证安全的子步骤，液体子步骤在 P0-10 完成前保持 safe-paused。之后按存档每游戏日最多自动一次，只有实际完成变化才消耗当天额度。
+### D-01 Tidy Pack 自动触发
 
-备选：
+- 永久保留手动运行按钮。
+- 增加一个默认关闭的 toggle，同时控制 zone change 和休息后自动整理。
+- 真实 playable zone 变化才触发；读档、同 zone 重激活和 world map 本身不触发。
+- Rest 只认 `r`、`r+`、`z`；普通 Wait 和 Make Camp 不算。
+- 休息至少经过一回合后，正常完成或手动取消都算“休息后”。
+- 敌对打断时跳过并清 pending，不在战斗后补跑。
+- 不再使用 pickup 后触发或每天一次策略。
 
-- 永久保持手动；
-- 按固定游戏 tick 冷却；
-- 只在 zone change 或休息后触发。
+### D-02 Auto-dig 产品范围与回退
 
-需要确认：是否接受推荐方案，以及自动整理是否应默认关闭。
-
-### D-02 Auto-dig 产品范围
-
-推荐方案：继续 safe-paused；只接受使用原版完整事务的实现。若背包工具没有安全 API，则只考虑已正常装备的工具或维持不实现。
-
-需要确认：是否接受“不保证实现背包工具挖墙”这一边界。
+- 优先保留完整原版挖掘/Drill/Combat 事务。
+- 允许研究不写对象状态的单次 contextual attack，但必须默认关闭并通过完整安全测试。
+- 实验无法安全实现时，接受稳定回退：用原版事务自动装备工具，本次只装备，下一次 bump 再挖。
+- 不自动恢复原武器；如以后需要恢复，也必须是下一次独立的原版装备动作。
+- 始终保留 safe-paused 作为最终回退。
 
 ### D-03 Local Wiki 与未鉴定物品
 
-推荐方案：普通模式只展示原版已经知道的信息；完整 blueprint/XML 仅对已理解物品开放。另提供默认关闭的 Developer/Spoiler mode。
+- 保留 Local Wiki 总开关。
+- 新增一个默认关闭的玩家 toggle，决定是否对未鉴定物品开放完整 blueprint/XML。
+- 开启时明确提示 spoiler；关闭时不得通过 context handler 或直接命令绕过。
 
-需要确认：是否保留显式 spoiler mode，以及它只属于 debug 设置还是普通用户设置。
+### D-04 Quest marker 语义
 
-### D-04 Quest marker 的语义
+- `[quest]` 只表示与当前已接任务有可靠直接关系。
+- `[quest-giver]` 单独表示静态可能提供任务的对象。
+- 无可靠 active quest 信号时不猜测。
 
-候选定义：
+### D-05 用户配置迁移位置
 
-1. `[quest]` 只表示与当前已接任务直接相关；
-2. `[quest-giver]` 表示静态可能提供任务的对象；
-3. 两者分开显示。
+- 可变配置迁到 `DataManager.LocalPath("QudAutopilot/...")`。
+- mod 目录保留只读说明，指向实际配置位置。
+- 迁移先 dry-run、来源分类和备份；ambiguous 文件等待确认。
+- 跨读档影响行为的外部状态按 `GameID` 隔离。
 
-推荐方案：采用第 3 种，避免把静态 QuestGiver 冒充当前任务目标。
+### D-06 临时安全封锁与回滚
 
-### D-05 用户规则迁移位置
-
-推荐使用 `DataManager.LocalPath("QudAutopilot/...")` 对应的游戏本地数据目录，不继续把可变用户配置保存在 mod 安装目录。
-
-需要确认：是否希望在 mod 目录继续保留一个只读的“打开实际配置位置”说明文件，方便手动编辑。
-
-### D-06 临时安全封锁
-
-推荐在完整修复前暂时关闭手写换电池事务、自动 journal note 写入和未验证的液体 transfer。对应配置和用户数据全部保留，UI 显示 `safe-paused`，正式修复通过后再恢复。
-
-需要确认：是否接受短期功能降级，以避免已知 P0 在修复排期中继续可触发。
+- 完整修复前暂时关闭手写换电池事务、自动 journal note 写入和未验证的液体 transfer。
+- 配置与用户数据全部保留，UI 显示 `safe-paused`。
+- 每个问题使用独立小 commit 和 feature gate；实验默认关闭。
+- 配置迁移保留原文件、备份、last-known-good 和迁移报告。
+- 运行时失败 fail-stop，不在同一动作自动重试。
+- 实现无法满足验收时，回退上一安全 commit、稳定原版方案或 safe-paused；不恢复已知不安全旧实现。
 
 ## 13. Definition of Done
 
@@ -957,7 +1003,7 @@ QudAutopilot/state/<GameID>/...
 
 ## 14. 建议的首次实施范围
 
-在本文档讨论通过并确认 D-06 后，建议第一次代码交付只包含：
+产品决策已经确认。开始实施时，建议第一次代码交付只包含：
 
 1. Batch 0 的测试/状态骨架；
 2. Batch 0A 的临时 P0 安全封锁；
