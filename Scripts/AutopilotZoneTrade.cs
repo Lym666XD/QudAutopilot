@@ -641,7 +641,7 @@ namespace QudAutopilot
         {
             try
             {
-                return TradeUI.ValidForTrade(item, merchant, actor, 1f, true);
+                return AutopilotTradePromptFilter.IsValidForTradeInTradeMode(item, merchant, actor, 1f, true);
             }
             catch (Exception exception)
             {

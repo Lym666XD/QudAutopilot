@@ -57,6 +57,8 @@ namespace QudAutopilot
         public const string BlueprintPanel = "QudAutopilot_BlueprintPanel";
         public const string PreviewPsychometry = "QudAutopilot_PreviewPsychometry";
         public const string RunPsychometry = "QudAutopilot_RunPsychometry";
+        public const string BulkVendorRepair = "QudAutopilot_BulkVendorRepair";
+        public const string BulkVendorRecharge = "QudAutopilot_BulkVendorRecharge";
     }
 
     public static class AutopilotOption
@@ -136,6 +138,11 @@ namespace QudAutopilot
         public static bool IsSellModule => true;
         public static bool IsBuyModule => true;
         public static bool IsZoneTradeModule => true;
+        public static bool IsHideEmptyTradeConversationOption => IsEnabled
+            && AutopilotAutomationSettings.Current.Trade.HideEmptyTradeConversationOption;
+        public static bool IsBulkVendorServices => IsEnabled
+            && AutopilotAutomationSettings.Current.Trade.BulkVendorServices;
+        public static bool IsConfirmBulkVendorServicesPrice => AutopilotAutomationSettings.Current.Trade.ConfirmBulkVendorServicesPrice;
         public static bool IsStructuredPreviewModule => true;
         public static bool IsInventoryAdvisorModule => true;
         public static bool IsSafeStackModule => true;
@@ -656,7 +663,7 @@ namespace QudAutopilot
             AutopilotTradeAutomationSettings settings = AutopilotAutomationSettings.Current.Trade;
             int choice = Popup.PickOption(
                 Title: "Qud Autopilot: Trade / Buy / Sell",
-                Intro: "Trade actions select entries in the original Trade UI and never confirm the trade.",
+                Intro: "Buy/sell actions only select original Trade UI entries. Optional vendor services use original pricing and commit one item at a time.",
                 Options: new string[]
                 {
                     "Edit buy whitelist",
@@ -670,6 +677,9 @@ namespace QudAutopilot
                     "Browse zone trade",
                     "Structured preview browser",
                     "Create rule from item",
+                    CheckBox(settings.HideEmptyTradeConversationOption) + "Hide trade option when final trader has no entries",
+                    CheckBox(settings.BulkVendorServices) + "Bulk vendor Repair all / Recharge all (modern Trade UI)",
+                    CheckBox(settings.ConfirmBulkVendorServicesPrice) + "Confirm bulk vendor estimated total",
                     "Back"
                 });
 
@@ -707,6 +717,15 @@ namespace QudAutopilot
                     break;
                 case 10:
                     RunFeatureAction(actor, AutopilotOption.IsRuleEditorModule, "rule editor", RuleEditor);
+                    break;
+                case 11:
+                    AutopilotAutomationSettings.ToggleHideEmptyTradeConversationOption();
+                    break;
+                case 12:
+                    AutopilotAutomationSettings.ToggleBulkVendorServices();
+                    break;
+                case 13:
+                    AutopilotAutomationSettings.ToggleConfirmBulkVendorServicesPrice();
                     break;
             }
         }
@@ -1521,14 +1540,44 @@ namespace QudAutopilot
         }
     }
 
+    [HarmonyPatch]
+    public static class TradeScreenHandleMenuOptionPatch
+    {
+        [HarmonyTargetMethod]
+        public static MethodBase TargetMethod()
+        {
+            Type tradeScreenType = AccessTools.TypeByName("Qud.UI.TradeScreen");
+            return tradeScreenType == null
+                ? null
+                : AccessTools.Method(tradeScreenType, "HandleMenuOption", new[] { typeof(FrameworkDataElement) });
+        }
+
+        [HarmonyPrefix]
+        public static bool Prefix(object __instance, FrameworkDataElement element)
+        {
+            // Modern TradeScreen sends clicks on its screen-wide hotkey bar directly to
+            // HandleMenuOption rather than through navigationContext.commandHandlers.
+            // Consume only our two unique actions; all vanilla and other-mod elements continue.
+            return !AutopilotTradeScreenBridge.TryHandleBulkVendorMenuOption(__instance, element);
+        }
+    }
+
     internal static class AutopilotTradeScreenBridge
     {
         private const string VendorJunkMenuOptionId = "QUD_AUTOPILOT_VENDOR_JUNK";
         private const string DebugDumpMenuOptionId = "QUD_AUTOPILOT_DEBUG_DUMP";
+        private const string BulkVendorRepairMenuOptionId = "QUD_AUTOPILOT_BULK_VENDOR_REPAIR";
+        private const string BulkVendorRechargeMenuOptionId = "QUD_AUTOPILOT_BULK_VENDOR_RECHARGE";
 
         private static readonly Type TradeScreenType = AccessTools.TypeByName("Qud.UI.TradeScreen");
         private static readonly FieldInfo NavigationContextField = TradeScreenType == null ? null : AccessTools.Field(TradeScreenType, "navigationContext");
+        private static readonly FieldInfo TradeScreenTraderField = TradeScreenType == null ? null : AccessTools.Field(TradeScreenType, "Trader");
+        private static readonly FieldInfo TradeScreenModeField = TradeScreenType == null ? null : AccessTools.Field(TradeScreenType, "mode");
+        private static readonly FieldInfo TradeScreenItemMenuOptionsField = TradeScreenType == null ? null : AccessTools.Field(TradeScreenType, "getItemMenuOptions");
+        private static readonly MethodInfo ClearAndSetupTradeUiMethod = TradeScreenType == null ? null : AccessTools.Method(TradeScreenType, "ClearAndSetupTradeUI");
+        private static readonly MethodInfo UpdateViewFromDataMethod = TradeScreenType == null ? null : AccessTools.Method(TradeScreenType, "UpdateViewFromData");
         private static readonly FieldInfo CommandHandlersField = AccessTools.Field(typeof(NavigationContext), "commandHandlers");
+        private static bool _bulkServiceRunning;
 
         public static void Register(object tradeScreen)
         {
@@ -1550,6 +1599,7 @@ namespace QudAutopilot
                 {
                     RemoveMenuOption(context, AutopilotCommands.RunSell);
                     RemoveMenuOption(context, AutopilotCommands.DebugDump);
+                    RemoveBulkVendorRegistration(handlers);
                     if (handlers != null)
                     {
                         handlers.Remove(AutopilotCommands.RunSell);
@@ -1565,6 +1615,7 @@ namespace QudAutopilot
 
                 AddVendorJunkMenuOption(context);
                 AddDebugDumpMenuOption(context);
+                RegisterBulkVendorServices(tradeScreen, handlers);
             }
             catch (Exception exception)
             {
@@ -1660,6 +1711,240 @@ namespace QudAutopilot
             }
 
             AutopilotCommandRouter.Handle(player, AutopilotCommands.DebugDump);
+        }
+
+        private static void RegisterBulkVendorServices(object tradeScreen, Dictionary<string, Action> handlers)
+        {
+            RemoveBulkVendorRegistration(handlers);
+            if (handlers == null
+                || !AutopilotOption.IsBulkVendorServices
+                || AutopilotBulkVendorServices.ExternalImplementationIsActive()
+                || TradeScreenTraderField == null
+                || TradeScreenModeField == null
+                || TradeScreenItemMenuOptionsField == null)
+            {
+                return;
+            }
+
+            GameObject player = The.Player;
+            GameObject trader = TradeScreenTraderField.GetValue(null) as GameObject;
+            object mode = TradeScreenModeField.GetValue(tradeScreen);
+            if (!GameObject.Validate(player)
+                || !GameObject.Validate(trader)
+                || trader == player
+                || trader.IsPlayerLed()
+                || player.CurrentZone == null
+                || trader.CurrentZone != player.CurrentZone
+                || !(mode is TradeUI.TradeScreenMode)
+                || (TradeUI.TradeScreenMode)mode != TradeUI.TradeScreenMode.Trade)
+            {
+                return;
+            }
+
+            if (trader.HasPart("Tinkering_Repair"))
+            {
+                handlers[AutopilotCommands.BulkVendorRepair] = delegate
+                {
+                    RunBulkVendorServiceAsync(tradeScreen, repair: true);
+                };
+                AddTradeScreenMenuOption(new MenuOption
+                {
+                    Id = BulkVendorRepairMenuOptionId,
+                    Description = "repair all",
+                    InputCommand = AutopilotCommands.BulkVendorRepair,
+                    KeyDescription = "Repair All"
+                });
+            }
+
+            if (trader.HasSkill("Tinkering_Tinker1"))
+            {
+                handlers[AutopilotCommands.BulkVendorRecharge] = delegate
+                {
+                    RunBulkVendorServiceAsync(tradeScreen, repair: false);
+                };
+                AddTradeScreenMenuOption(new MenuOption
+                {
+                    Id = BulkVendorRechargeMenuOptionId,
+                    Description = "recharge all",
+                    InputCommand = AutopilotCommands.BulkVendorRecharge,
+                    KeyDescription = "Recharge All"
+                });
+            }
+        }
+
+        internal static bool TryHandleBulkVendorMenuOption(object tradeScreen, FrameworkDataElement element)
+        {
+            MenuOption option = element as MenuOption;
+            string command = option == null ? null : option.InputCommand;
+            if ((element != null && element.Id == BulkVendorRepairMenuOptionId)
+                || command == AutopilotCommands.BulkVendorRepair)
+            {
+                RunBulkVendorServiceAsync(tradeScreen, repair: true);
+                return true;
+            }
+            if ((element != null && element.Id == BulkVendorRechargeMenuOptionId)
+                || command == AutopilotCommands.BulkVendorRecharge)
+            {
+                RunBulkVendorServiceAsync(tradeScreen, repair: false);
+                return true;
+            }
+            return false;
+        }
+
+        private static void RemoveBulkVendorRegistration(Dictionary<string, Action> handlers)
+        {
+            if (handlers != null)
+            {
+                handlers.Remove(AutopilotCommands.BulkVendorRepair);
+                handlers.Remove(AutopilotCommands.BulkVendorRecharge);
+            }
+            RemoveTradeScreenMenuOption(AutopilotCommands.BulkVendorRepair);
+            RemoveTradeScreenMenuOption(AutopilotCommands.BulkVendorRecharge);
+        }
+
+        private static void AddTradeScreenMenuOption(MenuOption option)
+        {
+            // Despite the vanilla field name, TradeScreen.yieldMenuOptions emits this list first
+            // as the screen-wide hotkey/menu bar. Active TradeLine context options are yielded
+            // separately afterward; these actions therefore never target the selected item.
+            List<MenuOption> options = TradeScreenItemMenuOptionsField?.GetValue(null) as List<MenuOption>;
+            if (options == null || option == null)
+            {
+                return;
+            }
+            for (int i = 0; i < options.Count; i++)
+            {
+                if (options[i] != null && options[i].InputCommand == option.InputCommand)
+                {
+                    return;
+                }
+            }
+            options.Add(option);
+        }
+
+        private static void RemoveTradeScreenMenuOption(string command)
+        {
+            List<MenuOption> options = TradeScreenItemMenuOptionsField?.GetValue(null) as List<MenuOption>;
+            if (options == null)
+            {
+                return;
+            }
+            for (int i = options.Count - 1; i >= 0; i--)
+            {
+                if (options[i] != null && options[i].InputCommand == command)
+                {
+                    options.RemoveAt(i);
+                }
+            }
+        }
+
+        private static async void RunBulkVendorServiceAsync(object tradeScreen, bool repair)
+        {
+            if (_bulkServiceRunning)
+            {
+                await Popup.ShowAsync("A Qud Autopilot bulk vendor service is already running.", LogMessage: false);
+                return;
+            }
+
+            _bulkServiceRunning = true;
+            try
+            {
+                GameObject player = The.Player;
+                GameObject trader = TradeScreenTraderField?.GetValue(null) as GameObject;
+                if (!AutopilotFeatureGate.CanRun(AutopilotFeature.TradeScreenActions, player)
+                    || !AutopilotOption.IsBulkVendorServices
+                    || AutopilotBulkVendorServices.ExternalImplementationIsActive())
+                {
+                    return;
+                }
+
+                AutopilotBulkVendorReport preview = null;
+                await APIDispatch.RunAndWaitAsync(delegate
+                {
+                    preview = repair
+                        ? AutopilotBulkVendorServices.PreviewRepairAll(player, trader)
+                        : AutopilotBulkVendorServices.PreviewRechargeAll(player, trader);
+                });
+                if (preview == null)
+                {
+                    await Popup.ShowAsync("Qud Autopilot could not build the bulk vendor preview.", LogMessage: false);
+                    return;
+                }
+
+                AutopilotLog.Info(preview.ToLogText());
+                if (preview.Blocked || preview.Candidates <= 0)
+                {
+                    await Popup.ShowAsync("Qud Autopilot bulk vendor " + preview.ServiceName + ":\n\n" + preview.Summary,
+                        LogMessage: false);
+                    return;
+                }
+
+                if (AutopilotOption.IsConfirmBulkVendorServicesPrice
+                    && await Popup.ShowYesNoAsync(preview.BuildConfirmationText()) != DialogResult.Yes)
+                {
+                    return;
+                }
+
+                if (TradeScreenTraderField?.GetValue(null) as GameObject != trader)
+                {
+                    await Popup.ShowAsync("The current trader changed; Qud Autopilot cancelled the batch before execution.",
+                        LogMessage: false);
+                    return;
+                }
+
+                AutopilotBulkVendorReport result = null;
+                await APIDispatch.RunAndWaitAsync(delegate
+                {
+                    result = repair
+                        ? AutopilotBulkVendorServices.RunRepairAll(player, trader)
+                        : AutopilotBulkVendorServices.RunRechargeAll(player, trader);
+                });
+                if (result == null)
+                {
+                    await Popup.ShowAsync("Qud Autopilot did not receive a bulk vendor result.", LogMessage: false);
+                    return;
+                }
+
+                AutopilotLog.Info(result.ToLogText());
+                RefreshTradeScreen(tradeScreen, trader);
+                await Popup.ShowAsync("Qud Autopilot bulk vendor " + result.ServiceName + ":\n\n" + result.Summary
+                    + (result.PossiblePartial ? "\n\nThe result may be partial; inspect inventory and the log before retrying." : string.Empty),
+                    LogMessage: false);
+            }
+            catch (Exception exception)
+            {
+                AutopilotLog.Error("Bulk vendor UI action failed; inspect inventory before retrying", exception);
+                try
+                {
+                    await Popup.ShowAsync("Qud Autopilot bulk vendor action failed. Earlier transactions may remain committed; inspect inventory and the log before retrying.",
+                        LogMessage: false);
+                }
+                catch
+                {
+                }
+            }
+            finally
+            {
+                _bulkServiceRunning = false;
+            }
+        }
+
+        private static void RefreshTradeScreen(object tradeScreen, GameObject expectedTrader)
+        {
+            try
+            {
+                if (tradeScreen == null
+                    || TradeScreenTraderField?.GetValue(null) as GameObject != expectedTrader)
+                {
+                    return;
+                }
+                ClearAndSetupTradeUiMethod?.Invoke(tradeScreen, null);
+                UpdateViewFromDataMethod?.Invoke(tradeScreen, null);
+            }
+            catch (Exception exception)
+            {
+                AutopilotLog.Debug("Failed to refresh modern TradeScreen after bulk vendor service: " + exception.Message);
+            }
         }
     }
 }

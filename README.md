@@ -10,7 +10,8 @@ Qud Autopilot consolidates common QoL automation into one menu:
 
 - Rule-driven pickup, zone loot, disassembly, buying, and selling.
 - Pickup/autoget safety hardening is implemented: vanilla capability vetoes stay authoritative and Nearby/Zone Pickup runs one original action per scheduler step. Gameplay topology/energy regression is still pending.
-- Trade UI helpers that select candidates but never confirm the trade.
+- Trade UI helpers that select candidates but never confirm the trade, plus an optional empty-trade-conversation filter.
+- Optional modern-TradeScreen `Repair all` / `Recharge all`: preview first, then follow the same vanilla eligibility, payment, event, charge, and stack chains sequentially. Hidden inventory, natural body objects, implanted cybernetics, and rare liquids are outside its scope.
 - Equipment maintenance: reload, one vanilla cell-replacement action per trigger, and rule-filtered ammo/cell unload.
 - Tidy Pack: six common pure liquids only, using one vanilla `MixWith` per transfer plus conservative vanilla `CheckStack` restacking. Unsupported liquids are ignored.
 - Local blueprint/XML item panel and local item action, no network wiki.
@@ -21,6 +22,8 @@ Qud Autopilot consolidates common QoL automation into one menu:
 - Auto-digging is currently safe-paused; only carried drill-tool detection remains active.
 
 Batch 4 inventory/liquid paths compile cleanly and pass 40/40 static/IL assertions; in-game veto, event, energy, partial-failure, and fault-injection matrices are still pending.
+
+Batch 4A trade-entry and bulk-vendor-service paths compile cleanly and pass 38/38 static/reflection assertions. Their disposable-save, other-mod coexistence, price, partial-completion, input, and UI-refresh matrices still require in-game verification.
 
 ## Design Rule
 
@@ -78,5 +81,6 @@ Release hygiene:
 1. Verify the completed master-gate and CommandEvent scope hardening in a disposable save.
 2. Validate the completed autoget/pickup hardening against walls, doors, interruptions, other-mod vetoes, and action-energy traces.
 3. Validate the completed Batch 4 charge, unload, Safe Stack, and common-liquid paths against vanilla vetoes, events, energy use, partial failures, and injected liquid faults.
-4. Rebuild marker/wiki/Tidy-trigger/Auto-dig behavior under the documented safety decisions.
-5. Complete disposable-save and uninstall regression matrices.
+4. Validate Batch 4A empty-trade-entry filtering and modern-TradeScreen bulk repair/recharge, including coexistence with Workshop `3395418832` and `3424547553`.
+5. Rebuild marker/wiki/Tidy-trigger/Auto-dig behavior under the documented safety decisions.
+6. Complete disposable-save and uninstall regression matrices.

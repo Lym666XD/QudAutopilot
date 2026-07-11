@@ -10,7 +10,7 @@ namespace QudAutopilot
 {
     internal sealed class AutopilotAutomationSettingsFile
     {
-        public int Version { get; set; } = 2;
+        public int Version { get; set; } = 3;
         public AutopilotPickupAutomationSettings Pickup { get; set; } = new AutopilotPickupAutomationSettings();
         public AutopilotDisassembleAutomationSettings Disassemble { get; set; } = new AutopilotDisassembleAutomationSettings();
         public AutopilotTradeAutomationSettings Trade { get; set; } = new AutopilotTradeAutomationSettings();
@@ -68,6 +68,9 @@ namespace QudAutopilot
         public AutopilotSimpleWhitelist SellWhitelist { get; set; } = new AutopilotSimpleWhitelist();
         public double BuyOverweightAllowance { get; set; } = 0.0;
         public int ReserveWaterDrams { get; set; } = 64;
+        public bool HideEmptyTradeConversationOption { get; set; } = false;
+        public bool BulkVendorServices { get; set; } = false;
+        public bool ConfirmBulkVendorServicesPrice { get; set; } = true;
     }
 
     internal sealed class AutopilotEquipmentAutomationSettings
@@ -179,6 +182,9 @@ namespace QudAutopilot
                 + "\nTrade buy: " + FormatWhitelist(settings.Trade.BuyWhitelist)
                 + ", buy overweight=" + settings.Trade.BuyOverweightAllowance.ToString("0.###", CultureInfo.InvariantCulture)
                 + ", reserve water=" + settings.Trade.ReserveWaterDrams
+                + ", hide empty trade option=" + settings.Trade.HideEmptyTradeConversationOption
+                + ", bulk vendor services=" + settings.Trade.BulkVendorServices
+                + ", confirm bulk price=" + settings.Trade.ConfirmBulkVendorServicesPrice
                 + "\nTrade sell: " + FormatWhitelist(settings.Trade.SellWhitelist)
                 + "\nEquipment: auto reload=" + settings.Equipment.AutoReloadEmptyWeapons
                 + ", auto charge maintenance=" + settings.Equipment.AutoChargeMaintenance
@@ -308,6 +314,27 @@ namespace QudAutopilot
             }
 
             settings.Trade.ReserveWaterDrams = Math.Max(0, value);
+            Save(settings);
+        }
+
+        public static void ToggleHideEmptyTradeConversationOption()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            settings.Trade.HideEmptyTradeConversationOption = !settings.Trade.HideEmptyTradeConversationOption;
+            Save(settings);
+        }
+
+        public static void ToggleBulkVendorServices()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            settings.Trade.BulkVendorServices = !settings.Trade.BulkVendorServices;
+            Save(settings);
+        }
+
+        public static void ToggleConfirmBulkVendorServicesPrice()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            settings.Trade.ConfirmBulkVendorServicesPrice = !settings.Trade.ConfirmBulkVendorServicesPrice;
             Save(settings);
         }
 
@@ -613,32 +640,48 @@ namespace QudAutopilot
                 }
                 settings.SourceSha256 = snapshot.Sha256;
 
-                bool upgradeV1 = settings.Version == 1;
-                if (upgradeV1)
+                int sourceVersion = settings.Version;
+                bool upgradeToV3 = sourceVersion == 1 || sourceVersion == 2;
+                if (sourceVersion >= 2)
                 {
-                    AutopilotAutomationSettingsSchemaMigration.PrepareV1Upgrade(snapshot);
+                    // Close a v1→v2 report left prepared by an older build before beginning the
+                    // independent pre-v3 migration. The exact old backup remains untouched.
+                    AutopilotAutomationSettingsSchemaMigration.FinalizePreparedUpgrade(snapshot);
+                }
+                if (upgradeToV3)
+                {
+                    AutopilotAutomationSettingsSchemaMigration.PrepareV3Upgrade(snapshot, sourceVersion);
                     // Product decisions are deliberately conservative: the removed pickup tidy
                     // flag never enables the new zone/rest trigger, and retired protected
-                    // storage fields are not represented in v2.
-                    settings.Version = 2;
-                    settings.Tidy.AutoTidyAfterZoneOrRest = false;
-                    settings.Info.LocalWikiAllowUnidentified = false;
-                    settings.Explore.AutoDiggingContextExperimental = false;
+                    // storage fields are not represented in v3. New trade features are opt-in.
+                    settings.Version = 3;
+                    if (sourceVersion == 1)
+                    {
+                        settings.Tidy.AutoTidyAfterZoneOrRest = false;
+                        settings.Info.LocalWikiAllowUnidentified = false;
+                        settings.Explore.AutoDiggingContextExperimental = false;
+                    }
+                    settings.Trade.HideEmptyTradeConversationOption = false;
+                    settings.Trade.BulkVendorServices = false;
+                    settings.Trade.ConfirmBulkVendorServicesPrice = true;
                 }
                 Normalize(settings);
                 _lastLoadWasValid = true;
                 _lastLoadError = null;
-                if (upgradeV1)
+                if (upgradeToV3)
                 {
                     if (!Save(settings))
                     {
-                        throw new InvalidDataException("Automation settings v1→v2 upgrade was not persisted.");
+                        throw new InvalidDataException("Automation settings pre-v3 upgrade was not persisted.");
                     }
-                    AutopilotAutomationSettingsSchemaMigration.CompleteV1Upgrade(snapshot, settings.SourceSha256);
+                    AutopilotAutomationSettingsSchemaMigration.CompleteV3Upgrade(
+                        snapshot,
+                        sourceVersion,
+                        settings.SourceSha256);
                 }
                 else
                 {
-                    AutopilotAutomationSettingsSchemaMigration.FinalizePreparedUpgrade(snapshot);
+                    AutopilotAutomationSettingsSchemaMigration.FinalizePreparedV3Upgrade(snapshot);
                 }
                 return settings;
             }
@@ -726,6 +769,9 @@ namespace QudAutopilot
             settings.Pickup.PickupPlayerDropped = false;
             settings.Disassemble.AutoDisassembleAfterPickup = false;
             settings.Disassemble.NormalizeScrapToggleKeys = false;
+            settings.Trade.HideEmptyTradeConversationOption = false;
+            settings.Trade.BulkVendorServices = false;
+            settings.Trade.ConfirmBulkVendorServicesPrice = true;
             settings.Equipment.AutoReloadEmptyWeapons = false;
             settings.Equipment.AutoChargeMaintenance = false;
             settings.Equipment.ReactiveCellReplacement = false;

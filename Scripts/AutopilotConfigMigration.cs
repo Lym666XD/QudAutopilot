@@ -654,9 +654,9 @@ namespace QudAutopilot
                 if (versionProperty == null
                     || versionProperty.Value.Type != JTokenType.Integer
                     || !int.TryParse(versionProperty.Value.ToString(), out version)
-                    || (version != 1 && version != 2))
+                    || (version != 1 && version != 2 && version != 3))
                 {
-                    throw new InvalidDataException("Legacy automation settings require explicit version 1 or 2.");
+                    throw new InvalidDataException("Legacy automation settings require explicit version 1, 2, or 3.");
                 }
 
                 if (version == 1)
@@ -664,7 +664,7 @@ namespace QudAutopilot
                     // IsEmpty was a serializer-only computed property in v1. Remove only this
                     // explicitly known artifact, validate the complete v1 model, and only then
                     // transform it. Missing/unknown versions and duplicate properties cannot be
-                    // washed into a valid v2 file.
+                    // washed into a valid pre-v3 migration input.
                     RemovePropertiesRecursively(root, "IsEmpty");
                     string legacyNormalized = root.ToString(Formatting.Indented) + Environment.NewLine;
                     string legacyError;
@@ -678,7 +678,7 @@ namespace QudAutopilot
                     }
 
                     // Keep the validated v1 representation as the legacy-import target.
-                    // The separate settings-schema migration owns v1→v2, its exact
+                    // The separate settings-schema migration owns the later v1→v3 upgrade, its exact
                     // content-addressed backup, and its completion report.
                 }
             }

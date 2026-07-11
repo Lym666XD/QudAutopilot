@@ -1,6 +1,6 @@
 # Qud Autopilot 安全重构验证结果
 
-更新日期：2026-07-11
+更新日期：2026-07-12
 
 本文件保留可提交、非存档专属的验证摘要。它与本机 `Local/QudAutopilot/validation/test_matrix.json` 分开：后者保存手动观察，本文只记录能够复核的构建、静态断言和后续受控游戏测试结果。
 
@@ -20,7 +20,7 @@
 - 编译输入：`Scripts/*.cs`。
 - 编译输出只写 `/tmp/QudAutopilot.Build`。
 - 结果：退出码 0，无编译错误。
-- 当时的永久 Test Matrix：24 个 ID，大小写不敏感唯一；Batch 4 后当前矩阵为 26 个。
+- 当时的永久 Test Matrix：24 个 ID，大小写不敏感唯一；Batch 4A 后当前矩阵为 28 个。
 - `AutopilotTestMatrix` 不再引用或写入 Milestones 路径。
 
 ## Batch 0A
@@ -39,7 +39,7 @@
 | 非空 blueprint constraint 有效 | pass |
 | 负 tier 单独存在不构成有效约束 | pass |
 | 非负 tier constraint 有效 | pass |
-| 当时永久矩阵含 24 个 ID | pass（Batch 4 后当前为 26） |
+| 当时永久矩阵含 24 个 ID | pass（Batch 4A 后当前为 28） |
 | 永久矩阵 ID 唯一 | pass |
 
 附加静态检查：
@@ -170,3 +170,32 @@ Crash 边界：正常 TOCTOU 路径已使用确认指纹、immutable snapshot �
 | `git diff --check` | pass |
 
 未验证：真实 Replace/Unload/CheckStack/MixWith 的 veto、能量、声音、事件计数、堆叠对象身份、第三方 mod handler、异常/partial failure、liquid fault adapter 与 rollback process-lock 均需 disposable save。静态结果不得改写为 gameplay `verified`。
+
+## Batch 4A
+
+状态：D-07 空交易入口过滤与 D-08 商人批量维修/充能已实现；全量静态编译和 38/38 schema/源码/反射断言通过。没有启动游戏，交易 UI、真实对象事务与 Workshop 共存仍是 `not verified`。
+
+实现边界：
+
+- settings 升为严格 v3，新增 `hideEmptyTradeConversationOption=false`、`bulkVendorServices=false`、`confirmBulkVendorServicesPrice=true`。v1/v2 来源按来源版本和 SHA-256 保存逐字节精确备份，再经 prepared → atomic save → complete 报告升级；中断后的 v3 会核验源备份并补写 recovered-complete 状态。
+- D-07 只在原版 `CanTradeEvent.Check=true` 后、Actor 为玩家且最终 Trader 非 player-led 时收紧结果。逐项 `ValidForTrade` 观察不建立交易列表、不调用 `Seen()`，尊重 `AllowTradeWithNoInventoryEvent`；任何异常 fail-open。本功能会让步给 `3395418832` / `yourenotadromad`。
+- D-08 只注册现代 TradeScreen screen-wide 动作，默认 `Shift+R` / `Shift+C`；经典 Trade UI 和选中单件物品语义不扩展。外部 `3424547553` / `repairall` 活跃时移除我方按钮与 handler。
+- 玩家候选树包含可见直接背包、装备和可见嵌套容器，引用去重并限制为深度 12 / 4096 对象。hidden、natural/default body、installed cybernetics 和不再由玩家持有的对象不提交。
+- 稀有、未知、混合液体以及声明使用非 common 液体的 liquid-fueled cell 只做排除判定，不进入维修/充能候选、估价或事务。
+- 维修 preview 以无缓存等价计算避免写 vanilla `RepairCost`；执行重取商人技能，并按原版 `UseDrams → GiveDrams → sound → RepairedEvent` 顺序提交。
+- 充能逐单位保存 `SplitStack(1)` remainder，覆盖 stack 全部单位；socketed cell 必须是单对象。每个单位重验商人技能、识别等级和持有关系；每个可充部件再重验 parent、charge amount 与余额。首个未知异常或水不足停批，不回滚已完成项。`UseDrams` false/throw 保守标记 possible-partial，并尽力按前后水量记录实际消耗。
+
+静态结果：
+
+| 检查 | 结果 |
+|---|---|
+| Caves of Qud `2.0.211.50` 全部 Managed 引用、C# 9、56 个 `Scripts/*.cs` | exit 0，0 warning |
+| settings v3 strict/default/v2 compatibility/fail-closed/migration source assertions | pass |
+| Test Matrix 28 个唯一 ID、18 个 P0；`trade_prompt_availability` 为 P1 | pass |
+| D-07 无 `TradeUI.GetObjects`/`Seen`，ScreenMode finally 恢复 | pass |
+| D-08 无新增 transpiler、无 popup suppression、遍历与液体边界 | pass |
+| repair 原版顺序、stack remainder、socketed stack 排除、partial 报告 | pass |
+| Trade command、screen-wide menu、窄 HandleMenuOption 分发、dispatch/refresh | pass |
+| Batch 4A harness | 38/38 pass |
+
+本轮只读取当前本地 v2 `automation_settings.json` 做 strict-schema 检查；其 SHA-256 始终为 `9623243cb10e3efce2f2a0d8600081934f0e720cffe4d4382e501736f484c5fe`，未提前触发真实 v3 迁移。鼠标/手柄 menu element 是否可达、`Shift+R/C` 输入、对话动态补货、真实维修/锈蚀/未鉴定、stack/capacitor/socket、余额不足/异常、UI 重建、两个 Workshop 单独与共存、禁用和物理卸载均需 disposable-save 实测。

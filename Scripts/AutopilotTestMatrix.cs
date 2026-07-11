@@ -52,8 +52,10 @@ namespace QudAutopilot
             "invalid_config_fail_closed",
             "invalid_settings_profile_liquids",
             "liquid_transaction",
+            "bulk_vendor_services",
             "uninstall_default",
             "uninstall_notes_legacy",
+            "trade_prompt_availability",
             "settings_single_source",
             "wiki_disclosure_boundary",
             "psychometry_activation_gate",
@@ -82,8 +84,10 @@ namespace QudAutopilot
             "P0: Invalid rules fail closed",
             "P0: Invalid settings/profile/liquids fail closed",
             "P0: Liquid transaction conservation",
+            "P0: Bulk vendor services",
             "P0: Default uninstall path",
             "P0: Notes/legacy uninstall path",
+            "P1: Trade prompt availability",
             "P1: Settings have one source",
             "P1: Local Wiki disclosure boundary",
             "P1: Psychometry activation gate",
@@ -95,7 +99,7 @@ namespace QudAutopilot
             "P1: Auto-dig contextual spike"
         };
 
-        private const int P0TestCount = 17;
+        private const int P0TestCount = 18;
 
         private static readonly string[] Results =
         {
@@ -231,6 +235,9 @@ namespace QudAutopilot
             builder.AppendLine("- Reactive reload: " + settings.Equipment.AutoReloadEmptyWeapons);
             builder.AppendLine("- Auto charge maintenance: " + settings.Equipment.AutoChargeMaintenance);
             builder.AppendLine("- Zone/rest auto tidy: " + settings.Tidy.AutoTidyAfterZoneOrRest);
+            builder.AppendLine("- Hide empty trade conversation option: " + settings.Trade.HideEmptyTradeConversationOption);
+            builder.AppendLine("- Bulk vendor services: " + settings.Trade.BulkVendorServices);
+            builder.AppendLine("- Confirm bulk vendor estimated price: " + settings.Trade.ConfirmBulkVendorServicesPrice);
             builder.AppendLine("- Local wiki item action: " + settings.Info.LocalWikiItemAction);
             builder.AppendLine("- Wiki unidentified spoiler: " + settings.Info.LocalWikiAllowUnidentified);
             builder.AppendLine("- Important target markers: " + settings.Info.ImportantTargetMarkers);

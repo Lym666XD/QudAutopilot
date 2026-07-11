@@ -374,11 +374,11 @@ namespace QudAutopilot
             int version;
             if (!TryGetInteger(root, "version", out version)
                 || (kind == AutopilotConfigKind.AutomationSettings
-                    ? (version != 1 && version != 2)
+                    ? (version != 1 && version != 2 && version != 3)
                     : version != 1))
             {
                 error = kind == AutopilotConfigKind.AutomationSettings
-                    ? "Unsupported or missing automation-settings version; expected integer version 1 or 2."
+                    ? "Unsupported or missing automation-settings version; expected integer version 1, 2, or 3."
                     : "Unsupported or missing version; expected integer version 1.";
                 return false;
             }
@@ -738,9 +738,9 @@ namespace QudAutopilot
         private static bool ValidateAutomationSettings(JObject root, out string error)
         {
             int version;
-            if (!TryGetInteger(root, "version", out version) || (version != 1 && version != 2))
+            if (!TryGetInteger(root, "version", out version) || (version != 1 && version != 2 && version != 3))
             {
-                error = "Automation settings require version 1 or 2.";
+                error = "Automation settings require version 1, 2, or 3.";
                 return false;
             }
             if (!ValidateKnownProperties(root, "automation settings", new[]
@@ -787,13 +787,23 @@ namespace QudAutopilot
                 || !ValidateOptionalIntegerRange(disassemble, "maxHighestBitTier", -1, 9, out error)
                 || !ValidateOptionalBooleans(disassemble, new[] { "disassemblePlayerCrafted", "autoDisassembleAfterPickup", "normalizeScrapToggleKeys" }, out error)) return false;
 
-            string[] tradeFields = { "buyWhitelist", "sellWhitelist", "buyOverweightAllowance", "reserveWaterDrams" };
+            string[] tradeFields = version >= 3
+                ? new[]
+                {
+                    "buyWhitelist", "sellWhitelist", "buyOverweightAllowance", "reserveWaterDrams",
+                    "hideEmptyTradeConversationOption", "bulkVendorServices", "confirmBulkVendorServicesPrice"
+                }
+                : new[] { "buyWhitelist", "sellWhitelist", "buyOverweightAllowance", "reserveWaterDrams" };
             if (!ValidateKnownProperties(trade, "trade", tradeFields, out error)
                 || !ValidateRequiredProperties(trade, "trade", tradeFields, out error)
                 || !ValidateRequiredWhitelist(trade, "buyWhitelist", "trade.buyWhitelist", out error)
                 || !ValidateRequiredWhitelist(trade, "sellWhitelist", "trade.sellWhitelist", out error)
                 || !ValidateOptionalNumberRange(trade, "buyOverweightAllowance", 0.0, 2.0, out error)
-                || !ValidateOptionalIntegerRange(trade, "reserveWaterDrams", 0, 1000000, out error)) return false;
+                || !ValidateOptionalIntegerRange(trade, "reserveWaterDrams", 0, 1000000, out error)
+                || !ValidateOptionalBooleans(trade, new[]
+                {
+                    "hideEmptyTradeConversationOption", "bulkVendorServices", "confirmBulkVendorServicesPrice"
+                }, out error)) return false;
 
             string[] equipmentFields =
                 {

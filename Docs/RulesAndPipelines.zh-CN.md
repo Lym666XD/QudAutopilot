@@ -1,6 +1,6 @@
 # Rules 与处理流水线
 
-更新日期：2026-07-11
+更新日期：2026-07-12
 
 本文档说明自动拾取、拆解、购买、出售当前怎么判定。规则和状态都写在 mod 外部文件，不向游戏对象添加 Qud Autopilot 自定义持久状态。
 
@@ -26,7 +26,7 @@
 
 旧文件迁移顺序是 dry-run 分类 → 全局 schema/来源/目标预检 → 逐字节内容寻址备份 → SHA-256 复核 → 精确哈希确认 → 原子写入。任一候选失败或目标内容冲突时本轮不写任何 active target；诊断报告与备份仍可安全落盘。玩家确认绑定刚显示的 pending-hash 指纹；phase 2 只从已验证 backup/immutable snapshot 写，并在写入前及完成标记前复核来源。确认快照之后才出现的新字节保留在 legacy 原位、另做内容寻址 backup 并标为未应用。目标已与预期完全一致时可作为幂等续跑点。旧 test matrix 只进 history，旧日志只进 archive，空的全局 important-target state 不会被分配给任意 GameID，combat/protected-storage 不激活。
 
-全局 Options 只保留 XML 中真实注册的 8 项；行为开关统一由 settings v2 和主菜单管理。一次性 legacy Options migration 只迁移历史上确实由 Options 提供的 autoget hook、pickup 后拆解和 scrap-key 标准化三个值；捕获失败或非法值不会写完成标记，也不会把目标设置静默改成 false。其他退役隐藏 Options 值只记录，不覆盖外部 settings 权威。
+全局 Options 只保留 XML 中真实注册的 8 项；行为开关统一由 settings v3 和主菜单管理。v3 新增 `hideEmptyTradeConversationOption=false`、`bulkVendorServices=false`、`confirmBulkVendorServicesPrice=true`。v1/v2 来源会先按来源版本和 SHA-256 写逐字节精确备份与独立迁移报告，再原子升级；严格 schema 不接受把一部分 v3 字段塞进 v2。一次性 legacy Options migration 只迁移历史上确实由 Options 提供的 autoget hook、pickup 后拆解和 scrap-key 标准化三个值；捕获失败或非法值不会写完成标记，也不会把目标设置静默改成 false。其他退役隐藏 Options 值只记录，不覆盖外部 settings 权威。
 
 ## 高级规则
 
@@ -120,6 +120,8 @@
 | 出售 | 玩家直接背包 / Trade UI 玩家侧 | `sell` | Trade UI 内设置选择数量，不自动成交。 |
 | 购买 | Trade UI 商人侧 | `buy` | Trade UI 内设置选择数量，不自动成交。 |
 | Zone Trade | 当前 zone 商人直接库存 | `buy`/浏览过滤 | 选择商人后打开原版 Trade UI。 |
+| 空交易入口过滤 | 玩家与非队友商人的对话交易能力 | settings v3 toggle | 只把原版 `CanTrade=true` 且商人没有任何逐项 `ValidForTrade` 物品的结果收紧为 false；异常 fail-open。 |
+| 商人批量服务 | 现代 TradeScreen；玩家可见持有树 | settings v3 toggles + 原版能力/价格 | 先 preview/总价确认，再逐项提交原版维修或充能；可部分完成。 |
 | Charge | 玩家直接背包和装备中的单件 socket 目标；replacement 来自直接背包 | `charge` | 每次 Run 最多提交一个原版 Replace Cell action；stack `Count` 只用于规划，最终按 socket 与剩余 Count 结算。 |
 | Unload | 玩家直接背包和规则明确允许的装备 | `unload` | 每次 Run 最多一个动作；ammo 走原版 inventory action，cell 走原版 `AttemptRemoveCell` 子事务。 |
 | 液体整理 | 玩家直接背包和装备 | `liquids.json` | 只为六种 common 纯液体建立 transfer；每笔一次原版 `MixWith`，失败首错停批，回滚失败后进程锁定。 |
@@ -149,6 +151,12 @@
 - 出售默认跳过装备、植入物、important、任务物、未读书、未学 data disk、非空液体容器。
 - 买入/卖出都只选择候选，最终成交由玩家确认。
 - `ReserveWaterDrams` 当前主要用于报告和人工确认，不自动强制成交。
+- D-07 入口过滤只运行于玩家 actor、非玩家队友的最终商人对象，并且只收紧原版已经返回 `true` 的 `CanTrade`。它尊重原版 `AllowTradeWithNoInventoryEvent`，否则逐件调用 Trade 模式下的 `TradeUI.ValidForTrade`；探测不调用会建立选择或标记 `Seen` 的列表 API。任何未知异常均 fail-open，保留原版结果。Workshop `3395418832` 启用时整条过滤让步。
+- D-08 只向现代 TradeScreen 添加 `Repair all` / `Recharge all` UI 入口，不 patch 单件物品菜单。遍历范围是玩家可见持有树：直接背包、装备和嵌套可见容器；引用去重，并有深度/对象数上限。隐藏 inventory、自然/默认身体对象、已植入义体及执行时不再由玩家持有的对象不进入提交。
+- 稀有液体从 D-08 的代码候选域完全排除：只做排除判定，不进入可服务对象、可充能部件枚举、估价、收费或转换。批量服务不复用可由配置扩大的液体列表，也不会以未知液体作“最佳努力”处理。
+- Preview 固定候选数和估算总价；若 `confirmBulkVendorServicesPrice=true`，执行前进行一次总价确认。维修 preview 用原版确定性规则的无缓存等价计算，避免只查看就写入原版 `RepairCost` cache。Run 对每项重验当前商人、持有关系、能力、对象状态和原版价格，然后沿用原版相同的支付、堆叠、充能和维修事件链顺序提交。它不承诺整批回滚：余额不足在下一项付款前停，异常首错停批，并报告 completed/skipped/failed、实际费用和 possible-partial 状态。
+- Workshop `3424547553` 的同类批量服务启用时，D-08 UI 入口让步，避免重复按钮和双重执行。D-07/D-08 都只写运行时 UI/判定和原版交易结果，不向存档挂 Qud Autopilot 自定义对象。
+- D-07/D-08 源码实现已完成；交易对话、价格、余额不足、异常、嵌套容器、UI refresh 与 Workshop 共存矩阵仍待游戏内验证。
 
 ### 液体/Tidy Pack
 
@@ -156,7 +164,7 @@
 - 调用方不预先 `Split`；每笔只调用一次原版 `LiquidVolume.MixWith(... Amount, UseTempSplit:false)`。source 只允许普通原版液体容器；target 允许普通容器或经过限制的 liquid-fueled cell，socketed cell 和带自定义/功能性 liquid handler 的对象不执行。
 - 每笔记录并核验 volume、composition、对象数、上下文、part/effect 和容器物理状态。失败停止整个 liquid 批次并恢复 snapshot；若无法证明恢复成功，本进程后续 liquid transfer 进入 `safe-paused`，需要重启游戏。
 - Safe Stack 排除 data disk、未识别 artifact、液体容器、普通容器、有 cell 的物品；它不直接改 Count，只调用原版 `CheckStack`。本体 `CheckStack` 自身仍可能 partial/non-conserving，mod 只检测后停批并报告，不手写回滚。liquid step 已 blocked 时本次 Tidy 不继续 stack。
-- 旧拾取后自动触发已退役；手动按钮与默认关闭的 zone/rest toggle 已进入 settings v2。事件调度将在 Batch 8 实现，当前 toggle 不会自行运行整理。
+- 旧拾取后自动触发已退役；手动按钮与默认关闭的 zone/rest toggle 从 v2 起存在、现由 settings v3 保留。事件调度将在 Batch 8 实现，当前 toggle 不会自行运行整理。
 
 ### 临时 `safe-paused`
 

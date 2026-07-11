@@ -1,6 +1,6 @@
 # Qud Autopilot 测试计划
 
-更新日期：2026-07-11
+更新日期：2026-07-12
 
 本文件是安全重构期间的永久回归清单。测试 ID 与 `SafetyRefactorPlan.zh-CN.md` 一致；已经跑过一次的高风险场景也不得从这里删除。
 
@@ -64,6 +64,7 @@
 | `invalid_config_fail_closed` | 覆盖空 match、null match、缺 action、错误 action、坏 JSON、旧 schema、未知字段和越界值；受影响破坏性动作拒绝执行并指出 rule ID/原因。 | 纯逻辑/反射检查 pass；真实动作入口仍 `not verified`。 |
 | `invalid_settings_profile_liquids` | 分别损坏 settings、profile、liquids；不得静默回落到更宽松默认值，允许只读诊断和恢复 last-known-good。 | schema 与 fail-closed 调用方静态检查 pass；游戏内故障注入仍 `not verified`。 |
 | `liquid_transaction` | 只用 `water`、`blood`、`oil`、`honey`、`cider`、`acid` 六种纯液体；其他 ID 不进入 group、transfer preview 或事务。覆盖 veto、原版内部 split/mix、Mix 后、postcondition 和 rollback 故障；每笔只有一次 `MixWith`。成功与可恢复失败必须证明对象数、总 volume、composition 与上下文守恒；rollback failure 则 Critical 报告潜在残留并锁定本进程，不得宣称守恒。 | Batch 4 静态/IL 断言 pass；disposable-save fault adapter 与真实容器矩阵仍 `not verified`。 |
+| `bulk_vendor_services` | 现代 TradeScreen 分别测试背包、装备、二层可见容器、hidden/natural/植入物排除、商人侧选择、broken/rusted/too-complex、未鉴定充能、socket/capacitor、Count>1 堆叠、水恰好/不足、对象换 holder/销毁、逐项异常与界面退出。确认取消零修改；执行报告完成/跳过/失败/实际支付/可能半提交；移除 mod 后只保留原版结果。 | Batch 4A 全量编译与静态断言 pass；游戏内矩阵仍 `not verified`。 |
 | `uninstall_default` | 默认设置存档：启用时保存，禁用和物理移除后依次加载、行动、换 zone、保存、重载并回访旧 zone。 | `not verified` |
 | `uninstall_notes_legacy` | 测试 notes 已启用后清理的存档，以及含旧 CommandListener/旧 Dig 风险的迁移存档；移除后可读可存，notes 和意外 Dig ability 已核查。 | `not verified` |
 
@@ -119,11 +120,23 @@
 - 永久 Test Matrix 已加入 `safe_stack_transaction` 与 `unload_transaction`，当前共 26 个大小写不敏感唯一 ID；P0/P1 名称数组与 17 项 P0 分界同步。
 - `git diff --check` 通过；没有启动 Caves of Qud。因此所有 runtime veto、事件、能量、第三方 mod、原版 partial failure 和故障注入结果仍为 `not verified`。
 
+### 4.5 Batch 4A 静态证据（2026-07-12）
+
+- 使用 Caves of Qud `2.0.211.50` 的全部 Managed 引用，以 C# 9 编译全部 56 个 `Scripts/*.cs`：exit 0、0 warning。
+- 独立 Batch 4A harness 为 38/38 pass：settings v3 默认值为 `false / false / true`；v2 混入 v3 字段、v3 缺字段、未知字段或错误类型都会被严格拒绝；v2 旧值保留、invalid settings fail closed、v1 保守决策与 prepared/complete/interruption-recovery 路径均有静态断言；三个当前游戏 Harmony target 反射解析通过；28 个永久 Test ID 大小写不敏感唯一，P0 分界为 18。
+- D-07 不调用 `TradeUI.GetObjects` 或 `Seen()`；只收紧原版 true，尊重 `AllowTradeWithNoInventoryEvent`，并用 `finally` 恢复精确的旧 `TradeUI.ScreenMode`。Zone Trade 也复用同一 Trade-mode eligibility scope。
+- D-08 没有新增 Harmony transpiler，也不依赖 popup suppression。遍历按引用去重并限制为深度 12 / 4096 对象；hidden、natural/default body、installed cybernetics 与稀有/未知/混合液体在规划前排除。
+- 维修 preview 使用原版确定性规则的无缓存等价计算，避免仅预览就写 `RepairCost`/`RustedRepairCost`；执行阶段再接受原版 cache。维修提交顺序保持 `UseDrams → GiveDrams → sound → RepairedEvent`。
+- 充能按 stack 每个单位保存 `SplitStack(1)` remainder 并逐单位继续；socketed cell 必须为单对象，避免生成失去 socket 上下文的 remainder。水不足在下一部件付款前停，异常首错停批并报告 possible partial。
+- 现代 TradeScreen 使用其 screen-wide hotkey/menu bar 列表注册两个动作；两个 Trade-layer command 已登记为默认 `Shift+R` / `Shift+C`。若框架把该 menu element 交给原版选择回调，只识别我方两个唯一 ID 的窄 `HandleMenuOption` prefix 会分发它；鼠标/手柄实际可达性仍待实机验证。事务经 `APIDispatch.RunAndWaitAsync` 回到游戏线程执行，完成后重建交易列表并刷新视图；Workshop `3395418832` / `3424547553` 活跃时分别让步。
+- 本轮只读取本地 v2 设置做 strict-schema 测试；文件 SHA-256 保持 `9623243cb10e3efce2f2a0d8600081934f0e720cffe4d4382e501736f484c5fe`，未提前触发真实迁移。没有启动游戏，因此价格、事件、UI、其他 mod 与 disposable-save 结果仍为 `not verified`。
+
 ## 5. P1 永久回归矩阵
 
 | 测试 ID | 最小场景与通过条件 | 当前证据 |
 |---|---|---|
-| `settings_single_source` | Options、外部 settings、旧值迁移、菜单显示和实际 feature gate 一致；不存在不可操作但暗中生效的默认开关。 | 静态检查 pass：Options 只读 8 个已注册全局项，行为值来自 settings v2；旧值游戏内迁移仍 `not verified`。 |
+| `trade_prompt_availability` | 总开关/功能开关关闭与 vanilla 一致；原版 false 不扫描；有商品保留、空库存隐藏、补货立即恢复、`AllowTradeWithNoInventoryEvent` 和 player-led 保留。覆盖最终 Trader 不同于 SpeakingWith、hidden item、陈旧 Container `ScreenMode`、异常 fail-open、Workshop 单独/共存及卸载。不得调用 `Seen()` 或把空仓用于 marker。 | Batch 4A 全量编译与静态断言 pass；游戏内矩阵仍 `not verified`。 |
+| `settings_single_source` | Options、外部 settings、旧值迁移、菜单显示和实际 feature gate 一致；不存在不可操作但暗中生效的默认开关。 | 静态检查 pass：Options 只读 8 个已注册全局项，行为值来自 settings v3；旧值游戏内迁移仍 `not verified`。 |
 | `wiki_disclosure_boundary` | 已理解/未理解物品分别测试普通模式和 spoiler toggle；关闭时 context action、直接命令和最终 renderer 都不能泄露完整 blueprint/XML。 | `not verified` |
 | `psychometry_activation_gate` | 覆盖 confused、cooldown、Reality Distortion、能力不可用、空候选、过难对象、已知对象和 recipe 缺失；批量入口保留原版激活限制。 | `not verified` |
 | `marker_signal_matrix` | merchant、restocks、trainer、ritual、active quest、quest-giver 分别准备正负例；没有可靠信号时不猜测，显示路径不写对象状态。 | `not verified` |

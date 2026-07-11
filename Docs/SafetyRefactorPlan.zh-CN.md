@@ -1,7 +1,7 @@
 # Qud Autopilot 安全修复与重构方案
 
-- 更新日期：2026-07-11
-- 文档状态：实施中；Batch 0–3 已提交，Batch 4 已按“原版风险等价、功能优先”边界实现并通过 40/40 静态/IL 断言，游戏内验证待执行
+- 更新日期：2026-07-12
+- 文档状态：实施中；Batch 0–4 已提交；Batch 4A 的 D-07/D-08 已实现并通过全量编译与 38/38 静态/反射断言，游戏内验证待执行
 - 基线提交：`90058f8 Simplify QudAutopilot documentation`
 - 方案分支：`audit/safety-refactor-plan`
 - 实施分支：`refactor/safety-hardening`
@@ -833,6 +833,8 @@ Rest 语义：
 | P1-06 Protected Storage | Batch 2 | `protected_storage_retired` |
 | D-01 Tidy 事件触发 | Batch 8 | `tidy_event_trigger`, `liquid_transaction` |
 | D-02 Auto-dig | Batch 8A | `autodig_vanilla_fallback`, `autodig_context_spike` |
+| D-07 空交易选项过滤 | Batch 4A | `trade_prompt_availability` |
+| D-08 商人批量维修/充能 | Batch 4A | `bulk_vendor_services` |
 
 ### Batch 0：冻结基线与测试记录
 
@@ -895,6 +897,20 @@ Rest 语义：
 - 所有执行路径在 preview 后重新验证。
 
 代码完成条件：Charge/Safe Stack/ammo unload 不扩大原版风险并按最终状态准确结算；cell unload 只承诺原版 removal 子事务语义；liquid 可恢复失败回到 snapshot，rollback failure 则公开可能残留并进程锁定。Gameplay `verified` 仍取决于四个永久回归 ID。
+
+### Batch 4A：交易入口与商人批量服务
+
+- D-07 用默认关闭的设置过滤“最终商人当前没有任何可交易条目”的对话选项；只收窄原版 `CanTradeEvent.Check=true`，异常时 fail-open。
+- D-07 不调用会执行 `Seen()` 的 `TradeUI.GetObjects`；逐项使用原版 trade-mode eligibility，并以 `try/finally` 恢复全局 `TradeUI.ScreenMode`。
+- D-08 在现代 TradeScreen 增加交易界面级 `Repair all` / `Recharge all`；扫描根永久固定为 `The.Player`，不从当前选中物品的 `Holder` 推断。
+- D-08 V1 只处理可见背包、装备和可见嵌套容器；排除 hidden、natural/default body object 与已安装植入物，并按对象引用去重。
+- 价格、维修事件、充能部件、水支付和堆叠拆分沿用原版规则；堆叠可充电物按每个单位规划和收费。
+- 执行采用“逐项提交、允许部分完成”：每项前重新验证；普通失效跳过，水不足或未知异常停止；已完成项不手写回滚，最终报告完成、跳过、失败、实际支付和可能半提交。
+- 不依赖 `More Modding Goodies!`，不复制无许可证 Workshop 源码，不使用 popup suppression 或 async-state-machine transpiler。
+- 检测 Workshop `3395418832` / `3424547553` 的活跃实现；外部实现已接管时不重复注册相同功能，并明确 Qud Autopilot toggle 不能关闭外部补丁。
+- 三个新设置通过一次严格 settings v1/v2→v3 迁移加入：空交易选项过滤默认关闭、批量商人服务默认关闭、总价确认默认开启。
+
+代码完成条件：`trade_prompt_availability` 与 `bulk_vendor_services` 的编译/静态断言通过；现代 TradeScreen 没有新增 IL transpiler；存档只产生原版维修、充能和水转移结果。Gameplay `verified` 仍需 disposable-save 矩阵。
 
 ### Batch 5：观察、markers 与 journal
 
@@ -1001,6 +1017,22 @@ Rest 语义：
 - 配置迁移保留原文件、备份、last-known-good 和迁移报告。
 - 运行时失败 fail-stop，不在同一动作自动重试。
 - 实现无法满足验收时，回退上一安全 commit、稳定原版方案或 safe-paused；允许明确记录边界后采用用户确认的原版风险等价路径，但不恢复绕过原版的旧手写实现。
+
+### D-07 空交易选项过滤
+
+- 保留原版对话系统和最终解析出的 `Trader`；只在原版已经允许交易、Actor 是玩家且 Trader 不是玩家带领对象时检查。
+- 没有有效 trade-mode 条目且 `AllowTradeWithNoInventoryEvent` 未特许时隐藏选项；补货后立即恢复，不缓存商人库存结果。
+- 默认关闭；异常或未知对象一律 fail-open，保留原版入口。
+- 不以当前库存定义 `[merchant]` 或 `[restocks]`，不调用 `Seen()`，不写 NPC/物品或存档状态。
+
+### D-08 商人批量维修与充能
+
+- 默认关闭；启用后在现代交易界面提供两个界面级动作，不加入单件物品右键菜单。
+- 维修/充能对象永远来自玩家可见物品树；商人侧选择、当前行和 `GO.Holder` 不改变扫描根。
+- `Recharge all` 的 all 表示堆叠中的每个单位，逐单位按原版公式收费，不提供免费充能。
+- 默认显示候选数量和预计总价；独立 toggle 可关闭总价确认，但不能关闭逐项资格、余额和对象归属复核。
+- 接受原版事务本身的非原子边界；本 mod 不承诺全批原子性，不在半提交后伪造回滚或继续扩大损失。
+- V1 先支持现代 TradeScreen；经典 TradeUI 只有在独立讨论并接受一个窄命令分发补丁后再加入。
 
 ## 13. Definition of Done
 

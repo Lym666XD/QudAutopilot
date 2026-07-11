@@ -1,6 +1,6 @@
 # Qud Autopilot 使用说明
 
-更新日期：2026-07-11
+更新日期：2026-07-12
 
 ## 快速开始
 
@@ -47,6 +47,12 @@ Options 只保留总开关、安全、日志/诊断和扫描范围等 8 个全�
 JSON 写错时，对应模块会标记 `safe-paused`，不会自动换成更宽的默认配置或 LKG 后继续执行。写入使用同目录临时文件、原子替换和备份；LKG 只能由玩家明确恢复。编辑 JSON 后通常不需要重启游戏，下一次动作会捕获一份经过验证的固定 snapshot。
 
 旧版本升级若出现 ambiguous 文件，先看 Status / config 里的 `Review/approve pending legacy migration`。确认只绑定报告中当前 SHA-256；未来发生变化的文件必须重新确认，目标冲突时不会覆盖。
+
+`automation_settings.json` 当前 schema 是 v3。v1/v2 升级前会按来源版本和 SHA-256 保存逐字节精确备份，并写独立迁移报告；升级只增加三个交易设置，默认分别为 `false / false / true`：
+
+- `hideEmptyTradeConversationOption=false`
+- `bulkVendorServices=false`
+- `confirmBulkVendorServicesPrice=true`
 
 ## 规则怎么用
 
@@ -134,6 +140,18 @@ Zone 中：
 
 交易模块只选择候选，不自动确认 `Offer`。成交前玩家必须自己看 totals 和水量。
 
+Trade / buy / sell 菜单另有三个 v3 开关：
+
+- `Hide empty trade conversation option` 默认关闭。打开后，只会把“玩家与非队友商人之间、原版本来判定为可交易、但商人没有任何逐项通过原版 `ValidForTrade` 的物品”的对话交易入口收紧为不可用。探测不会标记物品为已见、不会建立交易列表，也不会改变原版已经给出的 `false`；检测异常时 fail-open，保留原版入口。若启用了 Workshop `3395418832`（You're Not a Dromad），Qud Autopilot 主动让步，不再重复过滤。
+- `Bulk vendor Repair all / Recharge all (modern Trade UI)` 默认关闭。打开后，只在现代 TradeScreen 的 screen-wide hotkey/menu bar 添加批量维修/充能动作；默认键分别是 `Shift+R` / `Shift+C`，也可在控制映射的 Trade layer 自定义。旧交易界面和普通物品 context menu 不增加入口。鼠标/手柄选择路径仍列入实机矩阵，不在静态阶段声称已验证。若启用了 Workshop `3424547553` 的同类功能，Qud Autopilot 主动让步。
+- `Confirm bulk vendor estimated total` 默认打开。它控制执行批量服务前是否再次确认预览的估算总价；关闭它不会跳过逐项重新验证。
+
+批量服务只遍历玩家可见的持有树，包括直接背包、装备以及可见容器内物品，并去重和限制遍历深度/对象数。隐藏 inventory 对象、自然身体对象、已植入义体和不再由玩家持有的对象会跳过；稀有液体从候选和实现范围内完全排除，不作估价、收费或转换。
+
+先运行 preview 查看候选数和估算总价，再决定是否提交。执行时每件都重新验证商人、对象、原版维修/充能能力和价格，并沿原版相同的扣水、商人收水、维修事件、充能和堆叠顺序逐项提交；这不是整批原子事务，前面已经完成的原版维修/充能不会因后续失败而回滚。水量不足会在下一项提交前停止；未知异常会立即停批并报告完成、跳过、失败、实际费用及是否可能部分完成。
+
+Batch 4A 的上述源码路径已实现，但价格、余额不足、异常中断、交易 UI 刷新和两个 Workshop mod 的共存仍待一次性存档内实机验证；不要把当前状态理解为 gameplay verified。
+
 ### 装备维护
 
 - 空枪射击可触发反应式 reload。
@@ -156,7 +174,7 @@ Zone 中：
 
 上述 Batch 4 路径已通过编译和 40/40 静态/IL 断言，但尚未在游戏内完成 veto、事件、能量、原版 partial-failure 与 liquid fault-injection 矩阵；当前状态是 `implemented`，不是 gameplay `verified`。
 
-旧的 `Auto tidy after Qud Autopilot pickup` 已退役。手动按钮保留，默认关闭的 `Auto tidy after zone change or rest` toggle 已写入 settings v2；Batch 8 的 zone/rest 事件调度尚未实现，因此当前不会自动触发，也不会误用旧 pickup 值开启它。
+旧的 `Auto tidy after Qud Autopilot pickup` 已退役。手动按钮保留，默认关闭的 `Auto tidy after zone change or rest` toggle 从 v2 起存在、现由 settings v3 保留；Batch 8 的 zone/rest 事件调度尚未实现，因此当前不会自动触发，也不会误用旧 pickup 值开启它。
 
 ### 本地 XML / Wiki
 

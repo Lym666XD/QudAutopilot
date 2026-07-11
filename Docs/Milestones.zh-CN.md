@@ -1,6 +1,6 @@
 # Qud Autopilot Milestones
 
-更新日期：2026-07-11
+更新日期：2026-07-12
 
 当前进入安全重构期。审计发现的 P0/P1 完成前冻结新功能；旧文档中的 `[x]` 只证明曾有实现，不能继续作为当前 build 的验证证据。
 
@@ -31,6 +31,7 @@
 | Batch 2 总开关与 patch 作用域 | `implemented`；静态编译/反射断言通过，游戏内待验证 | FeatureGate fail closed；CommandEvent 只 patch 两个最深 ref-bool overload；hostile filter 仅覆盖 autoexplore 及其嵌套 vanilla autoget；行为设置统一迁到 settings v2；迁移失败/冲突不写 active target；Protected Storage 活跃实现与 hook 已移除。 |
 | Batch 3 Pickup / Autoget | `implemented`；静态编译/断言通过，游戏内待验证 | Autoget 只在玩家 `AutoexploreObjectEvent` 偏好层增减 `Autoget`，每次重新服从 `CanAutoget`；Nearby/Zone Pickup 改为单步 `OngoingAction`，拓扑、路径预算、退出清理和 carry-limit 均 fail closed。 |
 | Batch 4 库存事务 | `implemented`；全量编译与 40/40 静态/IL 断言通过，游戏内待验证 | Charge 每次只提交一个原版 Replace Cell 并按最终 socket 结算；Safe Stack 调用原版 `CheckStack`；ammo unload 调用完整原版 inventory action，cell unload 调用原版 `AttemptRemoveCell` 子事务；液体只接受六种 common ID，并以单次原版 `MixWith`、守恒核验、回滚和进程锁执行。 |
+| Batch 4A 交易入口/商人批量服务 | `implemented`；全量编译与 38/38 静态/反射断言通过，游戏内待验证 | D-07 默认关闭地隐藏无有效条目的交易选项且不调用 `Seen()`；D-08 默认关闭地为现代 TradeScreen 提供玩家物品的批量维修/充能。逐项提交、允许部分完成，不依赖 Workshop 库；settings v3 严格迁移与两项 Workshop 让步已接入。 |
 | Batch 5 Markers / Zone Trade | 待实施 | 移除 display/note 递归，采用可靠 merchant、trainer、ritual 和 quest 信号。 |
 | Batch 6 Wiki / Psychometry | 待实施 | 实现未鉴定信息 toggle，恢复完整原版能力 gate。 |
 | Batch 7 日志与性能 | 待实施 | 精确 watervine/blocked-path 降噪；拆分开关并加入缓存/节流。 |
@@ -49,7 +50,7 @@
 - CommandEvent、总开关和 hostile patch 已完成静态收口，但尚未用 vanilla baseline 做游戏内验证。
 - display marker / journal note 存在递归路径。
 - Zone Trade、trainer、ritual 和 quest marker 存在误判。
-- Local Wiki 未鉴定物品 toggle 已进入 settings v2 和菜单，但 action/handler/renderer 三层披露边界尚未完成。
+- Local Wiki 未鉴定物品 toggle 已进入当前 settings schema（v3）和菜单，但 action/handler/renderer 三层披露边界尚未完成。
 - Footprint audit 是有限 loaded-scope 扫描，不能证明完整卸载安全。
 
 这些是已知审计结果，不得用旧的“已完成”清单覆盖。
@@ -62,6 +63,8 @@
 - `[quest]` 只用于当前已接任务的可靠直接关系；静态候选使用 `[quest-giver]`。
 - 可变配置迁到 `DataManager.LocalPath("QudAutopilot/...")`，先 dry-run、分类和备份，ambiguous 文件等待确认。
 - 临时封锁、迁移和实验都必须可独立回退；不恢复已知不安全旧实现。
+- 空交易选项过滤默认关闭、异常 fail-open，不把临时空仓当作 merchant marker 语义。
+- 商人批量维修/充能默认关闭，V1 只进入现代 TradeScreen；扫描根固定为玩家，堆叠充能覆盖每个单位，逐项提交并准确报告部分完成。
 
 ## `known limitation`
 
@@ -84,6 +87,6 @@
 
 ## 下一验收门
 
-1. 提交并审阅 Batch 4；Charge、Safe Stack、Unload 与 liquid 均保留 `not verified`，直到 disposable-save 验证窗口。
-2. 在受控存档执行 `charge_transaction`、`safe_stack_transaction`、`unload_transaction` 与 `liquid_transaction`，记录原版 partial-failure 和 cell-removal 子事务边界，不把它们误报成强原子事务。
+1. 提交并审阅 Batch 4A；Batch 4/4A 仍保留 `not verified`，直到 disposable-save 验证窗口。
+2. 在受控存档执行 `charge_transaction`、`safe_stack_transaction`、`unload_transaction`、`liquid_transaction`、`trade_prompt_availability` 与 `bulk_vendor_services`，记录原版 partial-failure、cell-removal 子事务边界和现代 TradeScreen 的键鼠/手柄可达性，不把原版事务误报成强原子事务。
 3. 任何游戏内验证前先检查现有 Caves of Qud 进程，并明确 disposable save、其他 mod 集合和回滚边界。
