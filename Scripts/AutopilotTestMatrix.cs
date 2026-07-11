@@ -33,6 +33,8 @@ namespace QudAutopilot
 
     internal static class AutopilotTestMatrix
     {
+        private static bool _lastLoadValid = true;
+        private static string _lastLoadError;
         private static readonly string[] TestIds =
         {
             "fresh_install_defaults",
@@ -362,7 +364,10 @@ namespace QudAutopilot
             try
             {
                 AutopilotPaths.EnsureDirectories();
-                File.WriteAllText(AutopilotPaths.ValidationReportFile, markdown);
+                AutopilotConfigRepository.WriteAllTextAtomic(
+                    AutopilotPaths.ValidationReportFile,
+                    markdown,
+                    true);
                 bool copied = AutopilotClipboard.TrySetText(AutopilotPaths.ValidationReportFile);
                 AutopilotLog.Info("Exported validation markdown: " + AutopilotPaths.ValidationReportFile + "\n" + markdown);
                 MessageQueue.AddPlayerMessage("Qud Autopilot validation report exported: " + AutopilotPaths.ValidationReportFile + (copied ? " (path copied)" : string.Empty));
@@ -642,27 +647,49 @@ namespace QudAutopilot
             try
             {
                 AutopilotPaths.EnsureDirectories();
-                if (!File.Exists(AutopilotPaths.TestMatrixFile))
+                AutopilotConfigSnapshot snapshot;
+                string error;
+                AutopilotConfigReadStatus status = AutopilotConfigRepository.ReadSnapshot(
+                    AutopilotPaths.TestMatrixFile,
+                    AutopilotConfigKind.State,
+                    out snapshot,
+                    out error);
+                if (status == AutopilotConfigReadStatus.Missing)
                 {
                     AutopilotTestMatrixState created = new AutopilotTestMatrixState();
+                    _lastLoadValid = true;
+                    _lastLoadError = null;
                     Write(created);
                     return created;
                 }
-
-                string json = File.ReadAllText(AutopilotPaths.TestMatrixFile);
-                AutopilotTestMatrixState state = JsonConvert.DeserializeObject<AutopilotTestMatrixState>(json);
-                if (state == null)
+                if (status == AutopilotConfigReadStatus.Invalid)
                 {
+                    _lastLoadValid = false;
+                    _lastLoadError = error;
+                    AutopilotLog.Warn("Test matrix state safe-paused: " + error);
+                    return new AutopilotTestMatrixState();
+                }
+
+                AutopilotTestMatrixState state =
+                    JsonConvert.DeserializeObject<AutopilotTestMatrixState>(snapshot.Content);
+                if (state == null || state.Version != 2)
+                {
+                    _lastLoadValid = false;
+                    _lastLoadError = "Unsupported test matrix version; expected version 2.";
                     return new AutopilotTestMatrixState();
                 }
                 if (state.Records == null)
                 {
                     state.Records = new List<AutopilotTestMatrixRecord>();
                 }
+                _lastLoadValid = true;
+                _lastLoadError = null;
                 return state;
             }
             catch (Exception exception)
             {
+                _lastLoadValid = false;
+                _lastLoadError = exception.Message;
                 AutopilotLog.Warn("Could not load test matrix state: " + exception.Message);
                 return new AutopilotTestMatrixState();
             }
@@ -681,9 +708,26 @@ namespace QudAutopilot
                 {
                     state.Records = new List<AutopilotTestMatrixRecord>();
                 }
+                if (!_lastLoadValid && File.Exists(AutopilotPaths.TestMatrixFile))
+                {
+                    throw new InvalidOperationException("Invalid test matrix was not overwritten: " + _lastLoadError);
+                }
                 state.Version = 2;
                 state.Notes = "Manual regression evidence. Records never edit milestone documentation and are external to Caves of Qud saves.";
-                File.WriteAllText(AutopilotPaths.TestMatrixFile, JsonConvert.SerializeObject(state, Formatting.Indented));
+                bool written;
+                string error;
+                if (!AutopilotConfigRepository.TryWriteValidatedJson(
+                    AutopilotPaths.TestMatrixFile,
+                    JsonConvert.SerializeObject(state, Formatting.Indented) + Environment.NewLine,
+                    AutopilotConfigKind.State,
+                    true,
+                    out written,
+                    out error))
+                {
+                    throw new InvalidOperationException(error);
+                }
+                _lastLoadValid = true;
+                _lastLoadError = null;
             }
             catch (Exception exception)
             {

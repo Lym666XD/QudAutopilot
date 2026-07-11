@@ -164,6 +164,15 @@ namespace QudAutopilot
                 return report;
             }
 
+            AutopilotAutomationSettingsFile validatedSettings;
+            string settingsError;
+            if (!AutopilotAutomationSettings.TryGetValidated(out validatedSettings, out settingsError))
+            {
+                report.Blocked = true;
+                report.BlockReason = "automation settings safe-paused: " + settingsError;
+                return report;
+            }
+
             TradeContext tradeContext;
             string tradeBlockReason;
             if (!TryGetTradeContext(out tradeContext, out tradeBlockReason))
@@ -174,12 +183,20 @@ namespace QudAutopilot
             }
             CaptureTradeContext(report, tradeContext, before: true);
 
-            AutopilotTradeAutomationSettings settings = AutopilotAutomationSettings.Current.Trade;
+            AutopilotTradeAutomationSettings settings = validatedSettings.Trade;
             report.ReserveWaterDrams = settings.ReserveWaterDrams;
             report.CarryLimit = AutopilotCarryLimits.Describe(actor, settings.BuyOverweightAllowance);
 
-            List<AutopilotItemRule> rules = AutopilotRuleLoader.LoadRules(AutopilotPaths.BuyRulesFile, "buy");
-            AutopilotAutomationSettings.AppendBuyRules(rules);
+            AutopilotLoadedRuleFile loadedRules;
+            string rulesError;
+            if (!AutopilotRuleLoader.TryLoadFile(AutopilotPaths.BuyRulesFile, out loadedRules, out rulesError))
+            {
+                report.Blocked = true;
+                report.BlockReason = "buy rules safe-paused: " + rulesError;
+                return report;
+            }
+            List<AutopilotItemRule> rules = loadedRules.GetRules("buy", false);
+            AutopilotAutomationSettings.AppendBuyRules(rules, validatedSettings.Trade);
             report.RulesLoaded = rules.Count;
             if (rules.Count == 0)
             {

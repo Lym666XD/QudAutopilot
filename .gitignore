@@ -4,6 +4,7 @@
 # Runtime logs and player-local state are generated on this machine.
 Logs/
 Config/state/
+Config/rules/combat.json
 
 # Local build/decompilation artifacts.
 bin/

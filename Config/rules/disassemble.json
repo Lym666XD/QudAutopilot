@@ -33,45 +33,6 @@
       "requireBitsAny": [],
       "requireBitsAll": [],
       "action": "disassemble"
-    },
-    {
-      "id": "ui_disassemble_scrap_metal_20260709235826",
-      "enabled": true,
-      "profiles": [
-        "default"
-      ],
-      "match": {
-        "blueprintEquals": [
-          "Scrap Metal"
-        ]
-      },
-      "action": "disassemble"
-    },
-    {
-      "id": "ui_disassemble_desert_rifle_20260709235903",
-      "enabled": true,
-      "profiles": [
-        "default"
-      ],
-      "match": {
-        "blueprintEquals": [
-          "Desert Rifle"
-        ]
-      },
-      "action": "disassemble"
-    },
-    {
-      "id": "ui_disassemble_scrap_electronics_20260710002906",
-      "enabled": true,
-      "profiles": [
-        "default"
-      ],
-      "match": {
-        "blueprintEquals": [
-          "Scrap Electronics"
-        ]
-      },
-      "action": "disassemble"
     }
   ]
 }

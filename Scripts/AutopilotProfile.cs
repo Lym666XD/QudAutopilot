@@ -31,8 +31,22 @@ namespace QudAutopilot
             get
             {
                 AutopilotProfileState state = Load();
-                return NormalizeProfileName(state == null ? null : state.ProfileName);
+                return state == null
+                    ? "<safe-paused: invalid profile>"
+                    : NormalizeProfileName(state.ProfileName);
             }
+        }
+
+        public static bool TryGetActiveName(out string profileName, out string error)
+        {
+            AutopilotProfileState state = Load(out error);
+            if (state == null)
+            {
+                profileName = null;
+                return false;
+            }
+            profileName = NormalizeProfileName(state.ProfileName);
+            return true;
         }
 
         public static bool RuleAllowsActiveProfile(List<string> profiles)
@@ -80,33 +94,48 @@ namespace QudAutopilot
 
         public static AutopilotProfileState Load()
         {
+            string ignored;
+            return Load(out ignored);
+        }
+
+        private static AutopilotProfileState Load(out string error)
+        {
             try
             {
-                if (!File.Exists(AutopilotPaths.ProfileFile))
+                AutopilotConfigSnapshot snapshot;
+                AutopilotConfigReadStatus status = AutopilotConfigRepository.ReadSnapshot(
+                    AutopilotPaths.ProfileFile,
+                    AutopilotConfigKind.Profile,
+                    out snapshot,
+                    out error);
+                if (status != AutopilotConfigReadStatus.Valid
+                    && status != AutopilotConfigReadStatus.ValidEmpty)
                 {
-                    Save("default");
+                    AutopilotLog.Warn("Rule profile safe-paused: " + error);
+                    return null;
                 }
 
-                AutopilotProfileState state = JsonConvert.DeserializeObject<AutopilotProfileState>(File.ReadAllText(AutopilotPaths.ProfileFile));
+                AutopilotProfileState state = JsonConvert.DeserializeObject<AutopilotProfileState>(snapshot.Content);
                 if (state == null)
                 {
-                    state = BuildState("default");
-                    Write(state);
+                    error = "Validated profile deserialized to null.";
+                    return null;
                 }
 
                 if (state.AvailableProfiles == null || state.AvailableProfiles.Count == 0)
                 {
                     state.AvailableProfiles = new List<string>(KnownProfiles);
-                    Write(state);
                 }
 
                 state.ProfileName = NormalizeProfileName(state.ProfileName);
+                error = null;
                 return state;
             }
             catch (Exception exception)
             {
-                AutopilotLog.Warn("Could not load Qud Autopilot profile; using default. " + exception.Message);
-                return BuildState("default");
+                error = exception.Message;
+                AutopilotLog.Warn("Rule profile safe-paused; default was not activated. " + exception.Message);
+                return null;
             }
         }
 
@@ -131,7 +160,18 @@ namespace QudAutopilot
         private static void Write(AutopilotProfileState state)
         {
             AutopilotPaths.EnsureDirectories();
-            File.WriteAllText(AutopilotPaths.ProfileFile, JsonConvert.SerializeObject(state, Formatting.Indented) + Environment.NewLine);
+            bool written;
+            string error;
+            if (!AutopilotConfigRepository.TryWriteValidatedJson(
+                AutopilotPaths.ProfileFile,
+                JsonConvert.SerializeObject(state, Formatting.Indented) + Environment.NewLine,
+                AutopilotConfigKind.Profile,
+                true,
+                out written,
+                out error))
+            {
+                throw new InvalidOperationException(error);
+            }
         }
 
         private static string NormalizeProfileName(string profileName)

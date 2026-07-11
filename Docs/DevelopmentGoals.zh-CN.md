@@ -1,6 +1,6 @@
 # Qud Autopilot 开发目标
 
-更新日期：2026-07-10
+更新日期：2026-07-11
 
 目标：做一个自动化 + quality-of-life mod，把常用微操集中到统一菜单和外部规则里，同时尽量保持存档可卸载。
 
@@ -12,9 +12,9 @@
    - 不默认注册会序列化进存档的自定义 game/player system。
 
 2. 规则和状态优先放到存档外。
-   - 高级规则：`Config/rules/*.json`。
-   - 菜单设置和测试记录：`Config/state/*.json`。
-   - 调试输出：`Logs/QudAutopilot.log`。
+   - 高级规则：`DataManager.LocalPath("QudAutopilot/rules/*.json")`。
+   - 菜单设置和按 GameID 隔离的外部状态：`Local/QudAutopilot/state/`。
+   - 测试记录与调试输出：`Local/QudAutopilot/validation/`、`logs/`。
 
 3. 自动化必须可预览、可解释、可中断。
    - Trade UI 只选择，不自动成交。

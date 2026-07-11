@@ -49,8 +49,8 @@
 
 | 测试 ID | 最小场景与通过条件 | 当前证据 |
 |---|---|---|
-| `fresh_install_defaults` | 在空白本地配置目录启动；发布模板不得包含启用的个人拾取、拆解、买卖规则。 | `not verified` |
-| `config_migration_preserves_user_data` | 分别准备已知模板、用户修改和 ambiguous 文件；dry-run 正确分类，先备份，未确认文件不移动、不覆盖、不删除。 | `not verified` |
+| `fresh_install_defaults` | 在空白本地配置目录启动；发布模板不得包含启用的个人拾取、拆解、买卖规则。 | 静态检查 pass：三个曾污染模板启用规则均为 0；空 Local 的游戏启动仍 `not verified`。 |
+| `config_migration_preserves_user_data` | 分别准备已知模板、用户修改和 ambiguous 文件；dry-run 正确分类，先备份，未确认文件不移动、不覆盖、不删除。 | 当前用户迁移文件系统证据 pass：14/14 备份 hash、10/10 `ui_*` 规则、settings/profile 与 archive 已复核；游戏启动/幂等重跑仍 `not verified`。 |
 | `master_switch_off` | 关闭总开关，逐项触发命令、Reactive Reload、探索、显示和交易 patch；结果与未加载 mod 的 vanilla baseline 一致，只允许状态/配置/卸载恢复入口。 | `not verified` |
 | `command_single_dispatch` | 对方向、autoexplore、开容器和菜单命令计数；一个命令只进入一次最深 handler，不重复扫描或执行动作。 | `not verified` |
 | `autoget_vanilla_veto` | 覆盖 hidden、异相、`NoAutoget`、玩家刚丢下、不可拿取、fungal vision 和模拟其他 mod veto；任何 vanilla `CanAutoget=false` 都不得翻转。 | `not verified` |
@@ -59,11 +59,22 @@
 | `journal_display_reentrancy` | 开关 important note，重复查看显示名、换 zone、清理和重建；不得递归、重复写 note 或留下无法清理记录。 | `not verified` |
 | `zone_trade_merchant_signal` | 使用 vanilla merchant、restocker、modded merchant、Mehmet、watervine farmer、同伴、玩家拥有生物和普通 Commerce 对象；只纳入可靠 merchant 正例。 | `not verified` |
 | `hostile_scope` | 分别运行 autoexplore、butcher、harvest 和其他 AutoAct；忽略远敌只在真实探索上下文生效，返回值与 hostile 引用一致。 | `not verified` |
-| `invalid_config_fail_closed` | 覆盖空 match、null match、缺 action、错误 action、坏 JSON、旧 schema、未知字段和越界值；受影响破坏性动作拒绝执行并指出 rule ID/原因。 | `not verified` |
-| `invalid_settings_profile_liquids` | 分别损坏 settings、profile、liquids；不得静默回落到更宽松默认值，允许只读诊断和恢复 last-known-good。 | `not verified` |
+| `invalid_config_fail_closed` | 覆盖空 match、null match、缺 action、错误 action、坏 JSON、旧 schema、未知字段和越界值；受影响破坏性动作拒绝执行并指出 rule ID/原因。 | 纯逻辑/反射检查 pass；真实动作入口仍 `not verified`。 |
+| `invalid_settings_profile_liquids` | 分别损坏 settings、profile、liquids；不得静默回落到更宽松默认值，允许只读诊断和恢复 last-known-good。 | schema 与 fail-closed 调用方静态检查 pass；游戏内故障注入仍 `not verified`。 |
 | `liquid_transaction` | 在 split、移动、mix 和回滚各故障点注入失败；对象数量、总 volume、composition 与容器上下文守恒，首次失败后停止。 | `not verified` |
 | `uninstall_default` | 默认设置存档：启用时保存，禁用和物理移除后依次加载、行动、换 zone、保存、重载并回访旧 zone。 | `not verified` |
 | `uninstall_notes_legacy` | 测试 notes 已启用后清理的存档，以及含旧 CommandListener/旧 Dig 风险的迁移存档；移除后可读可存，notes 和意外 Dig ability 已核查。 | `not verified` |
+
+### 4.1 Batch 1 文件系统证据（2026-07-11）
+
+- 目标在 dry-run 前不存在：`Local/QudAutopilot`。
+- dry-run：`Local/QudAutopilot/migration/v1/dry-run.json`。
+- 原始备份：`Local/QudAutopilot/backups/legacy-import-v1/`；`shasum -a 256 -c manifest.sha256` 为 14/14 `OK`。
+- active Local 中保留 5 条 pickup、3 条 disassemble、2 条 sell `ui_*` 规则；ID、enabled、action 和 blueprint 均逐项复核。
+- legacy `IsEmpty` 计算字段和 autoget `safety` 字段只从 active 新格式移除；原字节仍在备份。
+- 旧 test matrix 只归档到 `validation/history/`，旧日志只归档到 `logs/archive/`；combat、protected storage 和空全局 important-target state 没有 active 文件。
+- 编译：使用游戏 `2.0.211.50` Managed 引用的 Roslyn 静态编译通过；反射测试覆盖严格 schema、默认 builder 和三份发布模板，全部通过。
+- 尚未因此把对应项目标为 `verified`：仍需空 Local 启动、第二次迁移幂等、坏配置真实动作以及 Workshop 替换后的游戏内测试。
 
 ## 5. P1 永久回归矩阵
 
@@ -120,4 +131,4 @@ mod commit：
 备注：
 ```
 
-游戏内 `Test matrix helper` 可以把手动观察写入外部 `Config/state/test_matrix.json`。它只接受当前永久测试 ID；旧 ID 记录不会被删除，但不计入当前矩阵。Helper 已移除自动改写 `Docs/Milestones.zh-CN.md` 的入口；JSON 中出现 `pass` 也不能直接产生文档完成状态。
+游戏内 `Test matrix helper` 可以把手动观察写入外部 `Local/QudAutopilot/validation/test_matrix.json`。它只接受当前永久测试 ID；旧 ID 记录只进入 `validation/history/`，不计入当前矩阵。Helper 已移除自动改写 `Docs/Milestones.zh-CN.md` 的入口；JSON 中出现 `pass` 也不能直接产生文档完成状态。

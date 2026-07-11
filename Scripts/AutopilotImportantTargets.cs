@@ -52,6 +52,9 @@ namespace QudAutopilot
 
         private static DateTime _timestamp = DateTime.MinValue;
         private static AutopilotImportantTargetState _cachedState;
+        private static string _cachedPath;
+        private static bool _lastStateValid;
+        private static string _lastStateError;
         private static bool _journalCreationPauseLogged;
 
         internal static bool IsJournalCreationSafePaused
@@ -725,21 +728,53 @@ namespace QudAutopilot
             try
             {
                 AutopilotPaths.EnsureDirectories();
-                if (!File.Exists(AutopilotPaths.ImportantTargetsFile))
+                string path = AutopilotPaths.ImportantTargetsFile;
+                if (string.IsNullOrEmpty(path))
                 {
-                    Write(new AutopilotImportantTargetState());
+                    _lastStateValid = false;
+                    _lastStateError = "No current vanilla GameID is available.";
+                    _cachedPath = null;
+                    _cachedState = null;
+                    return new AutopilotImportantTargetState();
                 }
 
-                DateTime timestamp = File.GetLastWriteTimeUtc(AutopilotPaths.ImportantTargetsFile);
-                if (_cachedState != null && timestamp == _timestamp)
+                AutopilotConfigSnapshot snapshot;
+                string error;
+                AutopilotConfigReadStatus status = AutopilotConfigRepository.ReadSnapshot(
+                    path,
+                    AutopilotConfigKind.State,
+                    out snapshot,
+                    out error);
+                if (status == AutopilotConfigReadStatus.Missing)
                 {
+                    _lastStateValid = true;
+                    _lastStateError = null;
+                    _cachedPath = path;
+                    _cachedState = new AutopilotImportantTargetState();
+                    _timestamp = DateTime.MinValue;
+                    return _cachedState;
+                }
+                if (status == AutopilotConfigReadStatus.Invalid)
+                {
+                    _lastStateValid = false;
+                    _lastStateError = error;
+                    AutopilotLog.Warn("Important-target state safe-paused: " + error);
+                    return new AutopilotImportantTargetState();
+                }
+                if (_cachedState != null
+                    && string.Equals(_cachedPath, path, StringComparison.OrdinalIgnoreCase)
+                    && snapshot.LastWriteTimeUtc == _timestamp)
+                {
+                    _lastStateValid = true;
+                    _lastStateError = null;
                     return _cachedState;
                 }
 
-                AutopilotImportantTargetState state = JsonConvert.DeserializeObject<AutopilotImportantTargetState>(File.ReadAllText(AutopilotPaths.ImportantTargetsFile));
+                AutopilotImportantTargetState state =
+                    JsonConvert.DeserializeObject<AutopilotImportantTargetState>(snapshot.Content);
                 if (state == null)
                 {
-                    state = new AutopilotImportantTargetState();
+                    throw new InvalidDataException("Validated important-target state deserialized to null.");
                 }
                 if (state.Records == null)
                 {
@@ -747,11 +782,16 @@ namespace QudAutopilot
                 }
 
                 _cachedState = state;
-                _timestamp = timestamp;
+                _cachedPath = path;
+                _timestamp = snapshot.LastWriteTimeUtc;
+                _lastStateValid = true;
+                _lastStateError = null;
                 return state;
             }
             catch (Exception exception)
             {
+                _lastStateValid = false;
+                _lastStateError = exception.Message;
                 AutopilotLog.Warn("Could not load important target state: " + exception.Message);
                 return new AutopilotImportantTargetState();
             }
@@ -760,9 +800,32 @@ namespace QudAutopilot
         private static void Write(AutopilotImportantTargetState state)
         {
             AutopilotPaths.EnsureDirectories();
-            File.WriteAllText(AutopilotPaths.ImportantTargetsFile, JsonConvert.SerializeObject(state, Formatting.Indented) + Environment.NewLine);
+            string path = AutopilotPaths.ImportantTargetsFile;
+            if (string.IsNullOrEmpty(path))
+            {
+                throw new InvalidOperationException("Important-target state cannot be written without a current vanilla GameID.");
+            }
+            if (!_lastStateValid && File.Exists(path))
+            {
+                throw new InvalidOperationException("Important-target state is invalid and was not overwritten: " + _lastStateError);
+            }
+            bool written;
+            string error;
+            if (!AutopilotConfigRepository.TryWriteValidatedJson(
+                path,
+                JsonConvert.SerializeObject(state, Formatting.Indented) + Environment.NewLine,
+                AutopilotConfigKind.State,
+                true,
+                out written,
+                out error))
+            {
+                throw new InvalidOperationException(error);
+            }
             _cachedState = state;
-            _timestamp = File.GetLastWriteTimeUtc(AutopilotPaths.ImportantTargetsFile);
+            _cachedPath = path;
+            _timestamp = File.GetLastWriteTimeUtc(path);
+            _lastStateValid = true;
+            _lastStateError = null;
         }
     }
 }

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using XRL.Messages;
@@ -40,8 +39,15 @@ namespace QudAutopilot
             }
 
             RuleTarget ruleTarget = BuildRuleTarget(choice);
+            string profileName;
+            string profileError;
+            if (!AutopilotProfile.TryGetActiveName(out profileName, out profileError))
+            {
+                Popup.Show("Cannot add a rule while profile configuration is invalid: " + profileError);
+                return;
+            }
             string id = BuildRuleId(ruleTarget.Action, target);
-            AppendRule(ruleTarget.Path, ruleTarget.ArrayName, BuildRule(id, target, ruleTarget.Action));
+            AppendRule(ruleTarget.Path, ruleTarget.ArrayName, BuildRule(id, target, ruleTarget.Action, profileName));
 
             string message = "Qud Autopilot added rule " + id + " to " + ruleTarget.Path;
             AutopilotLog.Info(message);
@@ -67,7 +73,7 @@ namespace QudAutopilot
             }
         }
 
-        private static JObject BuildRule(string id, GameObject target, string action)
+        private static JObject BuildRule(string id, GameObject target, string action, string profileName)
         {
             JObject match = new JObject
             {
@@ -78,7 +84,7 @@ namespace QudAutopilot
             {
                 ["id"] = id,
                 ["enabled"] = true,
-                ["profiles"] = new JArray(AutopilotProfile.ActiveName),
+                ["profiles"] = new JArray(profileName),
                 ["match"] = match,
                 ["action"] = action
             };
@@ -89,7 +95,19 @@ namespace QudAutopilot
         private static void AppendRule(string path, string arrayName, JObject rule)
         {
             AutopilotConfig.EnsureDefaultFiles(false);
-            JObject root = JObject.Parse(File.ReadAllText(path));
+            AutopilotConfigSnapshot snapshot;
+            string error;
+            AutopilotConfigReadStatus status = AutopilotConfigRepository.ReadSnapshot(
+                path,
+                AutopilotConfigKind.Rule,
+                out snapshot,
+                out error);
+            if (status != AutopilotConfigReadStatus.Valid
+                && status != AutopilotConfigReadStatus.ValidEmpty)
+            {
+                throw new InvalidOperationException("Rule file safe-paused: " + error);
+            }
+            JObject root = JObject.Parse(snapshot.Content);
             JArray array = root[arrayName] as JArray;
             if (array == null)
             {
@@ -98,7 +116,17 @@ namespace QudAutopilot
             }
 
             array.Add(rule);
-            File.WriteAllText(path, root.ToString(Formatting.Indented) + Environment.NewLine);
+            bool written;
+            if (!AutopilotConfigRepository.TryWriteValidatedJson(
+                path,
+                root.ToString(Formatting.Indented) + Environment.NewLine,
+                AutopilotConfigKind.Rule,
+                true,
+                out written,
+                out error))
+            {
+                throw new InvalidOperationException(error);
+            }
         }
 
         private static string BuildRuleId(string action, GameObject target)

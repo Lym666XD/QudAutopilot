@@ -1,7 +1,7 @@
 # Qud Autopilot 安全修复与重构方案
 
 - 更新日期：2026-07-11
-- 文档状态：实施中；Batch 0 已提交，Batch 0A 已实现并通过静态编译
+- 文档状态：实施中；Batch 0/0A 已提交，Batch 1 已实现并通过静态编译与当前主机迁移复核，游戏内待验证
 - 基线提交：`90058f8 Simplify QudAutopilot documentation`
 - 方案分支：`audit/safety-refactor-plan`
 - 实施分支：`refactor/safety-hardening`

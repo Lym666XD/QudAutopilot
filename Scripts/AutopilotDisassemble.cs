@@ -133,6 +133,15 @@ namespace QudAutopilot
                 return report;
             }
 
+            AutopilotAutomationSettingsFile validatedSettings;
+            string settingsError;
+            if (!AutopilotAutomationSettings.TryGetValidated(out validatedSettings, out settingsError))
+            {
+                report.Blocked = true;
+                report.BlockReason = "automation settings safe-paused: " + settingsError;
+                return report;
+            }
+
             if (execute && AutopilotOption.IsSafeMode)
             {
                 AutopilotSafetyReport safety = AutopilotSafety.Assess(actor);
@@ -144,8 +153,16 @@ namespace QudAutopilot
                 }
             }
 
-            List<AutopilotItemRule> rules = AutopilotRuleLoader.LoadRules(AutopilotPaths.DisassembleRulesFile, "disassemble");
-            AutopilotAutomationSettings.AppendDisassembleRules(rules);
+            AutopilotLoadedRuleFile loadedRules;
+            string rulesError;
+            if (!AutopilotRuleLoader.TryLoadFile(AutopilotPaths.DisassembleRulesFile, out loadedRules, out rulesError))
+            {
+                report.Blocked = true;
+                report.BlockReason = "disassemble rules safe-paused: " + rulesError;
+                return report;
+            }
+            List<AutopilotItemRule> rules = loadedRules.GetRules("disassemble", false);
+            AutopilotAutomationSettings.AppendDisassembleRules(rules, validatedSettings.Disassemble);
             report.RulesLoaded = rules.Count;
             if (rules.Count == 0)
             {

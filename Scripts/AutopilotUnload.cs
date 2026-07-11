@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Text;
 using XRL.World;
 using XRL.World.Parts;
@@ -115,7 +114,23 @@ namespace QudAutopilot
                 return report;
             }
 
-            UnloadRules rules = LoadUnloadRules();
+            AutopilotAutomationSettingsFile validatedSettings;
+            string settingsError;
+            if (!AutopilotAutomationSettings.TryGetValidated(out validatedSettings, out settingsError))
+            {
+                report.Blocked = true;
+                report.BlockReason = "automation settings safe-paused: " + settingsError;
+                return report;
+            }
+
+            UnloadRules rules;
+            string rulesError;
+            if (!TryLoadUnloadRules(out rules, out rulesError))
+            {
+                report.Blocked = true;
+                report.BlockReason = "unload rules safe-paused: " + rulesError;
+                return report;
+            }
             report.AmmoRulesLoaded = CountEnabled(rules.Ammo);
             report.CellRulesLoaded = CountEnabled(rules.Cells);
             report.EquippedContainerRulesLoaded = CountEnabled(rules.EquippedContainers);
@@ -160,18 +175,24 @@ namespace QudAutopilot
             return report;
         }
 
-        private static UnloadRules LoadUnloadRules()
+        private static bool TryLoadUnloadRules(out UnloadRules rules, out string error)
         {
-            UnloadRules rules = new UnloadRules();
-            if (!File.Exists(AutopilotPaths.UnloadRulesFile))
+            rules = new UnloadRules();
+            AutopilotLoadedRuleFile loaded;
+            if (!AutopilotRuleLoader.TryLoadFile(AutopilotPaths.UnloadRulesFile, out loaded, out error))
             {
-                return rules;
+                return false;
             }
-
-            rules.Ammo.AddRange(AutopilotRuleLoader.LoadRules(AutopilotPaths.UnloadRulesFile, "unload_ammo"));
-            rules.Cells.AddRange(AutopilotRuleLoader.LoadRules(AutopilotPaths.UnloadRulesFile, "unload_cell"));
-            rules.EquippedContainers.AddRange(AutopilotRuleLoader.LoadRules(AutopilotPaths.UnloadRulesFile, "unload_equipped_container"));
-            return rules;
+            if (!loaded.Enabled)
+            {
+                error = "rule file is disabled";
+                return false;
+            }
+            rules.Ammo.AddRange(loaded.GetRules("unload_ammo", false));
+            rules.Cells.AddRange(loaded.GetRules("unload_cell", false));
+            rules.EquippedContainers.AddRange(loaded.GetRules("unload_equipped_container", false));
+            error = null;
+            return true;
         }
 
         private static int CountEnabled(List<AutopilotItemRule> rules)

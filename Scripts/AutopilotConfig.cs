@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text;
+using Newtonsoft.Json;
 
 namespace QudAutopilot
 {
@@ -11,19 +12,23 @@ namespace QudAutopilot
             AutopilotPaths.EnsureDirectories();
 
             int written = 0;
-            written += WriteIfNeeded(AutopilotPaths.AutogetRulesFile, BuildAutogetRules(), overwriteExisting);
-            written += WriteIfNeeded(AutopilotPaths.DisassembleRulesFile, BuildDisassembleRules(), overwriteExisting);
-            written += WriteIfNeeded(AutopilotPaths.SellRulesFile, BuildSellRules(), overwriteExisting);
-            written += WriteIfNeeded(AutopilotPaths.BuyRulesFile, BuildBuyRules(), overwriteExisting);
-            written += WriteIfNeeded(AutopilotPaths.UnloadRulesFile, BuildUnloadRules(), overwriteExisting);
-            written += WriteIfNeeded(AutopilotPaths.ChargeRulesFile, BuildChargeRules(), overwriteExisting);
-            written += WriteIfNeeded(AutopilotPaths.LiquidRulesFile, BuildLiquidRules(), overwriteExisting);
-            written += WriteIfNeeded(AutopilotPaths.CombatRulesFile, BuildCombatRules(), overwriteExisting);
-            written += AutopilotAutomationSettings.EnsureDefaultFile(overwriteExisting);
-            written += WriteIfNeeded(AutopilotPaths.ProfileFile, BuildProfile(), overwriteExisting);
-            written += WriteIfNeeded(AutopilotPaths.ProtectedStorageFile, BuildProtectedStorage(), overwriteExisting);
-            written += WriteIfNeeded(AutopilotPaths.ImportantTargetsFile, BuildImportantTargets(), overwriteExisting);
-            written += WriteIfNeeded(AutopilotPaths.TestMatrixFile, BuildTestMatrix(), overwriteExisting);
+            written += WriteIfNeeded(AutopilotPaths.AutogetRulesFile, BuildAutogetRules(), AutopilotConfigKind.Rule, overwriteExisting);
+            written += WriteIfNeeded(AutopilotPaths.DisassembleRulesFile, BuildDisassembleRules(), AutopilotConfigKind.Rule, overwriteExisting);
+            written += WriteIfNeeded(AutopilotPaths.SellRulesFile, BuildSellRules(), AutopilotConfigKind.Rule, overwriteExisting);
+            written += WriteIfNeeded(AutopilotPaths.BuyRulesFile, BuildBuyRules(), AutopilotConfigKind.Rule, overwriteExisting);
+            written += WriteIfNeeded(AutopilotPaths.UnloadRulesFile, BuildUnloadRules(), AutopilotConfigKind.Rule, overwriteExisting);
+            written += WriteIfNeeded(AutopilotPaths.ChargeRulesFile, BuildChargeRules(), AutopilotConfigKind.Rule, overwriteExisting);
+            written += WriteIfNeeded(AutopilotPaths.LiquidRulesFile, BuildLiquidRules(), AutopilotConfigKind.Liquids, overwriteExisting);
+            written += WriteIfNeeded(AutopilotPaths.AutomationSettingsFile, BuildAutomationSettings(), AutopilotConfigKind.AutomationSettings, overwriteExisting);
+            written += WriteIfNeeded(AutopilotPaths.ProfileFile, BuildProfile(), AutopilotConfigKind.Profile, overwriteExisting);
+            if (!string.IsNullOrEmpty(AutopilotPaths.ImportantTargetsFile))
+            {
+                written += WriteIfNeeded(AutopilotPaths.ImportantTargetsFile, BuildImportantTargets(), AutopilotConfigKind.State, overwriteExisting);
+            }
+            written += WriteIfNeeded(AutopilotPaths.TestMatrixFile, BuildTestMatrix(), AutopilotConfigKind.State, overwriteExisting);
+
+            // combat.json is reserved and protected_storage.json is retired. Neither is created
+            // or migrated into the active runtime tree.
 
             AutopilotLog.Info("Config check complete. Files written: " + written);
             return written;
@@ -42,30 +47,48 @@ namespace QudAutopilot
             builder.AppendLine("Unload rules: " + Exists(AutopilotPaths.UnloadRulesFile));
             builder.AppendLine("Charge rules: " + Exists(AutopilotPaths.ChargeRulesFile));
             builder.AppendLine("Liquid rules: " + Exists(AutopilotPaths.LiquidRulesFile));
-            builder.AppendLine("Combat rules: " + Exists(AutopilotPaths.CombatRulesFile));
             builder.AppendLine("Automation settings: " + Exists(AutopilotPaths.AutomationSettingsFile));
             builder.AppendLine("Profile: " + Exists(AutopilotPaths.ProfileFile));
-            builder.AppendLine("Protected storage: " + Exists(AutopilotPaths.ProtectedStorageFile));
             builder.AppendLine("Important targets: " + Exists(AutopilotPaths.ImportantTargetsFile));
             builder.AppendLine("Test matrix: " + Exists(AutopilotPaths.TestMatrixFile));
+            builder.AppendLine("Retired combat/protected-storage files: inactive (legacy copies are backup-only)");
             return builder.ToString();
         }
 
         private static string Exists(string path)
         {
+            if (string.IsNullOrEmpty(path))
+            {
+                return "unavailable (no current GameID)";
+            }
             return File.Exists(path) ? "present" : "missing";
         }
 
-        private static int WriteIfNeeded(string path, string content, bool overwriteExisting)
+        private static int WriteIfNeeded(
+            string path,
+            string content,
+            AutopilotConfigKind kind,
+            bool overwriteExisting)
         {
-            if (!overwriteExisting && File.Exists(path))
+            bool written;
+            string error;
+            if (!AutopilotConfigRepository.TryWriteValidatedJson(
+                path,
+                content,
+                kind,
+                overwriteExisting,
+                out written,
+                out error))
             {
-                return 0;
+                throw new InvalidOperationException(error);
             }
+            return written ? 1 : 0;
+        }
 
-            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
-            File.WriteAllText(path, content);
-            return 1;
+        private static string BuildAutomationSettings()
+        {
+            return JsonConvert.SerializeObject(new AutopilotAutomationSettingsFile(), Formatting.Indented)
+                + Environment.NewLine;
         }
 
         private static string BuildAutogetRules()
@@ -83,8 +106,7 @@ namespace QudAutopilot
                 "        \"nameContains\": [\"copper wire\"],",
                 "        \"blueprintContains\": [\"Wire\"]",
                 "      },",
-                "      \"action\": \"pickup\",",
-                "      \"safety\": \"manual_or_safe_idle\"",
+                "      \"action\": \"pickup\"",
                 "    },",
                 "    {",
                 "      \"id\": \"example_tinker_bits\",",
@@ -202,19 +224,6 @@ namespace QudAutopilot
                 "}");
         }
 
-        private static string BuildCombatRules()
-        {
-            return Join(
-                "{",
-                "  \"version\": 1,",
-                "  \"enabled\": false,",
-                "  \"notes\": \"Initial schema. Combat automation will be one-step and conservative by default.\",",
-                "  \"minimumHpPercent\": 75,",
-                "  \"allowFriendlyFire\": false,",
-                "  \"skills\": []",
-                "}");
-        }
-
         private static string BuildUnloadRules()
         {
             return Join(
@@ -324,16 +333,6 @@ namespace QudAutopilot
                 "}");
         }
 
-        private static string BuildProtectedStorage()
-        {
-            return Join(
-                "{",
-                "  \"version\": 1,",
-                "  \"createdBy\": \"Qud Autopilot\",",
-                "  \"records\": []",
-                "}");
-        }
-
         private static string BuildImportantTargets()
         {
             return Join(
@@ -348,9 +347,9 @@ namespace QudAutopilot
         {
             return Join(
                 "{",
-                "  \"version\": 1,",
+                "  \"version\": 2,",
                 "  \"createdBy\": \"Qud Autopilot\",",
-                "  \"notes\": \"Manual in-game validation records. This file is external to Caves of Qud saves.\",",
+                "  \"notes\": \"Manual regression evidence. Records never edit milestone documentation and are external to Caves of Qud saves.\",",
                 "  \"records\": []",
                 "}");
         }

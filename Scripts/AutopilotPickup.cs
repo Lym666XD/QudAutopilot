@@ -149,6 +149,15 @@ namespace QudAutopilot
                 return report;
             }
 
+            AutopilotAutomationSettingsFile validatedSettings;
+            string settingsError;
+            if (!AutopilotAutomationSettings.TryGetValidated(out validatedSettings, out settingsError))
+            {
+                report.Blocked = true;
+                report.BlockReason = "automation settings safe-paused: " + settingsError;
+                return report;
+            }
+
             if (execute && AutopilotOption.IsSafeMode)
             {
                 AutopilotSafetyReport safety = AutopilotSafety.Assess(actor);
@@ -166,9 +175,17 @@ namespace QudAutopilot
             report.PickupLiquidContainers = settings.PickupLiquidContainers;
             report.CarryLimit = AutopilotCarryLimits.Describe(actor, settings.OverweightAllowance);
 
-            List<AutopilotItemRule> rules = AutopilotRuleLoader.LoadRules(AutopilotPaths.AutogetRulesFile, "pickup");
-            AutopilotAutomationSettings.AppendPickupRules(rules);
-            List<AutopilotItemRule> denyRules = AutopilotRuleLoader.LoadDenyRules(AutopilotPaths.AutogetRulesFile, "pickup");
+            AutopilotLoadedRuleFile loadedRules;
+            string rulesError;
+            if (!AutopilotRuleLoader.TryLoadFile(AutopilotPaths.AutogetRulesFile, out loadedRules, out rulesError))
+            {
+                report.Blocked = true;
+                report.BlockReason = "pickup rules safe-paused: " + rulesError;
+                return report;
+            }
+            List<AutopilotItemRule> rules = loadedRules.GetRules("pickup", false);
+            AutopilotAutomationSettings.AppendPickupRules(rules, validatedSettings.Pickup);
+            List<AutopilotItemRule> denyRules = loadedRules.GetRules("pickup", true);
             report.RulesLoaded = rules.Count;
             if (rules.Count == 0)
             {
@@ -288,6 +305,15 @@ namespace QudAutopilot
                 return report;
             }
 
+            AutopilotAutomationSettingsFile validatedSettings;
+            string settingsError;
+            if (!AutopilotAutomationSettings.TryGetValidated(out validatedSettings, out settingsError))
+            {
+                report.Blocked = true;
+                report.BlockReason = "automation settings safe-paused: " + settingsError;
+                return report;
+            }
+
             if (actor.CurrentZone == null)
             {
                 report.Blocked = true;
@@ -312,9 +338,17 @@ namespace QudAutopilot
             report.PickupLiquidContainers = settings.PickupLiquidContainers;
             report.CarryLimit = AutopilotCarryLimits.Describe(actor, settings.OverweightAllowance);
 
-            List<AutopilotItemRule> rules = AutopilotRuleLoader.LoadRules(AutopilotPaths.AutogetRulesFile, "pickup");
-            AutopilotAutomationSettings.AppendPickupRules(rules);
-            List<AutopilotItemRule> denyRules = AutopilotRuleLoader.LoadDenyRules(AutopilotPaths.AutogetRulesFile, "pickup");
+            AutopilotLoadedRuleFile loadedRules;
+            string rulesError;
+            if (!AutopilotRuleLoader.TryLoadFile(AutopilotPaths.AutogetRulesFile, out loadedRules, out rulesError))
+            {
+                report.Blocked = true;
+                report.BlockReason = "pickup rules safe-paused: " + rulesError;
+                return report;
+            }
+            List<AutopilotItemRule> rules = loadedRules.GetRules("pickup", false);
+            AutopilotAutomationSettings.AppendPickupRules(rules, validatedSettings.Pickup);
+            List<AutopilotItemRule> denyRules = loadedRules.GetRules("pickup", true);
             report.RulesLoaded = rules.Count;
             if (rules.Count == 0)
             {

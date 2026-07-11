@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Text;
 using XRL.World;
 using XRL.World.Capabilities;
@@ -165,6 +164,15 @@ namespace QudAutopilot
                 return report;
             }
 
+            AutopilotAutomationSettingsFile validatedSettings;
+            string settingsError;
+            if (!AutopilotAutomationSettings.TryGetValidated(out validatedSettings, out settingsError))
+            {
+                report.Blocked = true;
+                report.BlockReason = "automation settings safe-paused: " + settingsError;
+                return report;
+            }
+
             if (execute && !IsExecutionSafePaused && AutopilotOption.IsSafeMode)
             {
                 AutopilotSafetyReport safety = AutopilotSafety.Assess(actor);
@@ -184,7 +192,14 @@ namespace QudAutopilot
                 return report;
             }
 
-            ChargeRules rules = LoadRules();
+            ChargeRules rules;
+            string rulesError;
+            if (!TryLoadRules(out rules, out rulesError))
+            {
+                report.Blocked = true;
+                report.BlockReason = "charge rules safe-paused: " + rulesError;
+                return report;
+            }
             report.TargetRulesLoaded = CountEnabled(rules.Targets);
             report.CellRulesLoaded = CountEnabled(rules.Cells);
             report.RulesLoaded = report.TargetRulesLoaded + report.CellRulesLoaded;
@@ -283,17 +298,23 @@ namespace QudAutopilot
             return report;
         }
 
-        private static ChargeRules LoadRules()
+        private static bool TryLoadRules(out ChargeRules rules, out string error)
         {
-            ChargeRules rules = new ChargeRules();
-            if (!File.Exists(AutopilotPaths.ChargeRulesFile))
+            rules = new ChargeRules();
+            AutopilotLoadedRuleFile loaded;
+            if (!AutopilotRuleLoader.TryLoadFile(AutopilotPaths.ChargeRulesFile, out loaded, out error))
             {
-                return rules;
+                return false;
             }
-
-            rules.Targets.AddRange(AutopilotRuleLoader.LoadRules(AutopilotPaths.ChargeRulesFile, "charge_target"));
-            rules.Cells.AddRange(AutopilotRuleLoader.LoadRules(AutopilotPaths.ChargeRulesFile, "charge_cell"));
-            return rules;
+            if (!loaded.Enabled)
+            {
+                error = "rule file is disabled";
+                return false;
+            }
+            rules.Targets.AddRange(loaded.GetRules("charge_target", false));
+            rules.Cells.AddRange(loaded.GetRules("charge_cell", false));
+            error = null;
+            return true;
         }
 
         private static List<GameObject> CollectAvailableCells(GameObject actor, List<GameObject> items, ChargeRules rules, AutopilotChargeReport report)

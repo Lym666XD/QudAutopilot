@@ -165,6 +165,15 @@ namespace QudAutopilot
                 return report;
             }
 
+            AutopilotAutomationSettingsFile validatedSettings;
+            string settingsError;
+            if (!AutopilotAutomationSettings.TryGetValidated(out validatedSettings, out settingsError))
+            {
+                report.Blocked = true;
+                report.BlockReason = "automation settings safe-paused: " + settingsError;
+                return report;
+            }
+
             if (execute && LiquidTransfersSafePaused)
             {
                 report.Blocked = true;
@@ -173,7 +182,14 @@ namespace QudAutopilot
                 return report;
             }
 
-            AutopilotLiquidConfig config = LoadConfig();
+            AutopilotLiquidConfig config;
+            string configError;
+            if (!TryLoadConfig(out config, out configError))
+            {
+                report.Blocked = true;
+                report.BlockReason = "liquid rules safe-paused: " + configError;
+                return report;
+            }
             if (!config.Enabled)
             {
                 report.Blocked = true;
@@ -203,35 +219,47 @@ namespace QudAutopilot
             return report;
         }
 
-        private static AutopilotLiquidConfig LoadConfig()
+        private static bool TryLoadConfig(out AutopilotLiquidConfig config, out string error)
         {
+            config = null;
+            error = null;
             try
             {
-                if (File.Exists(AutopilotPaths.LiquidRulesFile))
+                AutopilotConfigSnapshot snapshot;
+                AutopilotConfigReadStatus status = AutopilotConfigRepository.ReadSnapshot(
+                    AutopilotPaths.LiquidRulesFile,
+                    AutopilotConfigKind.Liquids,
+                    out snapshot,
+                    out error);
+                if (status != AutopilotConfigReadStatus.Valid
+                    && status != AutopilotConfigReadStatus.ValidEmpty)
                 {
-                    AutopilotLiquidConfig config = JsonConvert.DeserializeObject<AutopilotLiquidConfig>(File.ReadAllText(AutopilotPaths.LiquidRulesFile));
-                    if (config != null)
-                    {
-                        NormalizeConfig(config);
-                        return config;
-                    }
+                    return false;
                 }
+
+                config = JsonConvert.DeserializeObject<AutopilotLiquidConfig>(snapshot.Content);
+                if (config == null)
+                {
+                    error = "Validated liquid rules deserialized to null.";
+                    return false;
+                }
+                NormalizeConfig(config);
+                return true;
             }
             catch (Exception exception)
             {
-                AutopilotLog.Error("Failed to load liquid rules from " + AutopilotPaths.LiquidRulesFile, exception);
+                error = exception.Message;
+                AutopilotLog.Error("Liquid rules safe-paused: " + AutopilotPaths.LiquidRulesFile, exception);
+                config = null;
+                return false;
             }
-
-            AutopilotLiquidConfig fallback = new AutopilotLiquidConfig();
-            NormalizeConfig(fallback);
-            return fallback;
         }
 
         private static void NormalizeConfig(AutopilotLiquidConfig config)
         {
-            if (config.IncludeLiquids == null || config.IncludeLiquids.Count == 0)
+            if (config.IncludeLiquids == null)
             {
-                config.IncludeLiquids = new List<string> { "water", "blood", "oil", "honey", "cider", "acid", "lava", "other" };
+                config.IncludeLiquids = new List<string>();
             }
             if (config.ExcludeLiquids == null)
             {
@@ -244,10 +272,6 @@ namespace QudAutopilot
             else
             {
                 config.ReserveDrams = new Dictionary<string, int>(config.ReserveDrams, StringComparer.OrdinalIgnoreCase);
-            }
-            if (config.MaxTransfersPerRun <= 0)
-            {
-                config.MaxTransfersPerRun = 80;
             }
         }
 

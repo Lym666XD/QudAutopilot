@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using Newtonsoft.Json;
 
 namespace QudAutopilot
@@ -43,101 +42,172 @@ namespace QudAutopilot
         public int? FuzzyMaxDistance { get; set; }
     }
 
+    internal sealed class AutopilotLoadedRuleFile
+    {
+        private readonly AutopilotRuleFile _file;
+        private readonly string _profileName;
+
+        public readonly string Path;
+        public readonly string Sha256;
+        public readonly bool Enabled;
+
+        public AutopilotLoadedRuleFile(
+            string path,
+            string sha256,
+            AutopilotRuleFile file,
+            string profileName)
+        {
+            Path = path;
+            Sha256 = sha256;
+            _file = file;
+            _profileName = profileName;
+            Enabled = file != null && file.Enabled;
+        }
+
+        public List<AutopilotItemRule> GetRules(string actionFilter, bool useDeny)
+        {
+            return AutopilotRuleLoader.Materialize(_file, Path, _profileName, actionFilter, useDeny);
+        }
+    }
+
     internal static class AutopilotRuleLoader
     {
         public static List<AutopilotItemRule> LoadRules(string path, string actionFilter)
         {
-            return LoadRuleSet(path, actionFilter, useDeny: false);
+            return LoadRuleSetCompatibility(path, actionFilter, useDeny: false);
         }
 
         public static List<AutopilotItemRule> LoadDenyRules(string path, string actionFilter)
         {
-            return LoadRuleSet(path, actionFilter, useDeny: true);
+            return LoadRuleSetCompatibility(path, actionFilter, useDeny: true);
         }
 
-        private static List<AutopilotItemRule> LoadRuleSet(string path, string actionFilter, bool useDeny)
+        public static bool TryLoadFile(string path, out AutopilotLoadedRuleFile loaded, out string error)
+        {
+            loaded = null;
+            error = null;
+            try
+            {
+                AutopilotConfigSnapshot snapshot;
+                AutopilotConfigReadStatus status = AutopilotConfigRepository.ReadSnapshot(
+                    path,
+                    AutopilotConfigKind.Rule,
+                    out snapshot,
+                    out error);
+                if (status != AutopilotConfigReadStatus.Valid
+                    && status != AutopilotConfigReadStatus.ValidEmpty)
+                {
+                    return false;
+                }
+
+                string profileName;
+                if (!AutopilotProfile.TryGetActiveName(out profileName, out error))
+                {
+                    error = "Profile configuration invalid: " + error;
+                    return false;
+                }
+
+                AutopilotRuleFile file = JsonConvert.DeserializeObject<AutopilotRuleFile>(snapshot.Content);
+                if (file == null)
+                {
+                    error = "Validated rule file deserialized to null: " + path;
+                    return false;
+                }
+                loaded = new AutopilotLoadedRuleFile(path, snapshot.Sha256, file, profileName);
+                return true;
+            }
+            catch (Exception exception)
+            {
+                error = exception.Message;
+                return false;
+            }
+        }
+
+        private static List<AutopilotItemRule> LoadRuleSetCompatibility(
+            string path,
+            string actionFilter,
+            bool useDeny)
         {
             if (string.IsNullOrWhiteSpace(actionFilter))
             {
                 AutopilotLog.Warn("Rule safe-pause rejected load without an exact action filter: " + path);
                 return new List<AutopilotItemRule>();
             }
-
-            if (!File.Exists(path))
+            AutopilotLoadedRuleFile loaded;
+            string error;
+            if (!TryLoadFile(path, out loaded, out error))
             {
-                AutopilotLog.Warn("Rule file missing: " + path);
+                AutopilotLog.Warn("Rule configuration safe-paused: " + path + ": " + error);
                 return new List<AutopilotItemRule>();
             }
+            return loaded.GetRules(actionFilter, useDeny);
+        }
 
-            try
+        internal static List<AutopilotItemRule> Materialize(
+            AutopilotRuleFile file,
+            string path,
+            string profileName,
+            string actionFilter,
+            bool useDeny)
+        {
+            List<AutopilotItemRule> result = new List<AutopilotItemRule>();
+            if (file == null || !file.Enabled)
             {
-                string json = File.ReadAllText(path);
-                AutopilotRuleFile file = JsonConvert.DeserializeObject<AutopilotRuleFile>(json);
-                if (file == null)
-                {
-                    AutopilotLog.Warn("Rule file parsed to null: " + path);
-                    return new List<AutopilotItemRule>();
-                }
-
-                if (!file.Enabled)
-                {
-                    AutopilotLog.Info("Rule file disabled: " + path);
-                    return new List<AutopilotItemRule>();
-                }
-
-                List<AutopilotItemRule> result = new List<AutopilotItemRule>();
-                List<AutopilotRuleDefinition> definitions = useDeny ? file.Deny : file.Rules;
-                if (definitions == null)
-                {
-                    return result;
-                }
-
-                for (int i = 0; i < definitions.Count; i++)
-                {
-                    AutopilotRuleDefinition definition = definitions[i];
-                    if (definition == null)
-                    {
-                        continue;
-                    }
-
-                    if (!definition.Enabled)
-                    {
-                        continue;
-                    }
-
-                    if (string.IsNullOrWhiteSpace(definition.Action))
-                    {
-                        WarnRejectedRule(path, actionFilter, useDeny, i, definition, "missing action");
-                        continue;
-                    }
-
-                    if (!definition.Action.Equals(actionFilter, StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    if (!HasEffectiveMatchConstraint(definition))
-                    {
-                        WarnRejectedRule(path, actionFilter, useDeny, i, definition, "no effective item match constraint");
-                        continue;
-                    }
-
-                    if (!AutopilotProfile.RuleAllowsActiveProfile(definition.Profiles))
-                    {
-                        continue;
-                    }
-
-                    result.Add(ToRuntimeRule(definition));
-                }
-
-                AutopilotLog.Info("Loaded " + result.Count + " " + (useDeny ? "deny " : string.Empty) + "rule(s) from " + path + " for profile " + AutopilotProfile.ActiveName);
                 return result;
             }
-            catch (Exception exception)
+            if (string.IsNullOrWhiteSpace(actionFilter))
             {
-                AutopilotLog.Error("Failed to load rules from " + path, exception);
-                return new List<AutopilotItemRule>();
+                return result;
             }
+
+            List<AutopilotRuleDefinition> definitions = useDeny ? file.Deny : file.Rules;
+            if (definitions == null)
+            {
+                return result;
+            }
+            for (int i = 0; i < definitions.Count; i++)
+            {
+                AutopilotRuleDefinition definition = definitions[i];
+                if (definition == null || !definition.Enabled)
+                {
+                    continue;
+                }
+                if (string.IsNullOrWhiteSpace(definition.Action)
+                    || !definition.Action.Equals(actionFilter, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                if (!HasEffectiveMatchConstraint(definition))
+                {
+                    WarnRejectedRule(path, actionFilter, useDeny, i, definition, "no effective item match constraint");
+                    continue;
+                }
+                if (!RuleAllowsProfile(definition.Profiles, profileName))
+                {
+                    continue;
+                }
+                result.Add(ToRuntimeRule(definition));
+            }
+            AutopilotLog.Info("Loaded " + result.Count + " " + (useDeny ? "deny " : string.Empty)
+                + "rule(s) from " + path + " for profile " + profileName + ".");
+            return result;
+        }
+
+        private static bool RuleAllowsProfile(List<string> profiles, string activeProfile)
+        {
+            if (profiles == null || profiles.Count == 0)
+            {
+                return true;
+            }
+            for (int i = 0; i < profiles.Count; i++)
+            {
+                if (!string.IsNullOrWhiteSpace(profiles[i])
+                    && profiles[i].Trim().Equals(activeProfile, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static void WarnRejectedRule(

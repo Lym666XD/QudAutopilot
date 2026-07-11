@@ -14,8 +14,7 @@
           "Wire"
         ]
       },
-      "action": "pickup",
-      "safety": "manual_or_safe_idle"
+      "action": "pickup"
     },
     {
       "id": "example_tinker_bits",
@@ -38,71 +37,6 @@
           "coper wire"
         ],
         "fuzzyMaxDistance": 2
-      },
-      "action": "pickup"
-    },
-    {
-      "id": "ui_pickup_scrap_metal_20260709235631",
-      "enabled": true,
-      "profiles": [
-        "default"
-      ],
-      "match": {
-        "blueprintEquals": [
-          "Scrap Metal"
-        ]
-      },
-      "action": "pickup"
-    },
-    {
-      "id": "ui_pickup_chem_cell_20260710002618",
-      "enabled": true,
-      "profiles": [
-        "default"
-      ],
-      "match": {
-        "blueprintEquals": [
-          "Chem Cell"
-        ]
-      },
-      "action": "pickup"
-    },
-    {
-      "id": "ui_pickup_scrap_electronics_20260710002728",
-      "enabled": true,
-      "profiles": [
-        "default"
-      ],
-      "match": {
-        "blueprintEquals": [
-          "Scrap Electronics"
-        ]
-      },
-      "action": "pickup"
-    },
-    {
-      "id": "ui_pickup_laser_pistol_20260710002736",
-      "enabled": true,
-      "profiles": [
-        "default"
-      ],
-      "match": {
-        "blueprintEquals": [
-          "Laser Pistol"
-        ]
-      },
-      "action": "pickup"
-    },
-    {
-      "id": "ui_pickup_scrapx_20260710002800",
-      "enabled": true,
-      "profiles": [
-        "default"
-      ],
-      "match": {
-        "blueprintEquals": [
-          "ScrapX"
-        ]
       },
       "action": "pickup"
     }

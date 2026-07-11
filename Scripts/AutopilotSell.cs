@@ -165,6 +165,15 @@ namespace QudAutopilot
                 return report;
             }
 
+            AutopilotAutomationSettingsFile validatedSettings;
+            string settingsError;
+            if (!AutopilotAutomationSettings.TryGetValidated(out validatedSettings, out settingsError))
+            {
+                report.Blocked = true;
+                report.BlockReason = "automation settings safe-paused: " + settingsError;
+                return report;
+            }
+
             TradeContext tradeContext = null;
             if (execute)
             {
@@ -187,8 +196,16 @@ namespace QudAutopilot
                 return report;
             }
 
-            List<AutopilotItemRule> rules = AutopilotRuleLoader.LoadRules(AutopilotPaths.SellRulesFile, "sell");
-            AutopilotAutomationSettings.AppendSellRules(rules);
+            AutopilotLoadedRuleFile loadedRules;
+            string rulesError;
+            if (!AutopilotRuleLoader.TryLoadFile(AutopilotPaths.SellRulesFile, out loadedRules, out rulesError))
+            {
+                report.Blocked = true;
+                report.BlockReason = "sell rules safe-paused: " + rulesError;
+                return report;
+            }
+            List<AutopilotItemRule> rules = loadedRules.GetRules("sell", false);
+            AutopilotAutomationSettings.AppendSellRules(rules, validatedSettings.Trade);
             report.RulesLoaded = rules.Count;
             if (rules.Count == 0)
             {

@@ -444,6 +444,7 @@ namespace QudAutopilot
                     "Show status",
                     "Show automation settings",
                     "Initialize/check config",
+                    "Review/approve pending legacy migration",
                     "Select rule profile",
                     "Create rule from item",
                     "Show config/log paths",
@@ -463,15 +464,18 @@ namespace QudAutopilot
                     InitializeConfig(actor);
                     break;
                 case 3:
-                    SelectProfile(actor);
+                    ReviewLegacyMigration(actor);
                     break;
                 case 4:
-                    RunFeatureAction(actor, AutopilotOption.IsRuleEditorModule, "rule editor", RuleEditor);
+                    SelectProfile(actor);
                     break;
                 case 5:
-                    ShowLogPath(actor);
+                    RunFeatureAction(actor, AutopilotOption.IsRuleEditorModule, "rule editor", RuleEditor);
                     break;
                 case 6:
+                    ShowLogPath(actor);
+                    break;
+                case 7:
                     ClearLog(actor);
                     break;
             }
@@ -914,6 +918,39 @@ namespace QudAutopilot
             int written = AutopilotConfig.EnsureDefaultFiles(false);
             AutopilotLog.Info(AutopilotConfig.BuildSummary());
             MessageQueue.AddPlayerMessage("Qud Autopilot config checked. Missing files created: " + written + ". Log: " + AutopilotPaths.LogFile);
+        }
+
+        private static void ReviewLegacyMigration(GameObject actor)
+        {
+            AutopilotConfigMigrationResult current = AutopilotConfigMigration.RunStartupMigration();
+            if (current.Completed)
+            {
+                Popup.Show("Legacy migration is complete.\n\n" + current.BuildSummary());
+                return;
+            }
+            if (current.Conflict || current.Failed > 0)
+            {
+                Popup.Show("Migration is fail-closed because a target conflict or error needs review. No active file was overwritten.\n\n"
+                    + current.BuildSummary());
+                return;
+            }
+            if (current.AwaitingConfirmation <= 0)
+            {
+                Popup.Show("No hash-confirmable legacy files are pending.\n\n" + current.BuildSummary());
+                return;
+            }
+
+            string prompt = "The dry-run found " + current.AwaitingConfirmation
+                + " legacy file(s) whose origin is ambiguous. Exact byte backups and SHA-256 entries already exist. "
+                + "Approve only the hashes shown in the migration report?\n\n"
+                + AutopilotPaths.MigrationReportFile;
+            if (Popup.ShowYesNo(prompt) != DialogResult.Yes)
+            {
+                return;
+            }
+
+            AutopilotConfigMigrationResult approved = AutopilotConfigMigration.ApprovePendingMigration();
+            Popup.Show(approved.BuildSummary());
         }
 
         private static void SelectProfile(GameObject actor)

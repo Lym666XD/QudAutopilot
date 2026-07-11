@@ -26,8 +26,8 @@ Default modules should not add Qud Autopilot custom objects, parts, effects, gam
 Preferred state:
 
 - Runtime Harmony/event patches.
-- External JSON under `Config/rules` and `Config/state`.
-- Logs under `Logs`.
+- Mutable JSON under `DataManager.LocalPath("QudAutopilot")`, outside the mod install directory.
+- Per-save external state isolated under the vanilla `GameID`; logs, validation history, migration reports, and backups stay in the same Local root.
 - Vanilla-only state changes only when explicit, such as journal notes or learned recipes.
 
 ## Keybinds
@@ -59,20 +59,21 @@ Tracked:
 - Source scripts.
 - XML command/options files.
 - Default rule templates in `Config/rules`.
+- A read-only configuration-location pointer in `Config/README.zh-CN.md`.
 - Documentation.
 
 Ignored:
 
-- `Logs/`
-- `Config/state/`
+- `Logs/` and `Config/state/` legacy local data.
+- Retired `Config/rules/combat.json`.
 - `.DS_Store`
 - `bin/`, `obj/`, `ModAssemblies/`
 - `*.dll`, `*.pdb`
 
 ## Next Work
 
-1. Simplify pickup/disassembly/buy/sell rule UI.
-2. Validate Trade UI buy/sell and Zone Trade.
-3. Replace pickup-triggered Tidy Pack with a long-interval trigger.
-4. Implement no-part direct wall digging.
-5. Add optional vanilla message-log noise filtering.
+1. Finish master-gate and CommandEvent scope hardening.
+2. Preserve vanilla autoget veto and repair pickup topology/action budgets.
+3. Replace hand-written inventory mutations with verified vanilla transaction paths or keep them safe-paused.
+4. Rebuild marker/wiki/Tidy/Auto-dig behavior under the documented safety decisions.
+5. Complete disposable-save and uninstall regression matrices.

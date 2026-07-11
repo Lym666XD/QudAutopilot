@@ -13,12 +13,25 @@ namespace QudAutopilot
     internal static class AutopilotAutoget
     {
         private static DateTime _rulesTimestamp = DateTime.MinValue;
-        private static List<AutopilotItemRule> _cachedRules = new List<AutopilotItemRule>();
-        private static List<AutopilotItemRule> _cachedDenyRules = new List<AutopilotItemRule>();
+        private static List<AutopilotItemRule> _cachedRules;
+        private static List<AutopilotItemRule> _cachedDenyRules;
+        private static bool _rulesConfigValid;
 
         public static bool ShouldAutogetByRules(GameObject item)
         {
             if (!AutopilotOption.IsEnabled || !AutopilotOption.IsPickupModule || !AutopilotOption.IsHookAutoget)
+            {
+                return false;
+            }
+
+            AutopilotAutomationSettingsFile settings;
+            string settingsError;
+            if (!AutopilotAutomationSettings.TryGetValidated(out settings, out settingsError))
+            {
+                return false;
+            }
+            GetRules();
+            if (!_rulesConfigValid)
             {
                 return false;
             }
@@ -35,7 +48,7 @@ namespace QudAutopilot
             }
 
             string weightReason;
-            if (!AutopilotCarryLimits.CanAddWeight(The.Player, item.Weight, AutopilotAutomationSettings.Current.Pickup.OverweightAllowance, 0, out weightReason))
+            if (!AutopilotCarryLimits.CanAddWeight(The.Player, item.Weight, settings.Pickup.OverweightAllowance, 0, out weightReason))
             {
                 return false;
             }
@@ -67,6 +80,18 @@ namespace QudAutopilot
             if (!AutopilotOption.IsEnabled || !AutopilotOption.IsPickupModule || !AutopilotOption.IsHookAutoget)
             {
                 return false;
+            }
+
+            AutopilotAutomationSettingsFile settings;
+            string settingsError;
+            if (!AutopilotAutomationSettings.TryGetValidated(out settings, out settingsError))
+            {
+                return true;
+            }
+            GetRules();
+            if (!_rulesConfigValid)
+            {
+                return true;
             }
 
             string protectedReason;
@@ -133,9 +158,22 @@ namespace QudAutopilot
 
                 if (_cachedRules == null || timestamp != _rulesTimestamp)
                 {
-                    _cachedRules = AutopilotRuleLoader.LoadRules(AutopilotPaths.AutogetRulesFile, "pickup");
-                    AutopilotAutomationSettings.AppendPickupRules(_cachedRules);
-                    _cachedDenyRules = AutopilotRuleLoader.LoadDenyRules(AutopilotPaths.AutogetRulesFile, "pickup");
+                    AutopilotLoadedRuleFile loaded;
+                    string error;
+                    if (!AutopilotRuleLoader.TryLoadFile(AutopilotPaths.AutogetRulesFile, out loaded, out error))
+                    {
+                        _cachedRules = new List<AutopilotItemRule>();
+                        _cachedDenyRules = new List<AutopilotItemRule>();
+                        _rulesConfigValid = false;
+                        AutopilotLog.Warn("Autoget rules safe-paused: " + error);
+                    }
+                    else
+                    {
+                        _cachedRules = loaded.GetRules("pickup", false);
+                        AutopilotAutomationSettings.AppendPickupRules(_cachedRules);
+                        _cachedDenyRules = loaded.GetRules("pickup", true);
+                        _rulesConfigValid = true;
+                    }
                     _rulesTimestamp = timestamp;
                 }
             }
@@ -143,6 +181,8 @@ namespace QudAutopilot
             {
                 AutopilotLog.Warn("Could not load cached autoget rules: " + exception.Message);
                 _cachedRules = new List<AutopilotItemRule>();
+                _cachedDenyRules = new List<AutopilotItemRule>();
+                _rulesConfigValid = false;
             }
 
             return _cachedRules ?? new List<AutopilotItemRule>();

@@ -1,6 +1,6 @@
 # Qud Autopilot 卸载说明
 
-更新日期：2026-07-10
+更新日期：2026-07-11
 
 Qud Autopilot 的默认设计目标是尽量不向存档写入自定义对象、part、effect 或 game system。当前默认模块使用 Harmony patch、少量全局 Options、运行时状态和外部 JSON/log 文件。
 
@@ -14,7 +14,7 @@ Qud Autopilot 的默认设计目标是尽量不向存档写入自定义对象、
 
 - 扫描玩家对象、背包/装备、当前区域对象和 game systems。
 - 检查是否存在类型名、属性名或属性值包含 `QudAutopilot` 的存档痕迹。
-- 把完整结果写入 `Logs/QudAutopilot.log`。
+- 把完整结果写入 `Local/QudAutopilot/logs/QudAutopilot.log`。
 - 在弹窗里给出是否建议继续卸载。
 
 如果结果显示 `No QudAutopilot save-state footprint found`，说明扫描范围内没有发现我们的持久化痕迹。
@@ -34,13 +34,17 @@ Qud Autopilot 的默认设计目标是尽量不向存档写入自定义对象、
 
 这些文件不在游戏存档里，可以按需要保留或删除：
 
-- `Config/rules/*.json`
-- `Config/state/*.json`
-- `Logs/QudAutopilot.log`
+- `Local/QudAutopilot/rules/*.json`
+- `Local/QudAutopilot/state/*.json`
+- `Local/QudAutopilot/validation/`
+- `Local/QudAutopilot/logs/`
+- `Local/QudAutopilot/backups/` 与 `migration/`
 
 保留配置文件不会影响游戏读取存档；它们只在 mod 存在并运行时被读取。
 
-Git 仓库中只跟踪默认规则和文档；`Config/state/`、`Logs/`、`.DS_Store` 和本地构建/反编译产物是本机运行状态，已加入 `.gitignore`。
+`Local` 由 `DataManager.LocalPath("QudAutopilot")` 解析。删除 mod 文件夹不会自动删除这些本地文件；若不再需要规则、日志和迁移备份，可在完成卸载读档测试后手动删除整个 `Local/QudAutopilot`。按 `state/<GameID>/` 隔离的记录仍只是外部 JSON，不是存档内自定义类型。
+
+Git 仓库只跟踪全部禁用的规则示例、位置说明和文档；运行状态与退役的 `combat.json` 不再进入发布内容。
 
 ## 可选持久化模块
 

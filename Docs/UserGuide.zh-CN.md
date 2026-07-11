@@ -1,6 +1,6 @@
 # Qud Autopilot 使用说明
 
-更新日期：2026-07-10
+更新日期：2026-07-11
 
 ## 快速开始
 
@@ -34,14 +34,17 @@
 
 重要路径：
 
-- 规则：`Config/rules/*.json`
-- 菜单状态：`Config/state/*.json`
-- 日志：`Logs/QudAutopilot.log`
-- 测试导出：`Logs/InGameValidationResults.md`
+- 规则：`Local/QudAutopilot/rules/*.json`
+- 菜单状态：`Local/QudAutopilot/state/*.json`
+- 按存档隔离的索引：`Local/QudAutopilot/state/<GameID>/*.json`
+- 日志：`Local/QudAutopilot/logs/QudAutopilot.log`
+- 测试记录/导出：`Local/QudAutopilot/validation/`
 
-`Config/state` 和 `Logs` 不进入 Caves of Qud 存档，也不再进 Git。
+`Local` 是 Caves of Qud 的本地数据目录，由 `DataManager.LocalPath("QudAutopilot")` 在游戏初始化后解析。主菜单的 `Show config/log paths` 会显示本机绝对路径。mod 目录的 `Config/README.zh-CN.md` 只是只读位置说明。
 
-JSON 写错时，对应模块会保守失败并写日志。编辑 JSON 后通常不需要重启游戏，下一次执行时会重新读取。
+JSON 写错时，对应模块会标记 `safe-paused`，不会自动换成更宽的默认配置或 LKG 后继续执行。写入使用同目录临时文件、原子替换和备份；LKG 只能由玩家明确恢复。编辑 JSON 后通常不需要重启游戏，下一次动作会捕获一份经过验证的固定 snapshot。
+
+旧版本升级若出现 ambiguous 文件，先看 Status / config 里的 `Review/approve pending legacy migration`。确认只绑定报告中当前 SHA-256；未来发生变化的文件必须重新确认，目标冲突时不会覆盖。
 
 ## 规则怎么用
 
@@ -61,10 +64,10 @@ JSON 写错时，对应模块会保守失败并写日志。编辑 JSON 后通常
 
 高级规则在：
 
-- `Config/rules/autoget.json`
-- `Config/rules/disassemble.json`
-- `Config/rules/sell.json`
-- `Config/rules/buy.json`
+- `Local/QudAutopilot/rules/autoget.json`
+- `Local/QudAutopilot/rules/disassemble.json`
+- `Local/QudAutopilot/rules/sell.json`
+- `Local/QudAutopilot/rules/buy.json`
 
 详细语义见 `Docs/RulesAndPipelines.zh-CN.md`。
 

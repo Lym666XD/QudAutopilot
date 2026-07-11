@@ -1,8 +1,0 @@
-{
-  "version": 1,
-  "enabled": false,
-  "notes": "Initial schema. Combat automation will be one-step and conservative by default.",
-  "minimumHpPercent": 75,
-  "allowFriendlyFire": false,
-  "skills": []
-}

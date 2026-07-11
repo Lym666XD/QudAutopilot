@@ -1,6 +1,6 @@
 # Rules 与处理流水线
 
-更新日期：2026-07-10
+更新日期：2026-07-11
 
 本文档说明自动拾取、拆解、购买、出售当前怎么判定。规则和状态都写在 mod 外部文件，不向游戏对象添加 Qud Autopilot 自定义持久状态。
 
@@ -8,17 +8,23 @@
 
 | 文件 | 用途 |
 |---|---|
-| `Config/rules/autoget.json` | 高级拾取/区域拾取/原版 autoget 规则，`action=pickup`。 |
-| `Config/rules/disassemble.json` | 高级拆解规则，`action=disassemble`。 |
-| `Config/rules/sell.json` | 高级出售规则，`action=sell`。 |
-| `Config/rules/buy.json` | 高级购买规则，`action=buy`。 |
-| `Config/rules/unload.json` | 卸载 ammo/cell 规则。 |
-| `Config/rules/charge.json` | 充能/换 cell 规则。 |
-| `Config/rules/liquids.json` | 液体整理规则。 |
-| `Config/state/automation_settings.json` | 菜单里的简化规则和功能开关。 |
-| `Config/state/profile.json` | 当前规则 profile。 |
+| `Local/QudAutopilot/rules/autoget.json` | 高级拾取/区域拾取/原版 autoget 规则，`action=pickup`。 |
+| `Local/QudAutopilot/rules/disassemble.json` | 高级拆解规则，`action=disassemble`。 |
+| `Local/QudAutopilot/rules/sell.json` | 高级出售规则，`action=sell`。 |
+| `Local/QudAutopilot/rules/buy.json` | 高级购买规则，`action=buy`。 |
+| `Local/QudAutopilot/rules/unload.json` | 卸载 ammo/cell 规则。 |
+| `Local/QudAutopilot/rules/charge.json` | 充能/换 cell 规则。 |
+| `Local/QudAutopilot/rules/liquids.json` | 液体整理规则。 |
+| `Local/QudAutopilot/state/automation_settings.json` | 菜单里的简化规则和功能开关。 |
+| `Local/QudAutopilot/state/profile.json` | 当前规则 profile。 |
+| `Local/QudAutopilot/state/<GameID>/important_targets.json` | 仅属于该原版存档 ID 的外部索引。 |
+| `Local/QudAutopilot/validation/test_matrix.json` | 当前永久测试矩阵的人工记录。 |
 
-`Config/state` 和 `Logs` 是本机运行状态，已加入 `.gitignore`。
+这里的 `Local` 由游戏运行时的 `DataManager.LocalPath("QudAutopilot")` 解析，不是 mod 安装目录。`Config/rules` 只保留随包发布、全部禁用的只读示例；`Config/README.zh-CN.md` 指向实际位置。
+
+运行时配置先经过严格 schema：重复/未知字段、错误类型、越界值、重复 rule ID、未知 action、空 action 或无有效约束都会使整份相关配置 fail closed。一次 preview/run 捕获同一个 immutable snapshot；坏主文件不会自动用 LKG 或宽松默认值继续执行。LKG 只用于诊断和玩家明确恢复。
+
+旧文件迁移顺序是 dry-run 分类 → 逐字节外部备份 → SHA-256 复核 → 精确哈希确认 → 原子写入。旧 test matrix 只进 history，旧日志只进 archive，空的全局 important-target state 不会被分配给任意 GameID，combat/protected-storage 不激活。
 
 ## 高级规则
 
@@ -107,7 +113,7 @@
 |---|---|---|---|
 | 附近拾取 | 当前格和相邻格 | `pickup` | 原版 `TakeObject`；可触发拾取后拆解。 |
 | 区域拾取 | 当前 zone 地上对象 | `pickup` | 运行时 AutoAct，逐步走向目标，不加 beacon part。 |
-| 原版 autoget hook | 原版 autoget 判定对象 | `pickup` | 只影响 `ShouldAutoget` / `CanAutoget`。 |
+| 原版 autoget hook | 原版 autoget 判定对象 | `pickup` | 当前仍待 Batch 3 移除 capability-veto 覆盖；完成前不能视为安全验证。 |
 | 自动拆解 | 玩家直接背包 | `disassemble` | 原版 `InventoryActionEvent(..., DisassembleAll)`。 |
 | 出售 | 玩家直接背包 / Trade UI 玩家侧 | `sell` | Trade UI 内设置选择数量，不自动成交。 |
 | 购买 | Trade UI 商人侧 | `buy` | Trade UI 内设置选择数量，不自动成交。 |
@@ -147,7 +153,7 @@
 - Charge preview 保留；旧手写 cell replacement 不可执行。
 - Important-target note preview/index/cleanup 保留；新 note 创建不可执行。
 - Liquid preview 与 Safe Stack 保留；`Split/MixWith` mutation 不可执行。
-- enabled 规则必须有精确 action 和至少一个有效 item match constraint，否则 fail closed 并记录规则 ID/原因。
+- enabled 规则必须有唯一非空 ID、精确已知 action 和至少一个有效 item match constraint，否则整份规则配置 fail closed 并记录文件/规则位置。
 
 ## 模拟和测试
 
@@ -157,4 +163,4 @@
 
 - 用当前格、相邻格、当前 zone、当前 Trade UI 的真实对象 preview。
 - 先 preview，再 run。
-- 出现异常时查看 `Logs/QudAutopilot.log` 和 `Player.log`。
+- 出现异常时查看 `Local/QudAutopilot/logs/QudAutopilot.log` 和 `Player.log`。

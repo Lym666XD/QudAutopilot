@@ -28,6 +28,7 @@ namespace QudAutopilot
         public int MinTier { get; set; } = -1;
         public int MaxTier { get; set; } = -1;
 
+        [JsonIgnore]
         public bool IsEmpty
         {
             get
@@ -113,8 +114,8 @@ namespace QudAutopilot
 
     internal static class AutopilotAutomationSettings
     {
-        private static AutopilotAutomationSettingsFile _cached;
-        private static DateTime _cachedTimestamp = DateTime.MinValue;
+        private static bool _lastLoadWasValid;
+        private static string _lastLoadError;
 
         public static AutopilotAutomationSettingsFile Current
         {
@@ -124,16 +125,32 @@ namespace QudAutopilot
             }
         }
 
+        public static bool TryGetValidated(
+            out AutopilotAutomationSettingsFile settings,
+            out string error)
+        {
+            settings = Load();
+            error = _lastLoadError;
+            return _lastLoadWasValid;
+        }
+
         public static int EnsureDefaultFile(bool overwriteExisting)
         {
             AutopilotPaths.EnsureDirectories();
-            if (!overwriteExisting && File.Exists(AutopilotPaths.AutomationSettingsFile))
+            bool written;
+            string error;
+            string json = JsonConvert.SerializeObject(BuildDefault(), Formatting.Indented) + Environment.NewLine;
+            if (!AutopilotConfigRepository.TryWriteValidatedJson(
+                AutopilotPaths.AutomationSettingsFile,
+                json,
+                AutopilotConfigKind.AutomationSettings,
+                overwriteExisting,
+                out written,
+                out error))
             {
-                return 0;
+                throw new InvalidOperationException(error);
             }
-
-            Save(BuildDefault());
-            return 1;
+            return written ? 1 : 0;
         }
 
         public static string BuildSummary()
@@ -438,7 +455,13 @@ namespace QudAutopilot
 
         public static void AppendPickupRules(List<AutopilotItemRule> rules)
         {
-            AutopilotPickupAutomationSettings settings = Current.Pickup;
+            AppendPickupRules(rules, Current.Pickup);
+        }
+
+        public static void AppendPickupRules(
+            List<AutopilotItemRule> rules,
+            AutopilotPickupAutomationSettings settings)
+        {
             AppendSimpleRules(rules, "simple_pickup", "pickup", settings.Whitelist, -1);
             if (settings.PickupLiquidContainers)
             {
@@ -453,7 +476,13 @@ namespace QudAutopilot
 
         public static void AppendDisassembleRules(List<AutopilotItemRule> rules)
         {
-            AutopilotDisassembleAutomationSettings settings = Current.Disassemble;
+            AppendDisassembleRules(rules, Current.Disassemble);
+        }
+
+        public static void AppendDisassembleRules(
+            List<AutopilotItemRule> rules,
+            AutopilotDisassembleAutomationSettings settings)
+        {
             AppendSimpleRules(rules, "simple_disassemble", "disassemble", settings.Whitelist, settings.MaxHighestBitTier);
         }
 
@@ -462,60 +491,125 @@ namespace QudAutopilot
             AppendSimpleRules(rules, "simple_sell", "sell", Current.Trade.SellWhitelist, -1);
         }
 
+        public static void AppendSellRules(List<AutopilotItemRule> rules, AutopilotTradeAutomationSettings settings)
+        {
+            AppendSimpleRules(rules, "simple_sell", "sell", settings.SellWhitelist, -1);
+        }
+
         public static void AppendBuyRules(List<AutopilotItemRule> rules)
         {
             AppendSimpleRules(rules, "simple_buy", "buy", Current.Trade.BuyWhitelist, -1);
+        }
+
+        public static void AppendBuyRules(List<AutopilotItemRule> rules, AutopilotTradeAutomationSettings settings)
+        {
+            AppendSimpleRules(rules, "simple_buy", "buy", settings.BuyWhitelist, -1);
         }
 
         private static AutopilotAutomationSettingsFile Load()
         {
             try
             {
-                AutopilotPaths.EnsureDirectories();
-                if (!File.Exists(AutopilotPaths.AutomationSettingsFile))
+                AutopilotConfigSnapshot snapshot;
+                string error;
+                AutopilotConfigReadStatus status = AutopilotConfigRepository.ReadSnapshot(
+                    AutopilotPaths.AutomationSettingsFile,
+                    AutopilotConfigKind.AutomationSettings,
+                    out snapshot,
+                    out error);
+                if (status != AutopilotConfigReadStatus.Valid
+                    && status != AutopilotConfigReadStatus.ValidEmpty)
                 {
-                    Save(BuildDefault());
+                    _lastLoadWasValid = false;
+                    _lastLoadError = error;
+                    AutopilotLog.Warn("Automation settings safe-paused: " + error);
+                    return BuildSafePaused();
                 }
 
-                DateTime timestamp = File.GetLastWriteTimeUtc(AutopilotPaths.AutomationSettingsFile);
-                if (_cached != null && timestamp == _cachedTimestamp)
-                {
-                    return _cached;
-                }
-
-                AutopilotAutomationSettingsFile settings = JsonConvert.DeserializeObject<AutopilotAutomationSettingsFile>(File.ReadAllText(AutopilotPaths.AutomationSettingsFile));
+                AutopilotAutomationSettingsFile settings =
+                    JsonConvert.DeserializeObject<AutopilotAutomationSettingsFile>(snapshot.Content);
                 if (settings == null)
                 {
-                    settings = BuildDefault();
+                    throw new InvalidDataException("validated settings deserialized to null");
                 }
 
                 Normalize(settings);
-                _cached = settings;
-                _cachedTimestamp = timestamp;
-                return _cached;
+                _lastLoadWasValid = true;
+                _lastLoadError = null;
+                return settings;
             }
             catch (Exception exception)
             {
-                AutopilotLog.Error("Failed to load automation settings. Using defaults.", exception);
-                _cached = BuildDefault();
-                _cachedTimestamp = DateTime.MinValue;
-                return _cached;
+                _lastLoadWasValid = false;
+                _lastLoadError = exception.Message;
+                AutopilotLog.Error("Automation settings safe-paused; defaults were not activated.", exception);
+                return BuildSafePaused();
             }
         }
 
         private static void Save(AutopilotAutomationSettingsFile settings)
         {
+            if (!_lastLoadWasValid && File.Exists(AutopilotPaths.AutomationSettingsFile))
+            {
+                string message = "Automation settings were not changed because the active file is invalid. "
+                    + (_lastLoadError ?? "Restore or repair it first.");
+                AutopilotLog.Warn(message);
+                Popup.Show(message);
+                return;
+            }
             Normalize(settings);
             AutopilotPaths.EnsureDirectories();
-            File.WriteAllText(AutopilotPaths.AutomationSettingsFile, JsonConvert.SerializeObject(settings, Formatting.Indented) + Environment.NewLine);
-            _cached = settings;
-            _cachedTimestamp = File.GetLastWriteTimeUtc(AutopilotPaths.AutomationSettingsFile);
+            bool written;
+            string error;
+            if (!AutopilotConfigRepository.TryWriteValidatedJson(
+                AutopilotPaths.AutomationSettingsFile,
+                JsonConvert.SerializeObject(settings, Formatting.Indented) + Environment.NewLine,
+                AutopilotConfigKind.AutomationSettings,
+                true,
+                out written,
+                out error))
+            {
+                throw new InvalidOperationException(error);
+            }
+            _lastLoadWasValid = true;
+            _lastLoadError = null;
             AutopilotLog.Info("Automation settings saved: " + AutopilotPaths.AutomationSettingsFile);
         }
 
         private static AutopilotAutomationSettingsFile BuildDefault()
         {
             return new AutopilotAutomationSettingsFile();
+        }
+
+        private static AutopilotAutomationSettingsFile BuildSafePaused()
+        {
+            AutopilotAutomationSettingsFile settings = new AutopilotAutomationSettingsFile();
+            settings.Pickup.PickupLiquidContainers = false;
+            settings.Pickup.PickupPlayerDropped = false;
+            settings.Equipment.AutoReloadEmptyWeapons = false;
+            settings.Equipment.AutoChargeMaintenance = false;
+            settings.Equipment.ReactiveCellReplacement = false;
+            settings.Equipment.MassPsychometryPrompt = false;
+            settings.Tidy.AutoTidyAfterPickup = false;
+            settings.Info.LocalWikiItemAction = false;
+            settings.Info.BookImportanceMarkers = false;
+            settings.Info.DataDiskImportanceMarkers = false;
+            settings.Info.LiquidContainerImportanceMarkers = false;
+            settings.Info.LowCellImportanceMarkers = false;
+            settings.Info.ImportantTargetMarkers = false;
+            settings.Info.CookingIngredientHints = false;
+            settings.Explore.AutoDigging = false;
+            settings.Explore.AutoexploreIgnoreDistantHostiles = false;
+            settings.Explore.AutoexploreStopReasonMessages = false;
+            settings.Explore.AutoexplorePrep = false;
+            settings.Explore.AutoexplorePrepReload = false;
+            settings.Explore.AutoexplorePrepPickup = false;
+            settings.Explore.AutoexplorePrepInventoryHint = false;
+            settings.NotesSafety.ProtectedStorage = false;
+            settings.NotesSafety.AutoRecordProtectedStorage = false;
+            settings.NotesSafety.ImportantTargetJournalNotes = false;
+            settings.NotesSafety.LocationNotes = false;
+            return settings;
         }
 
         private static void Normalize(AutopilotAutomationSettingsFile settings)
