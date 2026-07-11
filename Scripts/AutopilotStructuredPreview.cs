@@ -58,7 +58,7 @@ namespace QudAutopilot
             }
             if (!IsSourceEnabled(source))
             {
-                Popup.Show("Qud Autopilot " + SourceFeatureName(source) + " module is disabled in options.");
+                Popup.Show("Qud Autopilot " + SourceFeatureName(source) + " source is unavailable under the current gameplay/settings gate.");
                 return;
             }
 
@@ -458,7 +458,7 @@ namespace QudAutopilot
             {
                 if (!AutopilotOption.IsBlueprintPanelModule)
                 {
-                    Popup.Show("Qud Autopilot blueprint/XML panel module is disabled.");
+                    Popup.Show("Qud Autopilot local wiki/XML action is unavailable under the current gameplay/settings gate.");
                     return;
                 }
                 AutopilotBlueprintPanel.Show(actor, entry.Item);

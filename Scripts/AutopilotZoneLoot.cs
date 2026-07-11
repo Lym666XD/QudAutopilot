@@ -189,12 +189,10 @@ namespace QudAutopilot
             for (int i = 0; i < candidates.Count; i++)
             {
                 GameObject item = candidates[i].Item;
-                string protectedReason;
                 if (item != null
                     && item.IsValid()
                     && item.CurrentCell != null
-                    && item.InInventory == null
-                    && !AutopilotProtectedStorage.ShouldSkipPickup(item, out protectedReason))
+                    && item.InInventory == null)
                 {
                     targets.Add(item);
                 }

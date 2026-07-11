@@ -12,6 +12,7 @@ Qud Autopilot 的默认设计目标是尽量不向存档写入自定义对象、
 
 它会执行：
 
+- 清理 loaded scope 内旧 Local Wiki inventory-action bookkeeping 属性。
 - 扫描玩家对象、背包/装备、当前区域对象和 game systems。
 - 检查是否存在类型名、属性名或属性值包含 `QudAutopilot` 的存档痕迹。
 - 把完整结果写入 `Local/QudAutopilot/logs/QudAutopilot.log`。
@@ -25,10 +26,11 @@ Qud Autopilot 的默认设计目标是尽量不向存档写入自定义对象、
 
 1. 在非战斗、非自动行动中断状态保存游戏。
 2. 运行 `Prepare uninstall`。
-3. 如果审计没有发现痕迹，退出到桌面。
-4. 删除或禁用 `QudAutopilot` mod 文件夹。
-5. 重新启动游戏并读取存档。
-6. 如果游戏提示缺失 mod 或日志中有可恢复读取错误，先查看是否仍能正常进入存档和行动。
+3. 如果审计没有发现痕迹，**再次保存游戏**，让本次 legacy 属性/note 清理进入存档。
+4. 退出到桌面。
+5. 删除或禁用 `QudAutopilot` mod 文件夹。
+6. 重新启动游戏并读取存档。
+7. 如果游戏提示缺失 mod 或日志中有可恢复读取错误，先查看是否仍能正常进入存档和行动。
 
 ## 配置和日志
 
@@ -44,7 +46,7 @@ Qud Autopilot 的默认设计目标是尽量不向存档写入自定义对象、
 
 `Local` 由 `DataManager.LocalPath("QudAutopilot")` 解析。删除 mod 文件夹不会自动删除这些本地文件；若不再需要规则、日志和迁移备份，可在完成卸载读档测试后手动删除整个 `Local/QudAutopilot`。按 `state/<GameID>/` 隔离的记录仍只是外部 JSON，不是存档内自定义类型。
 
-Git 仓库只跟踪全部禁用的规则示例、位置说明和文档；运行状态与退役的 `combat.json` 不再进入发布内容。
+Git 仓库只跟踪不含个人启用条目的物品规则模板、文档化的 liquids 手动默认值、位置说明和文档；运行状态与退役的 `combat.json` 不再进入发布内容。
 
 ## 可选持久化模块
 
@@ -73,4 +75,4 @@ Journal note 默认关闭。Important-target 新 note 创建在安全重构期�
 - 后续可选模块写入的 journal note 或原版状态。
 - 其他测试代码添加的 `QudAutopilot` 属性。
 
-当前代码保留了旧开发 listener 的清理壳，读档后应自动自删；如果仍有残留，需要先进入游戏、保存，再重新运行 `Prepare uninstall`。
+当前代码保留了旧开发 listener 的清理壳，读档后应自动自删；Local Wiki 旧属性也会在 `Prepare uninstall` 的 loaded scope 内清理。如果仍有残留，需要先进入游戏、保存，再重新运行 `Prepare uninstall`。未加载区域仍不在有限扫描/清理范围内，最终结论必须以三类卸载存档矩阵为准。

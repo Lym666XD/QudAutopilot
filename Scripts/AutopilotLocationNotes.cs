@@ -108,6 +108,28 @@ namespace QudAutopilot
 
         public static void Manage(GameObject actor)
         {
+            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.GameplayCommand, actor))
+            {
+                int recoveryChoice = Popup.PickOption(
+                    Title: "Qud Autopilot Location Notes",
+                    Intro: "The master switch is off. Only preview and cleanup are available.",
+                    Options: new string[]
+                    {
+                        "Preview current location note",
+                        "Clear Qud Autopilot current-location journal notes",
+                        "Cancel"
+                    });
+                if (recoveryChoice == 0)
+                {
+                    ShowPreview(actor);
+                }
+                else if (recoveryChoice == 1)
+                {
+                    ClearJournalNotes(prompt: true);
+                }
+                return;
+            }
+
             string[] options =
             {
                 "Preview current location note",
@@ -137,7 +159,9 @@ namespace QudAutopilot
 
         public static void AutoUpdate(Zone zone, string source)
         {
-            if (!AutopilotOption.IsEnabled || !AutopilotOption.IsLocationNotesModule || !AutopilotOption.IsLocationNotes)
+            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.LocationNoteWrite, The.Player)
+                || !AutopilotOption.IsLocationNotesModule
+                || !AutopilotOption.IsLocationNotes)
             {
                 return;
             }

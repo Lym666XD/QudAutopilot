@@ -42,11 +42,6 @@ namespace QudAutopilot
                 return false;
             }
 
-            if (AutopilotProtectedStorage.ShouldSkipPickup(item, out reason))
-            {
-                return false;
-            }
-
             string weightReason;
             if (!AutopilotCarryLimits.CanAddWeight(The.Player, item.Weight, settings.Pickup.OverweightAllowance, 0, out weightReason))
             {
@@ -90,12 +85,6 @@ namespace QudAutopilot
             }
             GetRules();
             if (!_rulesConfigValid)
-            {
-                return true;
-            }
-
-            string protectedReason;
-            if (AutopilotProtectedStorage.ShouldSkipPickup(item, out protectedReason))
             {
                 return true;
             }

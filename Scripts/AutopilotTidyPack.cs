@@ -8,12 +8,18 @@ namespace QudAutopilot
     {
         public static void RunManual(GameObject actor)
         {
+            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.TidyPack, actor))
+            {
+                return;
+            }
             Run(actor, "manual menu", showMessage: true);
         }
 
         public static void TryRunAfterPickup(GameObject actor, string source, int pickedUp)
         {
-            if (pickedUp <= 0 || !AutopilotOption.IsAutoTidyAfterPickup)
+            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.TidyPack, actor)
+                || pickedUp <= 0
+                || !AutopilotOption.IsAutoTidyAfterPickup)
             {
                 return;
             }
@@ -33,6 +39,10 @@ namespace QudAutopilot
 
         private static void Run(GameObject actor, string reason, bool showMessage)
         {
+            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.TidyPack, actor))
+            {
+                return;
+            }
             AutopilotLiquidReport liquid = AutopilotLiquids.Run(actor);
             AutopilotSafeStackReport stack = AutopilotSafeStack.Run(actor);
 

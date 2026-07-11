@@ -1,5 +1,6 @@
 using System;
 using HarmonyLib;
+using XRL;
 using XRL.World;
 using XRL.World.Capabilities;
 using XRL.World.Parts;
@@ -11,6 +12,10 @@ namespace QudAutopilot
         public static void AddMarkers(GetDisplayNameEvent e, GameObject obj)
         {
             if (e == null || obj == null)
+            {
+                return;
+            }
+            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.DisplayMarkers, The.Player))
             {
                 return;
             }
@@ -27,9 +32,9 @@ namespace QudAutopilot
                 AddQuestObjectMarker(e, obj);
                 AddEnergyCellMarker(e, obj.GetPart<EnergyCell>());
             }
-            catch (Exception exception)
+            catch
             {
-                AutopilotLog.Debug("Could not apply display markers for " + SafeBlueprint(obj) + ": " + exception.Message);
+                // Display-name formatting must remain side-effect free, including failure paths.
             }
         }
 

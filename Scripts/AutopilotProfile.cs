@@ -69,6 +69,11 @@ namespace QudAutopilot
 
         public static string PickAndSet()
         {
+            if (!AutopilotConfigMigration.IsReadyForActiveConfiguration())
+            {
+                Popup.Show("Rule profile cannot be changed until legacy migration is complete.");
+                return ActiveName;
+            }
             string active = ActiveName;
             List<string> options = new List<string>();
             for (int i = 0; i < KnownProfiles.Length; i++)
@@ -159,6 +164,11 @@ namespace QudAutopilot
 
         private static void Write(AutopilotProfileState state)
         {
+            if (!AutopilotConfigMigration.IsReadyForActiveConfiguration())
+            {
+                throw new InvalidOperationException(
+                    "Rule profile cannot be changed until legacy migration is complete.");
+            }
             AutopilotPaths.EnsureDirectories();
             bool written;
             string error;

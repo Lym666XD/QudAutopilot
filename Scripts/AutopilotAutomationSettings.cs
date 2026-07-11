@@ -10,7 +10,7 @@ namespace QudAutopilot
 {
     internal sealed class AutopilotAutomationSettingsFile
     {
-        public int Version { get; set; } = 1;
+        public int Version { get; set; } = 2;
         public AutopilotPickupAutomationSettings Pickup { get; set; } = new AutopilotPickupAutomationSettings();
         public AutopilotDisassembleAutomationSettings Disassemble { get; set; } = new AutopilotDisassembleAutomationSettings();
         public AutopilotTradeAutomationSettings Trade { get; set; } = new AutopilotTradeAutomationSettings();
@@ -19,6 +19,9 @@ namespace QudAutopilot
         public AutopilotInfoAutomationSettings Info { get; set; } = new AutopilotInfoAutomationSettings();
         public AutopilotExploreAutomationSettings Explore { get; set; } = new AutopilotExploreAutomationSettings();
         public AutopilotNotesSafetyAutomationSettings NotesSafety { get; set; } = new AutopilotNotesSafetyAutomationSettings();
+
+        [JsonIgnore]
+        public string SourceSha256 { get; set; }
     }
 
     internal sealed class AutopilotSimpleWhitelist
@@ -44,6 +47,7 @@ namespace QudAutopilot
     internal sealed class AutopilotPickupAutomationSettings
     {
         public AutopilotSimpleWhitelist Whitelist { get; set; } = new AutopilotSimpleWhitelist();
+        public bool HookVanillaAutoget { get; set; } = true;
         public bool PickupPlayerDropped { get; set; } = false;
         public bool PickupLiquidContainers { get; set; } = true;
         public double OverweightAllowance { get; set; } = 0.0;
@@ -54,6 +58,8 @@ namespace QudAutopilot
         public AutopilotSimpleWhitelist Whitelist { get; set; } = new AutopilotSimpleWhitelist();
         public int MaxHighestBitTier { get; set; } = -1;
         public bool DisassemblePlayerCrafted { get; set; } = false;
+        public bool AutoDisassembleAfterPickup { get; set; } = false;
+        public bool NormalizeScrapToggleKeys { get; set; } = true;
     }
 
     internal sealed class AutopilotTradeAutomationSettings
@@ -76,12 +82,16 @@ namespace QudAutopilot
 
     internal sealed class AutopilotTidyAutomationSettings
     {
+        public bool AutoTidyAfterZoneOrRest { get; set; } = false;
+
+        [JsonIgnore]
         public bool AutoTidyAfterPickup { get; set; } = false;
     }
 
     internal sealed class AutopilotInfoAutomationSettings
     {
         public bool LocalWikiItemAction { get; set; } = true;
+        public bool LocalWikiAllowUnidentified { get; set; } = false;
         public bool BookImportanceMarkers { get; set; } = true;
         public bool DataDiskImportanceMarkers { get; set; } = true;
         public bool LiquidContainerImportanceMarkers { get; set; } = false;
@@ -93,6 +103,7 @@ namespace QudAutopilot
     internal sealed class AutopilotExploreAutomationSettings
     {
         public bool AutoDigging { get; set; } = true;
+        public bool AutoDiggingContextExperimental { get; set; } = false;
         public bool AutoexploreIgnoreDistantHostiles { get; set; } = true;
         public int AutoexploreIgnoreDistantHostileRange { get; set; } = 2;
         public bool AutoexploreStopReasonMessages { get; set; } = true;
@@ -104,9 +115,6 @@ namespace QudAutopilot
 
     internal sealed class AutopilotNotesSafetyAutomationSettings
     {
-        public bool ProtectedStorage { get; set; } = false;
-        public bool AutoRecordProtectedStorage { get; set; } = false;
-        public int ProtectedStorageRadius { get; set; } = 0;
         public bool ImportantTargetJournalNotes { get; set; } = false;
         public bool LocationNotes { get; set; } = false;
         public bool LocationNoteRegional { get; set; } = true;
@@ -136,6 +144,11 @@ namespace QudAutopilot
 
         public static int EnsureDefaultFile(bool overwriteExisting)
         {
+            if (!AutopilotConfigMigration.IsReadyForActiveConfiguration())
+            {
+                throw new InvalidOperationException(
+                    "Automation settings cannot be created until legacy migration is complete.");
+            }
             AutopilotPaths.EnsureDirectories();
             bool written;
             string error;
@@ -171,9 +184,11 @@ namespace QudAutopilot
                 + ", auto charge maintenance=" + settings.Equipment.AutoChargeMaintenance
                 + ", reactive cell replacement=" + settings.Equipment.ReactiveCellReplacement
                 + ", mass psychometry prompt=" + settings.Equipment.MassPsychometryPrompt
-                + ", critical charge threshold=fixed <=1%"
-                + "\nTidy pack: auto after pickup=" + settings.Tidy.AutoTidyAfterPickup
+                + ", low charge threshold=" + settings.Equipment.ChargeLowThreshold + "%"
+                + ", minimum replacement gain=" + settings.Equipment.ChargeMinGain + "%"
+                + "\nTidy pack: auto after zone/rest=" + settings.Tidy.AutoTidyAfterZoneOrRest
                 + "\nInfo/wiki: local wiki action=" + settings.Info.LocalWikiItemAction
+                + ", unidentified wiki spoiler=" + settings.Info.LocalWikiAllowUnidentified
                 + ", book markers=" + settings.Info.BookImportanceMarkers
                 + ", data disk markers=" + settings.Info.DataDiskImportanceMarkers
                 + ", low cell markers=" + settings.Info.LowCellImportanceMarkers
@@ -182,9 +197,9 @@ namespace QudAutopilot
                 + ", prep=" + settings.Explore.AutoexplorePrep
                 + ", ignore distant hostiles=" + settings.Explore.AutoexploreIgnoreDistantHostiles
                 + ", ignore range=" + settings.Explore.AutoexploreIgnoreDistantHostileRange
-                + "\nNotes/safety: protected storage=" + settings.NotesSafety.ProtectedStorage
-                + ", auto-record storage=" + settings.NotesSafety.AutoRecordProtectedStorage
-                + ", storage radius=" + settings.NotesSafety.ProtectedStorageRadius;
+                + "\nNotes/safety: protected storage=retired"
+                + ", important-target notes=" + settings.NotesSafety.ImportantTargetJournalNotes
+                + ", location notes=" + settings.NotesSafety.LocationNotes;
         }
 
         public static void EditPickupWhitelist()
@@ -317,6 +332,34 @@ namespace QudAutopilot
             Save(settings);
         }
 
+        public static void SetChargeLowThreshold()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            int value;
+            if (AskPercentage(
+                "Replace a cell when its remaining charge percentage is at or below this value (0-100).",
+                settings.Equipment.ChargeLowThreshold,
+                out value))
+            {
+                settings.Equipment.ChargeLowThreshold = value;
+                Save(settings);
+            }
+        }
+
+        public static void SetChargeMinGain()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            int value;
+            if (AskPercentage(
+                "Minimum percentage-point gain required before replacing a non-empty cell (0-100).",
+                settings.Equipment.ChargeMinGain,
+                out value))
+            {
+                settings.Equipment.ChargeMinGain = value;
+                Save(settings);
+            }
+        }
+
         public static void ToggleMassPsychometryPrompt()
         {
             AutopilotAutomationSettingsFile settings = Current;
@@ -324,10 +367,31 @@ namespace QudAutopilot
             Save(settings);
         }
 
-        public static void ToggleAutoTidyAfterPickup()
+        public static void ToggleAutoTidyAfterZoneOrRest()
         {
             AutopilotAutomationSettingsFile settings = Current;
-            settings.Tidy.AutoTidyAfterPickup = !settings.Tidy.AutoTidyAfterPickup;
+            settings.Tidy.AutoTidyAfterZoneOrRest = !settings.Tidy.AutoTidyAfterZoneOrRest;
+            Save(settings);
+        }
+
+        public static void ToggleHookVanillaAutoget()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            settings.Pickup.HookVanillaAutoget = !settings.Pickup.HookVanillaAutoget;
+            Save(settings);
+        }
+
+        public static void ToggleAutoDisassembleAfterPickup()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            settings.Disassemble.AutoDisassembleAfterPickup = !settings.Disassemble.AutoDisassembleAfterPickup;
+            Save(settings);
+        }
+
+        public static void ToggleNormalizeScrapToggleKeys()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            settings.Disassemble.NormalizeScrapToggleKeys = !settings.Disassemble.NormalizeScrapToggleKeys;
             Save(settings);
         }
 
@@ -335,6 +399,21 @@ namespace QudAutopilot
         {
             AutopilotAutomationSettingsFile settings = Current;
             settings.Info.LocalWikiItemAction = !settings.Info.LocalWikiItemAction;
+            Save(settings);
+        }
+
+        public static void ToggleLocalWikiAllowUnidentified()
+        {
+            AutopilotAutomationSettingsFile settings = Current;
+            if (!settings.Info.LocalWikiAllowUnidentified
+                && Popup.ShowYesNo(
+                    "This exposes exact blueprint, part, property, and local XML details for unidentified items. "
+                    + "It can reveal artifact information before normal identification. Enable this spoiler setting?")
+                    != DialogResult.Yes)
+            {
+                return;
+            }
+            settings.Info.LocalWikiAllowUnidentified = !settings.Info.LocalWikiAllowUnidentified;
             Save(settings);
         }
 
@@ -532,10 +611,35 @@ namespace QudAutopilot
                 {
                     throw new InvalidDataException("validated settings deserialized to null");
                 }
+                settings.SourceSha256 = snapshot.Sha256;
 
+                bool upgradeV1 = settings.Version == 1;
+                if (upgradeV1)
+                {
+                    AutopilotAutomationSettingsSchemaMigration.PrepareV1Upgrade(snapshot);
+                    // Product decisions are deliberately conservative: the removed pickup tidy
+                    // flag never enables the new zone/rest trigger, and retired protected
+                    // storage fields are not represented in v2.
+                    settings.Version = 2;
+                    settings.Tidy.AutoTidyAfterZoneOrRest = false;
+                    settings.Info.LocalWikiAllowUnidentified = false;
+                    settings.Explore.AutoDiggingContextExperimental = false;
+                }
                 Normalize(settings);
                 _lastLoadWasValid = true;
                 _lastLoadError = null;
+                if (upgradeV1)
+                {
+                    if (!Save(settings))
+                    {
+                        throw new InvalidDataException("Automation settings v1→v2 upgrade was not persisted.");
+                    }
+                    AutopilotAutomationSettingsSchemaMigration.CompleteV1Upgrade(snapshot, settings.SourceSha256);
+                }
+                else
+                {
+                    AutopilotAutomationSettingsSchemaMigration.FinalizePreparedUpgrade(snapshot);
+                }
                 return settings;
             }
             catch (Exception exception)
@@ -547,22 +651,48 @@ namespace QudAutopilot
             }
         }
 
-        private static void Save(AutopilotAutomationSettingsFile settings)
+        private static bool Save(AutopilotAutomationSettingsFile settings)
         {
-            if (!_lastLoadWasValid && File.Exists(AutopilotPaths.AutomationSettingsFile))
+            if (!AutopilotConfigMigration.IsReadyForActiveConfiguration())
+            {
+                Popup.Show("Automation settings were not changed because legacy migration is incomplete. Review/approve migration first.");
+                return false;
+            }
+            if (!_lastLoadWasValid)
             {
                 string message = "Automation settings were not changed because the active file is invalid. "
                     + (_lastLoadError ?? "Restore or repair it first.");
                 AutopilotLog.Warn(message);
                 Popup.Show(message);
-                return;
+                return false;
+            }
+            string path = AutopilotPaths.AutomationSettingsFile;
+            bool exists = File.Exists(path);
+            if (exists)
+            {
+                string actualSha = AutopilotConfigRepository.ComputeFileSha256(path);
+                if (string.IsNullOrEmpty(settings.SourceSha256)
+                    || !actualSha.Equals(settings.SourceSha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    string message = "Automation settings changed on disk while the menu/action was open. No values were overwritten; reopen the menu and retry.";
+                    AutopilotLog.Warn(message);
+                    Popup.Show(message);
+                    return false;
+                }
+            }
+            else if (!string.IsNullOrEmpty(settings.SourceSha256))
+            {
+                string message = "Automation settings disappeared while the menu/action was open. No replacement file was created; run Initialize/check config explicitly.";
+                AutopilotLog.Warn(message);
+                Popup.Show(message);
+                return false;
             }
             Normalize(settings);
             AutopilotPaths.EnsureDirectories();
             bool written;
             string error;
             if (!AutopilotConfigRepository.TryWriteValidatedJson(
-                AutopilotPaths.AutomationSettingsFile,
+                path,
                 JsonConvert.SerializeObject(settings, Formatting.Indented) + Environment.NewLine,
                 AutopilotConfigKind.AutomationSettings,
                 true,
@@ -573,7 +703,14 @@ namespace QudAutopilot
             }
             _lastLoadWasValid = true;
             _lastLoadError = null;
-            AutopilotLog.Info("Automation settings saved: " + AutopilotPaths.AutomationSettingsFile);
+            settings.SourceSha256 = AutopilotConfigRepository.ComputeFileSha256(path);
+            AutopilotLog.Info("Automation settings saved: " + path);
+            return true;
+        }
+
+        internal static bool SaveMigrated(AutopilotAutomationSettingsFile settings)
+        {
+            return Save(settings);
         }
 
         private static AutopilotAutomationSettingsFile BuildDefault()
@@ -584,14 +721,18 @@ namespace QudAutopilot
         private static AutopilotAutomationSettingsFile BuildSafePaused()
         {
             AutopilotAutomationSettingsFile settings = new AutopilotAutomationSettingsFile();
+            settings.Pickup.HookVanillaAutoget = false;
             settings.Pickup.PickupLiquidContainers = false;
             settings.Pickup.PickupPlayerDropped = false;
+            settings.Disassemble.AutoDisassembleAfterPickup = false;
+            settings.Disassemble.NormalizeScrapToggleKeys = false;
             settings.Equipment.AutoReloadEmptyWeapons = false;
             settings.Equipment.AutoChargeMaintenance = false;
             settings.Equipment.ReactiveCellReplacement = false;
             settings.Equipment.MassPsychometryPrompt = false;
-            settings.Tidy.AutoTidyAfterPickup = false;
+            settings.Tidy.AutoTidyAfterZoneOrRest = false;
             settings.Info.LocalWikiItemAction = false;
+            settings.Info.LocalWikiAllowUnidentified = false;
             settings.Info.BookImportanceMarkers = false;
             settings.Info.DataDiskImportanceMarkers = false;
             settings.Info.LiquidContainerImportanceMarkers = false;
@@ -599,16 +740,16 @@ namespace QudAutopilot
             settings.Info.ImportantTargetMarkers = false;
             settings.Info.CookingIngredientHints = false;
             settings.Explore.AutoDigging = false;
+            settings.Explore.AutoDiggingContextExperimental = false;
             settings.Explore.AutoexploreIgnoreDistantHostiles = false;
             settings.Explore.AutoexploreStopReasonMessages = false;
             settings.Explore.AutoexplorePrep = false;
             settings.Explore.AutoexplorePrepReload = false;
             settings.Explore.AutoexplorePrepPickup = false;
             settings.Explore.AutoexplorePrepInventoryHint = false;
-            settings.NotesSafety.ProtectedStorage = false;
-            settings.NotesSafety.AutoRecordProtectedStorage = false;
             settings.NotesSafety.ImportantTargetJournalNotes = false;
             settings.NotesSafety.LocationNotes = false;
+            settings.NotesSafety.LocationNoteRegional = false;
             return settings;
         }
 
@@ -679,7 +820,6 @@ namespace QudAutopilot
             {
                 settings.NotesSafety = new AutopilotNotesSafetyAutomationSettings();
             }
-            settings.NotesSafety.ProtectedStorageRadius = Math.Max(0, Math.Min(10, settings.NotesSafety.ProtectedStorageRadius));
         }
 
         private static void NormalizeWhitelist(AutopilotSimpleWhitelist whitelist)
@@ -883,6 +1023,28 @@ namespace QudAutopilot
             if (!double.TryParse(input.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value))
             {
                 Popup.Show("Invalid number. Use a decimal such as 0, 0.1, or 0.2.");
+                return false;
+            }
+            return true;
+        }
+
+        private static bool AskPercentage(string prompt, int current, out int value)
+        {
+            value = current;
+            string input = Popup.AskString(
+                prompt,
+                Default: current.ToString(CultureInfo.InvariantCulture),
+                MaxLength: 4,
+                ReturnNullForEscape: true);
+            if (input == null)
+            {
+                return false;
+            }
+            if (!int.TryParse(input.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out value)
+                || value < 0
+                || value > 100)
+            {
+                Popup.Show("Invalid percentage. Use an integer from 0 to 100.");
                 return false;
             }
             return true;

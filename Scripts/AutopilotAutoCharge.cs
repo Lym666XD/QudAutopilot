@@ -14,7 +14,9 @@ namespace QudAutopilot
 
         public static void TryRun(string reason)
         {
-            if (!AutopilotOption.IsEnabled || (!AutopilotOption.IsAutoChargeMaintenance && !AutopilotOption.IsReactiveCellReplacement))
+            GameObject actor = The.Player;
+            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.AutoCharge, actor)
+                || (!AutopilotOption.IsAutoChargeMaintenance && !AutopilotOption.IsReactiveCellReplacement))
             {
                 return;
             }
@@ -38,7 +40,6 @@ namespace QudAutopilot
                 }
                 _lastTurn = turn;
 
-                GameObject actor = The.Player;
                 if (actor == null || !actor.IsPlayer())
                 {
                     return;

@@ -1,6 +1,6 @@
 # 配置文件位置
 
-此目录只包含随 mod 发布、不可变且默认关闭的规则示例。Qud Autopilot 不再把用户配置、运行状态、测试记录或日志写入 mod 安装目录。
+此目录只包含随 mod 发布的不可变模板。物品 action 规则没有启用的个人条目；`liquids.json` 保留明确的保守手动默认值。Qud Autopilot 不再把用户配置、运行状态、测试记录或日志写入 mod 安装目录。
 
 实际可变数据由游戏初始化后通过 `DataManager.LocalPath("QudAutopilot")` 解析，典型位置为：
 
@@ -16,4 +16,6 @@ CavesOfQud/Local/QudAutopilot/
 
 其中 `state/<GameID>/` 只使用原版存档 ID 隔离跨读档状态，不会向存档写入 Qud Autopilot 自定义对象、part、effect、ability 或 game system。
 
-升级迁移会先在 `backups/legacy-import-v1/` 保存逐字节副本并验证 SHA-256。来源不明的规则只在玩家明确确认当前文件哈希后迁入；损坏配置不会被宽松默认值或 last-known-good 静默替代执行。
+升级迁移会先在 `backups/legacy-import-v1/` 保存逐字节副本并验证 SHA-256；来源内容变化时使用内容寻址备份。所有候选都通过 schema、来源 hash、目标冲突和备份预检后才开始写入，任一候选失败时本轮不写任何 active target（诊断报告与备份除外）。确认操作绑定玩家刚刚审阅的 pending-hash 指纹；phase 2 只从该已验证备份/不可变 snapshot 写，并在写入前和完成标记前复核来源。确认快照之后才出现的新字节会保留原文件、另做 backup 并标为未应用，不会覆盖已确认目标。来源不明的规则只在玩家明确确认当前文件哈希后迁入；损坏配置不会被宽松默认值或 last-known-good 静默替代执行。
+
+`automation_settings.json` 的 v1→v2 升级有独立的 `backups/automation-settings-schema-v1/<sha>.json` 精确副本和 `migration/automation-settings-v2.json` 恢复报告。编辑期间若源文件变化或消失，保存会拒绝覆盖。

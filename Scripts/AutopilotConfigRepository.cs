@@ -340,7 +340,7 @@ namespace QudAutopilot
                 {
                     return true;
                 }
-                return TryValidateJson(File.ReadAllText(path), kind, path, out error);
+                return TryValidateJson(ReadJsonFileStrict(path), kind, path, out error);
             }
             catch (Exception exception)
             {
@@ -372,9 +372,14 @@ namespace QudAutopilot
             }
 
             int version;
-            if (!TryGetInteger(root, "version", out version) || version != 1)
+            if (!TryGetInteger(root, "version", out version)
+                || (kind == AutopilotConfigKind.AutomationSettings
+                    ? (version != 1 && version != 2)
+                    : version != 1))
             {
-                error = "Unsupported or missing version; expected integer version 1.";
+                error = kind == AutopilotConfigKind.AutomationSettings
+                    ? "Unsupported or missing automation-settings version; expected integer version 1 or 2."
+                    : "Unsupported or missing version; expected integer version 1.";
                 return false;
             }
 
@@ -480,7 +485,17 @@ namespace QudAutopilot
             return value.Length > 0 && value[0] == '\ufeff' ? value.Substring(1) : value;
         }
 
-        private static bool TryParseStrictObject(string content, out JObject root, out string error)
+        internal static string ReadJsonFileStrict(string path)
+        {
+            FileInfo info = new FileInfo(path);
+            if (info.Length > MaxJsonBytes)
+            {
+                throw new InvalidDataException("JSON exceeds " + MaxJsonBytes + " bytes: " + path);
+            }
+            return DecodeStrictUtf8(File.ReadAllBytes(path));
+        }
+
+        internal static bool TryParseStrictObject(string content, out JObject root, out string error)
         {
             root = null;
             error = null;
@@ -526,6 +541,7 @@ namespace QudAutopilot
         private static bool ValidateRuleFile(JObject root, string sourcePath, out string error)
         {
             if (!ValidateKnownProperties(root, "rule file", new[] { "version", "enabled", "notes", "rules", "deny" }, out error)
+                || !ValidateRequiredProperties(root, "rule file", new[] { "enabled", "rules" }, out error)
                 || !ValidateOptionalBoolean(root, "enabled", out error)
                 || !ValidateOptionalString(root, "notes", true, out error))
             {
@@ -580,6 +596,7 @@ namespace QudAutopilot
                     {
                         "id", "enabled", "action", "profiles", "match", "requireBitsAny", "requireBitsAll"
                     }, out error)
+                    || !ValidateRequiredProperties(rule, location, new[] { "id", "enabled" }, out error)
                     || !ValidateOptionalBoolean(rule, "enabled", out error)
                     || !ValidateOptionalStringArray(rule, "profiles", true, out error)
                     || !ValidateOptionalStringArray(rule, "requireBitsAny", false, out error)
@@ -720,6 +737,12 @@ namespace QudAutopilot
 
         private static bool ValidateAutomationSettings(JObject root, out string error)
         {
+            int version;
+            if (!TryGetInteger(root, "version", out version) || (version != 1 && version != 2))
+            {
+                error = "Automation settings require version 1 or 2.";
+                return false;
+            }
             if (!ValidateKnownProperties(root, "automation settings", new[]
                 {
                     "version", "pickup", "disassemble", "trade", "equipment", "tidy", "info", "explore", "notesSafety"
@@ -746,27 +769,39 @@ namespace QudAutopilot
             JObject explore = (JObject)GetValue(root, "explore");
             JObject notes = (JObject)GetValue(root, "notesSafety");
 
-            if (!ValidateKnownProperties(pickup, "pickup", new[] { "whitelist", "pickupPlayerDropped", "pickupLiquidContainers", "overweightAllowance" }, out error)
+            string[] pickupFields = version == 1
+                ? new[] { "whitelist", "pickupPlayerDropped", "pickupLiquidContainers", "overweightAllowance" }
+                : new[] { "whitelist", "hookVanillaAutoget", "pickupPlayerDropped", "pickupLiquidContainers", "overweightAllowance" };
+            if (!ValidateKnownProperties(pickup, "pickup", pickupFields, out error)
+                || !ValidateRequiredProperties(pickup, "pickup", pickupFields, out error)
                 || !ValidateRequiredWhitelist(pickup, "whitelist", "pickup.whitelist", out error)
-                || !ValidateOptionalBooleans(pickup, new[] { "pickupPlayerDropped", "pickupLiquidContainers" }, out error)
+                || !ValidateOptionalBooleans(pickup, new[] { "hookVanillaAutoget", "pickupPlayerDropped", "pickupLiquidContainers" }, out error)
                 || !ValidateOptionalNumberRange(pickup, "overweightAllowance", 0.0, 2.0, out error)) return false;
 
-            if (!ValidateKnownProperties(disassemble, "disassemble", new[] { "whitelist", "maxHighestBitTier", "disassemblePlayerCrafted" }, out error)
+            string[] disassembleFields = version == 1
+                ? new[] { "whitelist", "maxHighestBitTier", "disassemblePlayerCrafted" }
+                : new[] { "whitelist", "maxHighestBitTier", "disassemblePlayerCrafted", "autoDisassembleAfterPickup", "normalizeScrapToggleKeys" };
+            if (!ValidateKnownProperties(disassemble, "disassemble", disassembleFields, out error)
+                || !ValidateRequiredProperties(disassemble, "disassemble", disassembleFields, out error)
                 || !ValidateRequiredWhitelist(disassemble, "whitelist", "disassemble.whitelist", out error)
                 || !ValidateOptionalIntegerRange(disassemble, "maxHighestBitTier", -1, 9, out error)
-                || !ValidateOptionalBoolean(disassemble, "disassemblePlayerCrafted", out error)) return false;
+                || !ValidateOptionalBooleans(disassemble, new[] { "disassemblePlayerCrafted", "autoDisassembleAfterPickup", "normalizeScrapToggleKeys" }, out error)) return false;
 
-            if (!ValidateKnownProperties(trade, "trade", new[] { "buyWhitelist", "sellWhitelist", "buyOverweightAllowance", "reserveWaterDrams" }, out error)
+            string[] tradeFields = { "buyWhitelist", "sellWhitelist", "buyOverweightAllowance", "reserveWaterDrams" };
+            if (!ValidateKnownProperties(trade, "trade", tradeFields, out error)
+                || !ValidateRequiredProperties(trade, "trade", tradeFields, out error)
                 || !ValidateRequiredWhitelist(trade, "buyWhitelist", "trade.buyWhitelist", out error)
                 || !ValidateRequiredWhitelist(trade, "sellWhitelist", "trade.sellWhitelist", out error)
                 || !ValidateOptionalNumberRange(trade, "buyOverweightAllowance", 0.0, 2.0, out error)
                 || !ValidateOptionalIntegerRange(trade, "reserveWaterDrams", 0, 1000000, out error)) return false;
 
-            if (!ValidateKnownProperties(equipment, "equipment", new[]
+            string[] equipmentFields =
                 {
                     "autoReloadEmptyWeapons", "autoChargeMaintenance", "reactiveCellReplacement", "massPsychometryPrompt",
                     "chargeLowThreshold", "chargeMinGain"
-                }, out error)
+                };
+            if (!ValidateKnownProperties(equipment, "equipment", equipmentFields, out error)
+                || !ValidateRequiredProperties(equipment, "equipment", equipmentFields, out error)
                 || !ValidateOptionalBooleans(equipment, new[]
                 {
                     "autoReloadEmptyWeapons", "autoChargeMaintenance", "reactiveCellReplacement", "massPsychometryPrompt"
@@ -774,44 +809,85 @@ namespace QudAutopilot
                 || !ValidateOptionalIntegerRange(equipment, "chargeLowThreshold", 0, 100, out error)
                 || !ValidateOptionalIntegerRange(equipment, "chargeMinGain", 0, 100, out error)) return false;
 
-            if (!ValidateKnownProperties(tidy, "tidy", new[] { "autoTidyAfterPickup" }, out error)
-                || !ValidateOptionalBoolean(tidy, "autoTidyAfterPickup", out error)) return false;
+            string tidyField = version == 1 ? "autoTidyAfterPickup" : "autoTidyAfterZoneOrRest";
+            if (!ValidateKnownProperties(tidy, "tidy", new[] { tidyField }, out error)
+                || !ValidateRequiredProperties(tidy, "tidy", new[] { tidyField }, out error)
+                || !ValidateOptionalBoolean(tidy, tidyField, out error)) return false;
 
-            if (!ValidateKnownProperties(info, "info", new[]
+            string[] infoFields = version == 1
+                ? new[]
                 {
                     "localWikiItemAction", "bookImportanceMarkers", "dataDiskImportanceMarkers",
                     "liquidContainerImportanceMarkers", "lowCellImportanceMarkers", "importantTargetMarkers", "cookingIngredientHints"
-                }, out error)
+                }
+                : new[]
+                {
+                    "localWikiItemAction", "localWikiAllowUnidentified", "bookImportanceMarkers", "dataDiskImportanceMarkers",
+                    "liquidContainerImportanceMarkers", "lowCellImportanceMarkers", "importantTargetMarkers", "cookingIngredientHints"
+                };
+            if (!ValidateKnownProperties(info, "info", infoFields, out error)
+                || !ValidateRequiredProperties(info, "info", infoFields, out error)
                 || !ValidateOptionalBooleans(info, new[]
                 {
-                    "localWikiItemAction", "bookImportanceMarkers", "dataDiskImportanceMarkers",
+                    "localWikiItemAction", "localWikiAllowUnidentified", "bookImportanceMarkers", "dataDiskImportanceMarkers",
                     "liquidContainerImportanceMarkers", "lowCellImportanceMarkers", "importantTargetMarkers", "cookingIngredientHints"
                 }, out error)) return false;
 
-            if (!ValidateKnownProperties(explore, "explore", new[]
+            string[] exploreFields = version == 1
+                ? new[]
                 {
                     "autoDigging", "autoexploreIgnoreDistantHostiles", "autoexploreIgnoreDistantHostileRange",
                     "autoexploreStopReasonMessages", "autoexplorePrep", "autoexplorePrepReload",
                     "autoexplorePrepPickup", "autoexplorePrepInventoryHint"
-                }, out error)
+                }
+                : new[]
+                {
+                    "autoDigging", "autoDiggingContextExperimental", "autoexploreIgnoreDistantHostiles", "autoexploreIgnoreDistantHostileRange",
+                    "autoexploreStopReasonMessages", "autoexplorePrep", "autoexplorePrepReload",
+                    "autoexplorePrepPickup", "autoexplorePrepInventoryHint"
+                };
+            if (!ValidateKnownProperties(explore, "explore", exploreFields, out error)
+                || !ValidateRequiredProperties(explore, "explore", exploreFields, out error)
                 || !ValidateOptionalBooleans(explore, new[]
                 {
-                    "autoDigging", "autoexploreIgnoreDistantHostiles", "autoexploreStopReasonMessages",
+                    "autoDigging", "autoDiggingContextExperimental", "autoexploreIgnoreDistantHostiles", "autoexploreStopReasonMessages",
                     "autoexplorePrep", "autoexplorePrepReload", "autoexplorePrepPickup", "autoexplorePrepInventoryHint"
                 }, out error)
                 || !ValidateOptionalIntegerRange(explore, "autoexploreIgnoreDistantHostileRange", 1, 30, out error)) return false;
 
-            if (!ValidateKnownProperties(notes, "notesSafety", new[]
+            string[] notesFields = version == 1
+                ? new[]
                 {
                     "protectedStorage", "autoRecordProtectedStorage", "protectedStorageRadius",
                     "importantTargetJournalNotes", "locationNotes", "locationNoteRegional"
-                }, out error)
+                }
+                : new[] { "importantTargetJournalNotes", "locationNotes", "locationNoteRegional" };
+            if (!ValidateKnownProperties(notes, "notesSafety", notesFields, out error)
+                || !ValidateRequiredProperties(notes, "notesSafety", notesFields, out error)
                 || !ValidateOptionalBooleans(notes, new[]
                 {
                     "protectedStorage", "autoRecordProtectedStorage", "importantTargetJournalNotes", "locationNotes", "locationNoteRegional"
                 }, out error)
-                || !ValidateOptionalIntegerRange(notes, "protectedStorageRadius", 0, 10, out error)) return false;
+                || (version == 1 && !ValidateOptionalIntegerRange(notes, "protectedStorageRadius", 0, 10, out error))) return false;
 
+            return true;
+        }
+
+        private static bool ValidateRequiredProperties(
+            JObject obj,
+            string location,
+            string[] names,
+            out string error)
+        {
+            for (int i = 0; i < names.Length; i++)
+            {
+                if (GetValue(obj, names[i]) == null)
+                {
+                    error = location + " requires property '" + names[i] + "'.";
+                    return false;
+                }
+            }
+            error = null;
             return true;
         }
 
@@ -824,6 +900,7 @@ namespace QudAutopilot
                 return false;
             }
             if (!ValidateKnownProperties(whitelist, location, new[] { "blueprint", "bits", "minTier", "maxTier" }, out error)
+                || !ValidateRequiredProperties(whitelist, location, new[] { "blueprint", "bits", "minTier", "maxTier" }, out error)
                 || !ValidateOptionalStringArray(whitelist, "blueprint", false, out error)
                 || !ValidateOptionalStringArray(whitelist, "bits", false, out error)
                 || !ValidateOptionalIntegerRange(whitelist, "minTier", -1, 99, out error)
@@ -863,11 +940,18 @@ namespace QudAutopilot
 
         private static bool ValidateLiquids(JObject root, out string error)
         {
-            if (!ValidateKnownProperties(root, "liquids", new[]
+            string[] knownFields =
                 {
                     "version", "enabled", "notes", "includeLiquids", "excludeLiquids", "reserveDrams",
                     "fillLiquidFueledCells", "useEmptyContainers", "includeEquipment", "includeSocketedCells", "maxTransfersPerRun"
-                }, out error)
+                };
+            string[] requiredBehaviorFields =
+                {
+                    "enabled", "includeLiquids", "excludeLiquids", "reserveDrams",
+                    "fillLiquidFueledCells", "useEmptyContainers", "includeEquipment", "includeSocketedCells", "maxTransfersPerRun"
+                };
+            if (!ValidateKnownProperties(root, "liquids", knownFields, out error)
+                || !ValidateRequiredProperties(root, "liquids", requiredBehaviorFields, out error)
                 || !ValidateOptionalBoolean(root, "enabled", out error)
                 || !ValidateOptionalString(root, "notes", true, out error)
                 || !ValidateRequiredStringArray(root, "includeLiquids", true, out error)

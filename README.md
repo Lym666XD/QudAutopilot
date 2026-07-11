@@ -58,21 +58,20 @@ Tracked:
 
 - Source scripts.
 - XML command/options files.
-- Default rule templates in `Config/rules`.
+- Publish-time rule templates in `Config/rules` (no enabled personal item rules; liquids keeps documented manual defaults).
 - A read-only configuration-location pointer in `Config/README.zh-CN.md`.
 - Documentation.
 
-Ignored:
+Release hygiene:
 
-- `Logs/` and `Config/state/` legacy local data.
-- Retired `Config/rules/combat.json`.
+- `Logs/`, `Config/state/` and retired `Config/rules/combat.json` are deliberately **not** ignored: they must remain absent, so an accidental reintroduction is visible in `git status` before publishing. Exact migrated byte backups live under Local.
 - `.DS_Store`
 - `bin/`, `obj/`, `ModAssemblies/`
 - `*.dll`, `*.pdb`
 
 ## Next Work
 
-1. Finish master-gate and CommandEvent scope hardening.
+1. Verify the completed master-gate and CommandEvent scope hardening in a disposable save.
 2. Preserve vanilla autoget veto and repair pickup topology/action budgets.
 3. Replace hand-written inventory mutations with verified vanilla transaction paths or keep them safe-paused.
 4. Rebuild marker/wiki/Tidy/Auto-dig behavior under the documented safety decisions.

@@ -111,6 +111,10 @@ namespace QudAutopilot
 
         public static bool ShouldReactiveReload()
         {
+            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.ReactiveReload, XRL.The.Player))
+            {
+                return false;
+            }
             bool enabled = AutopilotOption.IsReloadModule && AutopilotOption.IsReactiveReload;
             if (enabled)
             {

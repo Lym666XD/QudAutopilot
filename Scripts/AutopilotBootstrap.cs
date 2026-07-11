@@ -11,12 +11,20 @@ namespace QudAutopilot
         [CallAfterGameLoaded]
         public static void OnGameLoaded()
         {
-            EnsureInitialized("game loaded");
+            if (!AutopilotFeatureGate.CanInitializeRuntime())
+            {
+                return;
+            }
+            EnsureInitialized("game loaded", false);
         }
 
-        public static void EnsureInitialized(string reason)
+        public static void EnsureInitialized(string reason, bool allowRecovery = false)
         {
             if (_initialized || _initializing)
+            {
+                return;
+            }
+            if (!AutopilotFeatureGate.CanInitializeRuntime() && !allowRecovery)
             {
                 return;
             }
@@ -31,13 +39,14 @@ namespace QudAutopilot
                 if (migration.CanInitializeDefaults)
                 {
                     AutopilotConfig.EnsureDefaultFiles(false);
+                    AutopilotLegacyOptionsMigration.RunOnce();
+                    _initialized = true;
+                    AutopilotLog.Info("Bootstrap complete.");
                 }
                 else
                 {
                     AutopilotLog.Warn("Default initialization withheld until migration confirmation/conflict is resolved.");
                 }
-                _initialized = true;
-                AutopilotLog.Info("Bootstrap complete.");
             }
             catch (System.Exception exception)
             {

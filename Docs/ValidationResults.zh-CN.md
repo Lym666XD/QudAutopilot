@@ -77,3 +77,38 @@
 | strict schema / builder / template 反射断言 | 全部 pass |
 
 尚未解除的边界：完成标记和现有 Local 配置必须在实际游戏 bootstrap 中读取一次；fresh-install 空目录与第二次迁移零变化仍要在 disposable 环境验证。
+
+Crash 边界：正常 TOCTOU 路径已使用确认指纹、immutable snapshot 和 post-snapshot backup 收口；但若 A 已应用、后到 B 已备份，进程又在完成标记落盘前崩溃，下次会安全地停在 A/B conflict，需要人工审阅。两份来源和目标均保留；当前不宣称 applied-snapshot journal 级 crash-idempotence。
+
+## Batch 2
+
+状态：实现与静态验证通过；总开关、patch 作用域、旧设置迁移和 UI 行为仍需游戏内验证。
+
+实现边界：
+
+- 新增统一 `AutopilotFeatureGate`；Options 尚未初始化时 fail closed，总开关关闭时 gameplay policy 全部拒绝，只保留明确的配置、诊断与清理 recovery 入口。
+- `CommandEvent.Send` 只 patch 当前 build 的两个最深 ref-bool overload；移除外层 wrapper patch，custom command 先路由，vanilla autoexplore/移动辅助随后按 feature gate 判断。
+- `ExtraHostilePerceptionEvent.Check` 只在 `AutoAct.IsAnyExploration()` 时应用；覆盖 autoexplore 及其嵌套 vanilla autoget，不扩散到独立 autoget、butcher 或 harvest。忽略时同步更新 `Hostile`、`PerceiveVerb`、`TreatAsVisible` 和 `__result`。
+- Reactive Reload、autocharge、TradeScreen、display markers、Local Wiki item action、location notes 和 important-target observation 的 reactive 入口补上统一 gate。
+- automation settings 升为 v2；Options 只继续承担 8 个 XML 中真实注册的全局项，行为开关由外部 settings 和主菜单管理。
+- 一次性 legacy Options migration 只迁移历史上确实由 Options 提供的 autoget hook、pickup 后拆解和 scrap-key 标准化三个显式值；捕获异常或非法值都不写完成标记、不改目标设置。其他退役隐藏值只记录，不覆盖外部 settings 权威。
+- legacy 文件迁移先对全部候选完成严格解析、目标 hash 冲突检查和内容寻址备份；任一候选失败时本轮不写 active target（诊断报告/备份除外）。确认操作绑定玩家刚看到的 pending-hash 指纹；phase 2 只从已验证 backup/immutable snapshot 写，并在每次写入前和完成标记前复核来源。确认快照写入后才出现的新字节会保留原文件、另做内容寻址 backup 并明确标为未应用；备份失败才拒写完成标记。已精确写入的目标可幂等续跑，目标内容不同则拒绝覆盖。
+- settings v1 到 v2 使用独立、可恢复的 schema migration；保存前检查来源 hash，外部文件在编辑期间变化或消失时拒绝覆盖。
+- Protected Storage 活跃实现、runtime hook、active path 和新文件创建已移除；旧命令只显示退役状态，旧文件只参与 migration/backup。
+- Local Wiki custom inventory command 在原版 handler 前消费，避免新增 `InventoryActionsQudAutopilot_LocalXmlWiki` 等物品属性；卸载准备会在 loaded scope 清理旧 footprint。
+
+静态/反射断言：
+
+| 断言 | 结果 |
+|---|---|
+| FeatureGate pre-init/master/recovery/player 边界 | pass |
+| recovery 与 gameplay command 分类 | pass |
+| CommandEvent 目标恰为两个 ref-bool overload | pass |
+| hostile 返回契约与阈值/追击/Brain 负例 | pass |
+| Protected Storage 活跃类型不存在 | pass |
+| Local Wiki handler 为 Prefix、无 Postfix | pass |
+| settings v2 与当前 Local 配置 strict schema | pass |
+| Roslyn 全 Scripts 编译 | exit 0，0 warning |
+| 反射/纯逻辑测试 | 83/83 pass |
+
+未验证：尚未启动 Caves of Qud；`master_switch_off` vanilla 对照、一次命令运行时计数、非 exploration AutoAct、Trade UI、现代/经典 inventory 返回以及旧 Options 首次迁移均保持 `not verified`。

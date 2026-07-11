@@ -1,7 +1,7 @@
 # Qud Autopilot 安全修复与重构方案
 
 - 更新日期：2026-07-11
-- 文档状态：实施中；Batch 0/0A 已提交，Batch 1 已实现并通过静态编译与当前主机迁移复核，游戏内待验证
+- 文档状态：实施中；Batch 0/0A/1 已提交，Batch 2 已实现并通过静态编译/反射断言，游戏内待验证
 - 基线提交：`90058f8 Simplify QudAutopilot documentation`
 - 方案分支：`audit/safety-refactor-plan`
 - 实施分支：`refactor/safety-hardening`
@@ -349,7 +349,7 @@ Qud Autopilot 的总体方向可以保留：运行时主要通过 Harmony、外�
 
 拟议修复：
 
-- 仅在 `AutoAct.IsExploration()` 或等价、经过本体验证的探索上下文启用。
+- 仅在 `AutoAct.IsAnyExploration()` 启用：包括 autoexplore 及其嵌套 vanilla autoget，不包括独立 autoget、butcher 或 harvest；实际 AutoAct 矩阵仍需游戏内验证。
 - 忽略敌人时同时设置 `ref __result=false`。
 - 将“远处且未追击”的判定封装为无副作用函数并单独测试 range 边界。
 

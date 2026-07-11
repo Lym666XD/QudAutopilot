@@ -27,8 +27,8 @@
 |---|---|---|
 | Batch 0 基线与测试骨架 | `implemented`；静态编译通过 | 永久测试 ID 已建立；旧自动改写 Milestones 逻辑已移除；基线 hash 已记录。已使用游戏 2.0.211.50 Managed 引用编译全部 Scripts；未运行 gameplay 测试。 |
 | Batch 0A 临时 P0 封锁 | `implemented`；静态编译通过 | 手写换电池、important-target note 创建和未验证 liquid transfer 已封锁；空 action/空 match 规则 fail closed。预览、Safe Stack 和既有 note 清理保留；仍需游戏内验证。 |
-| Batch 1 配置与默认规则 | `implemented`；静态编译/迁移复核通过，游戏内待验证 | 可变配置已迁到 `DataManager.LocalPath("QudAutopilot")`；严格 schema、immutable snapshot、原子写入、显式 LKG、逐字节备份和按 GameID state 已实现。当前 10 条 `ui_*` 规则及 settings 已在确认后保留到 Local；发布模板启用规则为 0。 |
-| Batch 2 总开关与 patch 作用域 | 待实施 | 单次 CommandEvent、真实 master gate、hostile scope、设置单一来源和 Protected Storage 退役。 |
+| Batch 1 配置与默认规则 | `implemented`；静态编译/迁移复核通过，游戏内待验证 | 可变配置已迁到 `DataManager.LocalPath("QudAutopilot")`；严格 schema、immutable snapshot、原子写入、显式 LKG、逐字节备份和按 GameID state 已实现。当前 10 条 `ui_*` 规则及 settings 已在确认后保留到 Local；发布物品 action 模板的个人启用规则为 0。 |
+| Batch 2 总开关与 patch 作用域 | `implemented`；静态编译/反射断言通过，游戏内待验证 | FeatureGate fail closed；CommandEvent 只 patch 两个最深 ref-bool overload；hostile filter 仅覆盖 autoexplore 及其嵌套 vanilla autoget；行为设置统一迁到 settings v2；迁移失败/冲突不写 active target；Protected Storage 活跃实现与 hook 已移除。 |
 | Batch 3 Pickup / Autoget | 待实施 | 保留 vanilla veto，修复 topology、动作预算和退出清理。 |
 | Batch 4 电池与液体事务 | 待实施 | 改用原版/已验证事务并证明异常路径守恒。 |
 | Batch 5 Markers / Zone Trade | 待实施 | 移除 display/note 递归，采用可靠 merchant、trainer、ritual 和 quest 信号。 |
@@ -46,10 +46,10 @@
 
 - 发布规则模板污染已在 Batch 1 清理；当前 Local 仍保留原有 10 条个人规则，fresh-install 游戏内行为待验证。
 - Autoget、Pickup、自动换电池和液体移动存在事务或 veto 风险。
-- CommandEvent、总开关和 hostile patch 作用域不正确。
+- CommandEvent、总开关和 hostile patch 已完成静态收口，但尚未用 vanilla baseline 做游戏内验证。
 - display marker / journal note 存在递归路径。
 - Zone Trade、trainer、ritual 和 quest marker 存在误判。
-- Local Wiki 对未鉴定物品的披露边界尚未实现用户 toggle。
+- Local Wiki 未鉴定物品 toggle 已进入 settings v2 和菜单，但 action/handler/renderer 三层披露边界尚未完成。
 - Footprint audit 是有限 loaded-scope 扫描，不能证明完整卸载安全。
 
 这些是已知审计结果，不得用旧的“已完成”清单覆盖。
@@ -67,6 +67,7 @@
 
 - 当前 footprint audit 不覆盖 unloaded zones，不能代替实际卸载测试。
 - 旧 no-mod `Player.log` 是历史 smoke 迹象，但没有覆盖新的永久卸载矩阵，因此不标 `verified`。
+- legacy migration 仍有一个极窄的双重故障窗口：确认快照 A 已写、后到来源 B 已备份，但进程在完成标记持久化前又崩溃时，下次会把 A/B fail-closed 为冲突并要求人工审阅。A、B 和目标均保留；本批不宣称完整 crash-idempotence，后续若要自动恢复需独立的 applied-snapshot journal。
 - Auto-dig contextual attack 没有已确认的安全 API，保持实验关闭。
 - Steam Deck 无测试环境。
 
@@ -80,6 +81,6 @@
 
 ## 下一验收门
 
-1. 完成 Batch 1 最终 diff/幂等性复核并提交。
-2. 实施 Batch 2 的 FeatureGate、CommandEvent 单次分派、hostile scope 和 Protected Storage 退役。
-3. 在代码批次稳定后用 disposable save 统一验证 Batch 0A/1/2，避免当前总开关为 `No` 时误判结果。
+1. 提交 Batch 2，并保留当前总开关为 `No`，直到 disposable-save 验证窗口。
+2. 按用户要求在 Batch 2 提交后停止，等待审阅和讨论；Batch 3 不自动开始。
+3. 后续经确认再实施 Batch 3 的 vanilla autoget veto、pickup topology、动作预算与退出清理，并在启动游戏前检查进程与测试存档边界。

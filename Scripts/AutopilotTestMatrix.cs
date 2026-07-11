@@ -218,26 +218,21 @@ namespace QudAutopilot
 
         private static void AppendFeatureSwitchRows(StringBuilder builder)
         {
-            builder.AppendLine("Key feature switches:");
+            AutopilotAutomationSettingsFile settings = AutopilotAutomationSettings.Current;
+            builder.AppendLine("Global Options and external behavior settings:");
             builder.AppendLine("- Enable Qud Autopilot: " + AutopilotOption.IsEnabled);
             builder.AppendLine("- Safe mode: " + AutopilotOption.IsSafeMode);
-            builder.AppendLine("- Disassembly: " + AutopilotOption.IsDisassembleModule);
-            builder.AppendLine("- Nearby pickup: " + AutopilotOption.IsPickupModule);
-            builder.AppendLine("- Zone pickup/browser: " + AutopilotOption.IsZonePickupModule);
-            builder.AppendLine("- Reload: " + AutopilotOption.IsReloadModule);
-            builder.AppendLine("- Charge: " + AutopilotOption.IsChargeModule);
-            builder.AppendLine("- Unload: " + AutopilotOption.IsUnloadModule);
-            builder.AppendLine("- Vendor junk: " + AutopilotOption.IsSellModule);
-            builder.AppendLine("- Trade buy: " + AutopilotOption.IsBuyModule);
-            builder.AppendLine("- Zone trade: " + AutopilotOption.IsZoneTradeModule);
-            builder.AppendLine("- Structured preview: " + AutopilotOption.IsStructuredPreviewModule);
-            builder.AppendLine("- Inventory advisor: " + AutopilotOption.IsInventoryAdvisorModule);
-            builder.AppendLine("- Liquids: " + AutopilotOption.IsLiquidsModule);
-            builder.AppendLine("- Blueprint/XML: " + AutopilotOption.IsBlueprintPanelModule);
-            builder.AppendLine("- Important targets: " + AutopilotOption.IsImportantTargetsModule);
-            builder.AppendLine("- Location notes: " + AutopilotOption.IsLocationNotesModule);
-            builder.AppendLine("- Journal important notes: " + AutopilotOption.IsImportantTargetJournalNotes + " (persistent vanilla journal notes)");
-            builder.AppendLine("- Journal location note: " + AutopilotOption.IsLocationNotes + " (persistent vanilla journal note)");
+            builder.AppendLine("- Vanilla autoget rule hook: " + settings.Pickup.HookVanillaAutoget);
+            builder.AppendLine("- Auto-disassemble after pickup: " + settings.Disassemble.AutoDisassembleAfterPickup);
+            builder.AppendLine("- Reactive reload: " + settings.Equipment.AutoReloadEmptyWeapons);
+            builder.AppendLine("- Auto charge maintenance: " + settings.Equipment.AutoChargeMaintenance);
+            builder.AppendLine("- Zone/rest auto tidy: " + settings.Tidy.AutoTidyAfterZoneOrRest);
+            builder.AppendLine("- Local wiki item action: " + settings.Info.LocalWikiItemAction);
+            builder.AppendLine("- Wiki unidentified spoiler: " + settings.Info.LocalWikiAllowUnidentified);
+            builder.AppendLine("- Important target markers: " + settings.Info.ImportantTargetMarkers);
+            builder.AppendLine("- Journal important notes: " + settings.NotesSafety.ImportantTargetJournalNotes + " (persistent vanilla journal notes)");
+            builder.AppendLine("- Journal location note: " + settings.NotesSafety.LocationNotes + " (persistent vanilla journal note)");
+            builder.AppendLine("- Auto digging: " + settings.Explore.AutoDigging);
             builder.AppendLine();
         }
 
@@ -383,7 +378,7 @@ namespace QudAutopilot
         {
             int choice = Popup.PickOption(
                 Title: "Qud Autopilot Test Matrix",
-                Intro: "Clear external test matrix records? This only edits Config/state/test_matrix.json.",
+                Intro: "Clear external test matrix records? This only edits Local/QudAutopilot/validation/test_matrix.json.",
                 Options: new string[] { "Cancel", "Clear records" });
             if (choice != 1)
             {

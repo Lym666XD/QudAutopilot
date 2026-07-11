@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using System.Text;
 using XRL.World;
+using XRL.World.Parts;
 
 namespace QudAutopilot
 {
@@ -7,6 +9,7 @@ namespace QudAutopilot
     {
         public static string Prepare(GameObject actor)
         {
+            int legacyWikiFootprintsCleaned = CleanupLoadedLegacyWikiFootprints(actor);
             AutopilotFootprintReport audit = AutopilotFootprintAudit.Run(actor);
 
             StringBuilder builder = new StringBuilder();
@@ -16,6 +19,7 @@ namespace QudAutopilot
             builder.AppendLine("- " + audit.Summary);
             builder.AppendLine("- Objects scanned: " + audit.ObjectsScanned);
             builder.AppendLine("- Findings: " + audit.Findings);
+            builder.AppendLine("- Legacy Local Wiki action footprints cleaned: " + legacyWikiFootprintsCleaned);
             builder.AppendLine();
 
             if (audit.Findings == 0)
@@ -28,7 +32,7 @@ namespace QudAutopilot
                 builder.AppendLine("1. Save the game from a stable non-combat state.");
                 builder.AppendLine("2. Quit to desktop.");
                 builder.AppendLine("3. Remove or disable the QudAutopilot mod folder.");
-                builder.AppendLine("4. Keep Config and Logs only if you want them for later reference.");
+                builder.AppendLine("4. Keep or remove Local/QudAutopilot configuration, logs, and backups as desired after the no-mod load test.");
             }
             else
             {
@@ -42,6 +46,66 @@ namespace QudAutopilot
             builder.AppendLine("Full audit:");
             builder.Append(audit.ToLogText());
             return builder.ToString();
+        }
+
+        private static int CleanupLoadedLegacyWikiFootprints(GameObject actor)
+        {
+            if (actor == null)
+            {
+                return 0;
+            }
+
+            int cleaned = 0;
+            Queue<GameObject> pending = new Queue<GameObject>();
+            HashSet<GameObject> visited = new HashSet<GameObject>();
+            pending.Enqueue(actor);
+
+            List<GameObject> carried = actor.GetInventoryDirectAndEquipment();
+            if (carried != null)
+            {
+                for (int i = 0; i < carried.Count; i++) pending.Enqueue(carried[i]);
+            }
+
+            Cell cell = actor.CurrentCell;
+            if (cell != null && cell.ParentZone != null)
+            {
+                List<GameObject> zoneObjects = cell.ParentZone.GetObjects();
+                for (int i = 0; i < zoneObjects.Count; i++) pending.Enqueue(zoneObjects[i]);
+            }
+
+            while (pending.Count > 0)
+            {
+                GameObject current = pending.Dequeue();
+                if (current == null || !visited.Add(current))
+                {
+                    continue;
+                }
+
+                if (AutopilotItemActions.HasLegacyFootprint(current))
+                {
+                    if (AutopilotItemActions.CleanupLegacyFootprint(current))
+                    {
+                        cleaned++;
+                    }
+                }
+
+                try
+                {
+                    Inventory inventory = current.GetPart<Inventory>();
+                    if (inventory == null)
+                    {
+                        continue;
+                    }
+                    List<GameObject> contents = inventory.GetObjectsDirect();
+                    for (int i = 0; i < contents.Count; i++) pending.Enqueue(contents[i]);
+                }
+                catch (System.Exception exception)
+                {
+                    AutopilotLog.Warn("Could not inspect nested inventory during uninstall cleanup: " + exception.Message);
+                }
+            }
+
+            return cleaned;
         }
     }
 }

@@ -16,6 +16,7 @@ namespace QudAutopilot
         private readonly bool StopOnHostiles;
         private State CurrentState;
         private int TotalPicked;
+        private bool GateClosed;
 
         public AutopilotPickupAction(GameObject actor, List<GameObject> targets, bool stopOnHostiles)
         {
@@ -46,14 +47,24 @@ namespace QudAutopilot
 
         public override bool CanComplete()
         {
+            if (!CanContinueGameplay())
+            {
+                GateClosed = true;
+                return true;
+            }
             PruneTargets();
             return Targets.Count == 0;
         }
 
         public override void Complete()
         {
+            ClearRuntimeState();
+            if (GateClosed || !CanContinueGameplay())
+            {
+                AutopilotLog.Info("Zone pickup stopped because the Qud Autopilot gameplay gate closed.");
+                return;
+            }
             MessageQueue.AddPlayerMessage("Qud Autopilot picked up all matching reachable items.");
-            The.Core.PlayerAvoid.Clear();
             AutopilotLog.Info("Zone pickup action complete.");
             AutopilotDisassembleTrigger.TryRunAfterPickup(Actor, "zone pickup", TotalPicked);
             AutopilotTidyPack.TryRunAfterPickup(Actor, "zone pickup", TotalPicked);
@@ -61,11 +72,18 @@ namespace QudAutopilot
 
         public override void End()
         {
-            CurrentState = State.None;
+            ClearRuntimeState();
         }
 
         public override bool Continue()
         {
+            if (!CanContinueGameplay())
+            {
+                GateClosed = true;
+                AutopilotLog.Info("Zone pickup interrupted because the Qud Autopilot gameplay gate closed.");
+                ClearRuntimeState();
+                return false;
+            }
             PruneTargets();
             if (Targets.Count == 0)
             {
@@ -122,6 +140,23 @@ namespace QudAutopilot
 
             AutoAct.Action = this;
             return true;
+        }
+
+        private bool CanContinueGameplay()
+        {
+            return AutopilotFeatureGate.CanRun(AutopilotFeature.Autoget, Actor);
+        }
+
+        private void ClearRuntimeState()
+        {
+            CurrentState = State.None;
+            try
+            {
+                The.Core?.PlayerAvoid?.Clear();
+            }
+            catch
+            {
+            }
         }
 
         private FindPath GetBestPath()
@@ -190,12 +225,6 @@ namespace QudAutopilot
             }
             if (target.IsImportant() || target.IsCreature || target.IsInStasis())
             {
-                return false;
-            }
-            string protectedReason;
-            if (AutopilotProtectedStorage.ShouldSkipPickup(target, out protectedReason))
-            {
-                AutopilotLog.Info("Zone pickup skipped protected storage target: " + protectedReason + " | " + AutopilotItemFacts.Describe(target));
                 return false;
             }
             string weightReason;

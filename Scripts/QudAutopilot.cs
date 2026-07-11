@@ -119,66 +119,71 @@ namespace QudAutopilot
         public const string AutoRecordProtectedStorage = "QudAutopilot_OptionAutoRecordProtectedStorage";
         public const string ProtectedStorageRadiusOption = "QudAutopilot_OptionProtectedStorageRadius";
 
-        public static bool IsEnabled => Options.GetOption(Enabled, "Yes").EqualsNoCase("Yes");
+        public static bool IsEnabled => AutopilotFeatureGate.IsMasterEnabled;
         public static bool IsSafeMode => Options.GetOption(SafeMode, "Yes").EqualsNoCase("Yes");
         public static bool IsVerbose => Options.GetOption(Verbose, "Yes").EqualsNoCase("Yes");
         public static bool IsDebugLogging => Options.GetOption(DebugLogging, "Yes").EqualsNoCase("Yes");
         public static bool IsUnityLogging => Options.GetOption(UnityLogging, "Yes").EqualsNoCase("Yes");
         public static bool IsDeduplicateLogMessages => Options.GetOption(DeduplicateLogMessages, "Yes").EqualsNoCase("Yes");
         public static bool IsTraceCommands => Options.GetOption(TraceCommands, "No").EqualsNoCase("Yes");
-        public static bool IsRuleEditorModule => Options.GetOption(RuleEditorModule, "Yes").EqualsNoCase("Yes");
-        public static bool IsDisassembleModule => Options.GetOption(DisassembleModule, "Yes").EqualsNoCase("Yes");
-        public static bool IsPickupModule => Options.GetOption(PickupModule, "Yes").EqualsNoCase("Yes");
-        public static bool IsZonePickupModule => Options.GetOption(ZonePickupModule, "Yes").EqualsNoCase("Yes");
-        public static bool IsReloadModule => Options.GetOption(ReloadModule, "Yes").EqualsNoCase("Yes");
-        public static bool IsChargeModule => Options.GetOption(ChargeModule, "Yes").EqualsNoCase("Yes");
-        public static bool IsUnloadModule => Options.GetOption(UnloadModule, "Yes").EqualsNoCase("Yes");
-        public static bool IsSellModule => Options.GetOption(SellModule, "Yes").EqualsNoCase("Yes");
-        public static bool IsBuyModule => Options.GetOption(BuyModule, "Yes").EqualsNoCase("Yes");
-        public static bool IsZoneTradeModule => Options.GetOption(ZoneTradeModule, "Yes").EqualsNoCase("Yes");
-        public static bool IsStructuredPreviewModule => Options.GetOption(StructuredPreviewModule, "Yes").EqualsNoCase("Yes");
-        public static bool IsInventoryAdvisorModule => Options.GetOption(InventoryAdvisorModule, "Yes").EqualsNoCase("Yes");
-        public static bool IsSafeStackModule => Options.GetOption(SafeStackModule, "Yes").EqualsNoCase("Yes");
-        public static bool IsLiquidsModule => Options.GetOption(LiquidsModule, "Yes").EqualsNoCase("Yes");
-        public static bool IsBlueprintPanelModule => Options.GetOption(BlueprintPanelModule, "Yes").EqualsNoCase("Yes");
-        public static bool IsPsychometryModule => AutopilotAutomationSettings.Current.Equipment.MassPsychometryPrompt;
-        public static bool IsImportantTargetsModule => Options.GetOption(ImportantTargetsModule, "Yes").EqualsNoCase("Yes");
-        public static bool IsLocationNotesModule => Options.GetOption(LocationNotesModule, "Yes").EqualsNoCase("Yes");
-        public static bool IsTestMatrixModule => Options.GetOption(TestMatrixModule, "Yes").EqualsNoCase("Yes");
-        public static bool IsReactiveReload => AutopilotAutomationSettings.Current.Equipment.AutoReloadEmptyWeapons;
-        public static bool IsAutoDisassembleAfterPickup => Options.GetOption(AutoDisassembleAfterPickup, "No").EqualsNoCase("Yes");
-        public static bool IsHookAutoget => Options.GetOption(HookAutoget, "Yes").EqualsNoCase("Yes");
-        public static bool IsNormalizeScrapToggleKeys => Options.GetOption(NormalizeScrapToggleKeys, "Yes").EqualsNoCase("Yes");
+        public static bool IsRuleEditorModule => true;
+        public static bool IsDisassembleModule => true;
+        public static bool IsPickupModule => true;
+        public static bool IsZonePickupModule => true;
+        public static bool IsReloadModule => true;
+        public static bool IsChargeModule => true;
+        public static bool IsUnloadModule => true;
+        public static bool IsSellModule => true;
+        public static bool IsBuyModule => true;
+        public static bool IsZoneTradeModule => true;
+        public static bool IsStructuredPreviewModule => true;
+        public static bool IsInventoryAdvisorModule => true;
+        public static bool IsSafeStackModule => true;
+        public static bool IsLiquidsModule => true;
+        public static bool IsBlueprintPanelModule => true;
+        public static bool IsPsychometryModule => IsEnabled && AutopilotAutomationSettings.Current.Equipment.MassPsychometryPrompt;
+        public static bool IsImportantTargetsModule => true;
+        public static bool IsLocationNotesModule => true;
+        public static bool IsTestMatrixModule => true;
+        public static bool IsReactiveReload => IsEnabled && AutopilotAutomationSettings.Current.Equipment.AutoReloadEmptyWeapons;
+        public static bool IsAutoDisassembleAfterPickup => IsEnabled
+            && AutopilotLegacyOptionsMigration.IsReadyForOptionsSourcedBehavior()
+            && AutopilotAutomationSettings.Current.Disassemble.AutoDisassembleAfterPickup;
+        public static bool IsHookAutoget => IsEnabled
+            && AutopilotLegacyOptionsMigration.IsReadyForOptionsSourcedBehavior()
+            && AutopilotAutomationSettings.Current.Pickup.HookVanillaAutoget;
+        public static bool IsNormalizeScrapToggleKeys => IsEnabled
+            && AutopilotLegacyOptionsMigration.IsReadyForOptionsSourcedBehavior()
+            && AutopilotAutomationSettings.Current.Disassemble.NormalizeScrapToggleKeys;
         public static bool IsDisplayMarkers => true;
-        public static bool IsBookMarkers => AutopilotAutomationSettings.Current.Info.BookImportanceMarkers;
-        public static bool IsDataDiskMarkers => AutopilotAutomationSettings.Current.Info.DataDiskImportanceMarkers;
-        public static bool IsLiquidContainerMarkers => AutopilotAutomationSettings.Current.Info.LiquidContainerImportanceMarkers;
-        public static bool IsLowCellMarkers => AutopilotAutomationSettings.Current.Info.LowCellImportanceMarkers;
-        public static bool IsImportantTargetMarkers => AutopilotAutomationSettings.Current.Info.ImportantTargetMarkers;
-        public static bool IsLocalXmlItemAction => AutopilotAutomationSettings.Current.Info.LocalWikiItemAction;
-        public static bool IsCookingIngredientHints => AutopilotAutomationSettings.Current.Info.CookingIngredientHints;
-        public static bool IsImportantTargetJournalNotes => AutopilotAutomationSettings.Current.NotesSafety.ImportantTargetJournalNotes;
-        public static bool IsLocationNotes => AutopilotAutomationSettings.Current.NotesSafety.LocationNotes;
-        public static bool IsLocationNoteRegional => AutopilotAutomationSettings.Current.NotesSafety.LocationNoteRegional;
-        public static bool IsAutoDigging => AutopilotAutomationSettings.Current.Explore.AutoDigging;
-        public static bool IsAutoexploreIgnoreDistantHostiles => AutopilotAutomationSettings.Current.Explore.AutoexploreIgnoreDistantHostiles;
-        public static bool IsAutoexploreStopReasonMessages => AutopilotAutomationSettings.Current.Explore.AutoexploreStopReasonMessages;
-        public static bool IsAutoexplorePrep => AutopilotAutomationSettings.Current.Explore.AutoexplorePrep;
-        public static bool IsAutoexplorePrepReload => AutopilotAutomationSettings.Current.Explore.AutoexplorePrepReload;
-        public static bool IsAutoexplorePrepPickup => AutopilotAutomationSettings.Current.Explore.AutoexplorePrepPickup;
-        public static bool IsAutoexplorePrepInventoryHint => AutopilotAutomationSettings.Current.Explore.AutoexplorePrepInventoryHint;
-        public static bool IsProtectedStorage => AutopilotAutomationSettings.Current.NotesSafety.ProtectedStorage;
-        public static bool IsAutoRecordProtectedStorage => AutopilotAutomationSettings.Current.NotesSafety.AutoRecordProtectedStorage;
-        public static string CopperWireAutogetMode => Options.GetOption(CopperWireMode, "With Quest");
-        public static int CopperWireAutogetMinLength => GetIntOption(CopperWireMinLength, 10);
-        public static int ChargeLowThreshold => 1;
-        public static int ChargeMinGain => 1;
-        public static int ProtectedStorageRadius => AutopilotAutomationSettings.Current.NotesSafety.ProtectedStorageRadius;
+        public static bool IsBookMarkers => IsEnabled && AutopilotAutomationSettings.Current.Info.BookImportanceMarkers;
+        public static bool IsDataDiskMarkers => IsEnabled && AutopilotAutomationSettings.Current.Info.DataDiskImportanceMarkers;
+        public static bool IsLiquidContainerMarkers => IsEnabled && AutopilotAutomationSettings.Current.Info.LiquidContainerImportanceMarkers;
+        public static bool IsLowCellMarkers => IsEnabled && AutopilotAutomationSettings.Current.Info.LowCellImportanceMarkers;
+        public static bool IsImportantTargetMarkers => IsEnabled && AutopilotAutomationSettings.Current.Info.ImportantTargetMarkers;
+        public static bool IsLocalXmlItemAction => IsEnabled && AutopilotAutomationSettings.Current.Info.LocalWikiItemAction;
+        public static bool IsLocalWikiAllowUnidentified => IsEnabled && AutopilotAutomationSettings.Current.Info.LocalWikiAllowUnidentified;
+        public static bool IsCookingIngredientHints => IsEnabled && AutopilotAutomationSettings.Current.Info.CookingIngredientHints;
+        public static bool IsImportantTargetJournalNotes => IsEnabled && AutopilotAutomationSettings.Current.NotesSafety.ImportantTargetJournalNotes;
+        public static bool IsLocationNotes => IsEnabled && AutopilotAutomationSettings.Current.NotesSafety.LocationNotes;
+        public static bool IsLocationNoteRegional => IsEnabled && AutopilotAutomationSettings.Current.NotesSafety.LocationNoteRegional;
+        public static bool IsAutoDigging => IsEnabled && AutopilotAutomationSettings.Current.Explore.AutoDigging;
+        public static bool IsAutoexploreIgnoreDistantHostiles => IsEnabled && AutopilotAutomationSettings.Current.Explore.AutoexploreIgnoreDistantHostiles;
+        public static bool IsAutoexploreStopReasonMessages => IsEnabled && AutopilotAutomationSettings.Current.Explore.AutoexploreStopReasonMessages;
+        public static bool IsAutoexplorePrep => IsEnabled && AutopilotAutomationSettings.Current.Explore.AutoexplorePrep;
+        public static bool IsAutoexplorePrepReload => IsEnabled && AutopilotAutomationSettings.Current.Explore.AutoexplorePrepReload;
+        public static bool IsAutoexplorePrepPickup => IsEnabled && AutopilotAutomationSettings.Current.Explore.AutoexplorePrepPickup;
+        public static bool IsAutoexplorePrepInventoryHint => IsEnabled && AutopilotAutomationSettings.Current.Explore.AutoexplorePrepInventoryHint;
+        public static string CopperWireAutogetMode => "Never";
+        public static int CopperWireAutogetMinLength => int.MaxValue;
+        public static int ChargeLowThreshold => AutopilotAutomationSettings.Current.Equipment.ChargeLowThreshold;
+        public static int ChargeMinGain => AutopilotAutomationSettings.Current.Equipment.ChargeMinGain;
         public static int SafetyScanRange => GetIntOption(SafetyRange, 30);
         public static int AutoexploreIgnoreDistantHostileRange => AutopilotAutomationSettings.Current.Explore.AutoexploreIgnoreDistantHostileRange;
-        public static bool IsAutoChargeMaintenance => AutopilotAutomationSettings.Current.Equipment.AutoChargeMaintenance;
-        public static bool IsReactiveCellReplacement => AutopilotAutomationSettings.Current.Equipment.ReactiveCellReplacement;
-        public static bool IsAutoTidyAfterPickup => AutopilotAutomationSettings.Current.Tidy.AutoTidyAfterPickup;
+        public static bool IsAutoChargeMaintenance => IsEnabled && AutopilotAutomationSettings.Current.Equipment.AutoChargeMaintenance;
+        public static bool IsReactiveCellReplacement => IsEnabled && AutopilotAutomationSettings.Current.Equipment.ReactiveCellReplacement;
+        public static bool IsAutoTidyAfterPickup => false;
+        public static bool IsAutoTidyAfterZoneOrRest => IsEnabled && AutopilotAutomationSettings.Current.Tidy.AutoTidyAfterZoneOrRest;
 
         private static int GetIntOption(string id, int defaultValue)
         {
@@ -200,6 +205,21 @@ namespace QudAutopilot
                 return false;
             }
 
+            if (command.StartsWith("QudAutopilot_", StringComparison.Ordinal))
+            {
+                AutopilotFeature gateFeature = IsRecoveryCommand(command)
+                    ? RecoveryFeatureForCommand(command)
+                    : AutopilotFeature.GameplayCommand;
+                if (!AutopilotFeatureGate.CanRun(gateFeature, actor))
+                {
+                    if (AutopilotFeatureGate.OptionsReady)
+                    {
+                        MessageQueue.AddPlayerMessage("Qud Autopilot gameplay is disabled by the master switch.");
+                    }
+                    return true;
+                }
+            }
+
             switch (command)
             {
                 case AutopilotCommands.OpenMenu:
@@ -215,16 +235,16 @@ namespace QudAutopilot
                     Execute(command, actor, SelectProfile);
                     return true;
                 case AutopilotCommands.RuleEditor:
-                    ExecuteFeature(command, actor, AutopilotOption.IsRuleEditorModule, "rule editor", RuleEditor);
+                    Execute(command, actor, RuleEditor);
                     return true;
                 case AutopilotCommands.ProtectedStorage:
-                    ExecuteFeature(command, actor, AutopilotOption.IsProtectedStorage, "protected storage", ManageProtectedStorage);
+                    Execute(command, actor, ShowProtectedStorageRetired);
                     return true;
                 case AutopilotCommands.ImportantTargets:
-                    ExecuteFeature(command, actor, AutopilotOption.IsImportantTargetsModule, "important targets", ManageImportantTargets);
+                    Execute(command, actor, ManageImportantTargets);
                     return true;
                 case AutopilotCommands.LocationNotes:
-                    ExecuteFeature(command, actor, AutopilotOption.IsLocationNotesModule, "location notes", ManageLocationNotes);
+                    Execute(command, actor, ManageLocationNotes);
                     return true;
                 case AutopilotCommands.SafetyReport:
                     Execute(command, actor, ShowSafetyReport);
@@ -242,7 +262,7 @@ namespace QudAutopilot
                     Execute(command, actor, ClearLog);
                     return true;
                 case AutopilotCommands.TestMatrix:
-                    ExecuteFeature(command, actor, AutopilotOption.IsTestMatrixModule, "test matrix helper", ShowTestMatrix);
+                    Execute(command, actor, ShowTestMatrix);
                     return true;
                 case AutopilotCommands.DumpInventoryFacts:
                     Execute(command, actor, DumpInventoryFacts);
@@ -340,7 +360,7 @@ namespace QudAutopilot
         {
             try
             {
-                AutopilotBootstrap.EnsureInitialized("command " + command);
+                AutopilotBootstrap.EnsureInitialized("command " + command, IsRecoveryCommand(command));
                 if (AutopilotOption.IsTraceCommands)
                 {
                     AutopilotLog.Debug("Handling command: " + command);
@@ -361,15 +381,61 @@ namespace QudAutopilot
 
         private static void RunFeatureAction(GameObject actor, bool enabled, string featureName, Action<GameObject> action, string command = null)
         {
-            if (!enabled)
+            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.GameplayCommand, actor, enabled))
             {
-                string message = "Qud Autopilot " + featureName + " module is disabled in options.";
+                string message = "Qud Autopilot " + featureName + " is disabled by the master switch or feature setting.";
                 AutopilotLog.Info(message + (string.IsNullOrEmpty(command) ? string.Empty : " Command skipped: " + command));
                 MessageQueue.AddPlayerMessage(message);
                 return;
             }
 
             action(actor);
+        }
+
+        internal static bool IsRecoveryCommand(string command)
+        {
+            switch (command)
+            {
+                case AutopilotCommands.OpenMenu:
+                case AutopilotCommands.ShowStatus:
+                case AutopilotCommands.InitializeConfig:
+                case AutopilotCommands.SelectProfile:
+                case AutopilotCommands.RuleEditor:
+                case AutopilotCommands.ProtectedStorage:
+                case AutopilotCommands.ImportantTargets:
+                case AutopilotCommands.LocationNotes:
+                case AutopilotCommands.SafetyReport:
+                case AutopilotCommands.AuditFootprint:
+                case AutopilotCommands.PrepareUninstall:
+                case AutopilotCommands.ShowLogPath:
+                case AutopilotCommands.ClearLog:
+                case AutopilotCommands.TestMatrix:
+                case AutopilotCommands.DumpInventoryFacts:
+                case AutopilotCommands.DebugDump:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private static AutopilotFeature RecoveryFeatureForCommand(string command)
+        {
+            switch (command)
+            {
+                case AutopilotCommands.PrepareUninstall:
+                case AutopilotCommands.ClearLog:
+                    return AutopilotFeature.Cleanup;
+                case AutopilotCommands.ShowStatus:
+                case AutopilotCommands.SafetyReport:
+                case AutopilotCommands.AuditFootprint:
+                case AutopilotCommands.ShowLogPath:
+                case AutopilotCommands.TestMatrix:
+                case AutopilotCommands.DumpInventoryFacts:
+                case AutopilotCommands.DebugDump:
+                    return AutopilotFeature.Diagnostic;
+                default:
+                    return AutopilotFeature.Configuration;
+            }
         }
 
         private static string CheckBox(bool value)
@@ -443,8 +509,8 @@ namespace QudAutopilot
                 {
                     "Show status",
                     "Show automation settings",
-                    "Initialize/check config",
                     "Review/approve pending legacy migration",
+                    "Initialize/check config",
                     "Select rule profile",
                     "Create rule from item",
                     "Show config/log paths",
@@ -461,16 +527,16 @@ namespace QudAutopilot
                     ShowAutomationSettings(actor);
                     break;
                 case 2:
-                    InitializeConfig(actor);
+                    ReviewLegacyMigration(actor);
                     break;
                 case 3:
-                    ReviewLegacyMigration(actor);
+                    InitializeConfig(actor);
                     break;
                 case 4:
                     SelectProfile(actor);
                     break;
                 case 5:
-                    RunFeatureAction(actor, AutopilotOption.IsRuleEditorModule, "rule editor", RuleEditor);
+                    RuleEditor(actor);
                     break;
                 case 6:
                     ShowLogPath(actor);
@@ -486,10 +552,11 @@ namespace QudAutopilot
             AutopilotPickupAutomationSettings settings = AutopilotAutomationSettings.Current.Pickup;
             int choice = Popup.PickOption(
                 Title: "Qud Autopilot: Pickup / Zone Loot",
-                Intro: "Simple pickup settings are external JSON. Module on/off switches remain in Options.",
+                Intro: "Pickup behavior comes from the validated external automation settings.",
                 Options: new string[]
                 {
                     "Edit pickup whitelist",
+                    "Toggle vanilla autoget rule hook: " + (settings.HookVanillaAutoget ? "Yes" : "No"),
                     "Toggle pickup player-dropped items: " + (settings.PickupPlayerDropped ? "Yes" : "No"),
                     "Toggle pickup liquid containers: " + (settings.PickupLiquidContainers ? "Yes" : "No"),
                     "Set pickup overweight allowance: " + settings.OverweightAllowance.ToString("0.###"),
@@ -508,30 +575,33 @@ namespace QudAutopilot
                     AutopilotAutomationSettings.EditPickupWhitelist();
                     break;
                 case 1:
-                    AutopilotAutomationSettings.TogglePickupPlayerDropped();
+                    AutopilotAutomationSettings.ToggleHookVanillaAutoget();
                     break;
                 case 2:
-                    AutopilotAutomationSettings.TogglePickupLiquidContainers();
+                    AutopilotAutomationSettings.TogglePickupPlayerDropped();
                     break;
                 case 3:
-                    AutopilotAutomationSettings.SetPickupOverweightAllowance();
+                    AutopilotAutomationSettings.TogglePickupLiquidContainers();
                     break;
                 case 4:
-                    RunFeatureAction(actor, AutopilotOption.IsPickupModule, "nearby pickup", PreviewPickup);
+                    AutopilotAutomationSettings.SetPickupOverweightAllowance();
                     break;
                 case 5:
-                    RunFeatureAction(actor, AutopilotOption.IsPickupModule, "nearby pickup", RunPickup);
+                    RunFeatureAction(actor, AutopilotOption.IsPickupModule, "nearby pickup", PreviewPickup);
                     break;
                 case 6:
-                    RunFeatureAction(actor, AutopilotOption.IsZonePickupModule, "zone pickup", PreviewZonePickup);
+                    RunFeatureAction(actor, AutopilotOption.IsPickupModule, "nearby pickup", RunPickup);
                     break;
                 case 7:
-                    RunFeatureAction(actor, AutopilotOption.IsZonePickupModule, "zone pickup", RunZonePickup);
+                    RunFeatureAction(actor, AutopilotOption.IsZonePickupModule, "zone pickup", PreviewZonePickup);
                     break;
                 case 8:
-                    RunFeatureAction(actor, AutopilotOption.IsZonePickupModule, "zone loot browser", BrowseZoneLoot);
+                    RunFeatureAction(actor, AutopilotOption.IsZonePickupModule, "zone pickup", RunZonePickup);
                     break;
                 case 9:
+                    RunFeatureAction(actor, AutopilotOption.IsZonePickupModule, "zone loot browser", BrowseZoneLoot);
+                    break;
+                case 10:
                     RunFeatureAction(actor, AutopilotOption.IsRuleEditorModule, "rule editor", RuleEditor);
                     break;
             }
@@ -547,6 +617,8 @@ namespace QudAutopilot
                 {
                     "Edit disassembly whitelist",
                     "Toggle disassemble player-crafted items: " + (settings.DisassemblePlayerCrafted ? "Yes" : "No"),
+                    "Toggle auto-disassemble after pickup: " + (settings.AutoDisassembleAfterPickup ? "Yes" : "No"),
+                    "Toggle scrap-key normalization: " + (settings.NormalizeScrapToggleKeys ? "Yes" : "No"),
                     "Preview disassembly",
                     "Run disassembly",
                     "Create rule from item",
@@ -562,12 +634,18 @@ namespace QudAutopilot
                     AutopilotAutomationSettings.ToggleDisassemblePlayerCrafted();
                     break;
                 case 2:
-                    RunFeatureAction(actor, AutopilotOption.IsDisassembleModule, "disassembly", PreviewDisassemble);
+                    AutopilotAutomationSettings.ToggleAutoDisassembleAfterPickup();
                     break;
                 case 3:
-                    RunFeatureAction(actor, AutopilotOption.IsDisassembleModule, "disassembly", RunDisassemble);
+                    AutopilotAutomationSettings.ToggleNormalizeScrapToggleKeys();
                     break;
                 case 4:
+                    RunFeatureAction(actor, AutopilotOption.IsDisassembleModule, "disassembly", PreviewDisassemble);
+                    break;
+                case 5:
+                    RunFeatureAction(actor, AutopilotOption.IsDisassembleModule, "disassembly", RunDisassemble);
+                    break;
+                case 6:
                     RunFeatureAction(actor, AutopilotOption.IsRuleEditorModule, "rule editor", RuleEditor);
                     break;
             }
@@ -646,6 +724,8 @@ namespace QudAutopilot
                         CheckBox(settings.AutoReloadEmptyWeapons) + "Auto reload empty weapons",
                         "Run reload once",
                         CheckBox(settings.AutoChargeMaintenance) + "Auto charge maintenance",
+                        "Set low charge threshold: " + settings.ChargeLowThreshold + "%",
+                        "Set minimum replacement gain: " + settings.ChargeMinGain + "%",
                         "Run charge maintenance once",
                         CheckBox(settings.ReactiveCellReplacement) + "Reactive cell replacement",
                         "Run empty/missing cell replacement once",
@@ -666,18 +746,24 @@ namespace QudAutopilot
                         AutopilotAutomationSettings.ToggleAutoChargeMaintenance();
                         continue;
                     case 3:
-                        RunFeatureAction(actor, AutopilotOption.IsChargeModule, "charge", RunCharge);
+                        AutopilotAutomationSettings.SetChargeLowThreshold();
                         continue;
                     case 4:
-                        AutopilotAutomationSettings.ToggleReactiveCellReplacement();
+                        AutopilotAutomationSettings.SetChargeMinGain();
                         continue;
                     case 5:
-                        RunFeatureAction(actor, AutopilotOption.IsChargeModule, "cell replacement", RunChargeMissingOrEmpty);
+                        RunFeatureAction(actor, AutopilotOption.IsChargeModule, "charge", RunCharge);
                         continue;
                     case 6:
-                        RunFeatureAction(actor, AutopilotOption.IsUnloadModule, "unload", RunUnload);
+                        AutopilotAutomationSettings.ToggleReactiveCellReplacement();
                         continue;
                     case 7:
+                        RunFeatureAction(actor, AutopilotOption.IsChargeModule, "cell replacement", RunChargeMissingOrEmpty);
+                        continue;
+                    case 8:
+                        RunFeatureAction(actor, AutopilotOption.IsUnloadModule, "unload", RunUnload);
+                        continue;
+                    case 9:
                         AutopilotAutomationSettings.ToggleMassPsychometryPrompt();
                         continue;
                     default:
@@ -696,7 +782,7 @@ namespace QudAutopilot
                     Intro: "Runs liquid consolidation, then conservative same-item restacking. Detailed preview is written to the log.",
                     Options: new string[]
                     {
-                        CheckBox(settings.AutoTidyAfterPickup) + "Auto tidy after Qud Autopilot pickup",
+                        CheckBox(settings.AutoTidyAfterZoneOrRest) + "Auto tidy after zone change or rest",
                         "Run tidy pack once",
                         "Back"
                     });
@@ -704,10 +790,10 @@ namespace QudAutopilot
                 switch (choice)
                 {
                     case 0:
-                        AutopilotAutomationSettings.ToggleAutoTidyAfterPickup();
+                        AutopilotAutomationSettings.ToggleAutoTidyAfterZoneOrRest();
                         continue;
                     case 1:
-                        AutopilotTidyPack.RunManual(actor);
+                        RunFeatureAction(actor, true, "tidy pack", AutopilotTidyPack.RunManual);
                         continue;
                     default:
                         return;
@@ -726,6 +812,7 @@ namespace QudAutopilot
                     Options: new string[]
                     {
                         CheckBox(settings.LocalWikiItemAction) + "Local wiki/XML item action",
+                        CheckBox(settings.LocalWikiAllowUnidentified) + "Allow full wiki/XML for unidentified items (spoiler)",
                         CheckBox(settings.BookImportanceMarkers) + "Unread book marker",
                         CheckBox(settings.DataDiskImportanceMarkers) + "Unlearned data disk marker",
                         CheckBox(settings.LowCellImportanceMarkers) + "Low cell marker",
@@ -744,31 +831,34 @@ namespace QudAutopilot
                         AutopilotAutomationSettings.ToggleLocalWikiItemAction();
                         continue;
                     case 1:
-                        AutopilotAutomationSettings.ToggleBookImportanceMarkers();
+                        AutopilotAutomationSettings.ToggleLocalWikiAllowUnidentified();
                         continue;
                     case 2:
-                        AutopilotAutomationSettings.ToggleDataDiskImportanceMarkers();
+                        AutopilotAutomationSettings.ToggleBookImportanceMarkers();
                         continue;
                     case 3:
-                        AutopilotAutomationSettings.ToggleLowCellImportanceMarkers();
+                        AutopilotAutomationSettings.ToggleDataDiskImportanceMarkers();
                         continue;
                     case 4:
-                        AutopilotAutomationSettings.ToggleImportantTargetMarkers();
+                        AutopilotAutomationSettings.ToggleLowCellImportanceMarkers();
                         continue;
                     case 5:
-                        AutopilotAutomationSettings.ToggleCookingIngredientHints();
+                        AutopilotAutomationSettings.ToggleImportantTargetMarkers();
                         continue;
                     case 6:
-                        RunFeatureAction(actor, AutopilotOption.IsBlueprintPanelModule, "blueprint panel", ShowBlueprintPanel);
+                        AutopilotAutomationSettings.ToggleCookingIngredientHints();
                         continue;
                     case 7:
-                        RunFeatureAction(actor, AutopilotOption.IsStructuredPreviewModule, "structured preview", BrowseStructuredPreview);
+                        RunFeatureAction(actor, AutopilotOption.IsBlueprintPanelModule, "blueprint panel", ShowBlueprintPanel);
                         continue;
                     case 8:
-                        DumpInventoryFacts(actor);
+                        RunFeatureAction(actor, AutopilotOption.IsStructuredPreviewModule, "structured preview", BrowseStructuredPreview);
                         continue;
                     case 9:
-                        RunFeatureAction(actor, AutopilotOption.IsImportantTargetsModule, "important targets", ManageImportantTargets);
+                        DumpInventoryFacts(actor);
+                        continue;
+                    case 10:
+                        ManageImportantTargets(actor);
                         continue;
                     default:
                         return;
@@ -833,7 +923,7 @@ namespace QudAutopilot
         {
             int choice = Popup.PickOption(
                 Title: "Qud Autopilot: Notes / Safety",
-                Intro: "Journal-note features write vanilla journal notes only when their Options switches are enabled.",
+                Intro: "Journal-note features write vanilla journal notes only when their external automation settings are enabled.",
                 Options: new string[]
                 {
                     "Safety report",
@@ -848,10 +938,10 @@ namespace QudAutopilot
                     ShowSafetyReport(actor);
                     break;
                 case 1:
-                    RunFeatureAction(actor, AutopilotOption.IsImportantTargetsModule, "important targets", ManageImportantTargets);
+                    ManageImportantTargets(actor);
                     break;
                 case 2:
-                    RunFeatureAction(actor, AutopilotOption.IsLocationNotesModule, "location notes", ManageLocationNotes);
+                    ManageLocationNotes(actor);
                     break;
             }
         }
@@ -874,7 +964,7 @@ namespace QudAutopilot
             switch (choice)
             {
                 case 0:
-                    RunFeatureAction(actor, AutopilotOption.IsTestMatrixModule, "test matrix helper", ShowTestMatrix);
+                    ShowTestMatrix(actor);
                     break;
                 case 1:
                     DebugDump(actor);
@@ -915,6 +1005,12 @@ namespace QudAutopilot
 
         private static void InitializeConfig(GameObject actor)
         {
+            AutopilotConfigMigrationResult migration = AutopilotConfigMigration.RunStartupMigration();
+            if (!migration.CanInitializeDefaults)
+            {
+                Popup.Show("Configuration initialization is withheld until legacy migration is resolved.\n\n" + migration.BuildSummary());
+                return;
+            }
             int written = AutopilotConfig.EnsureDefaultFiles(false);
             AutopilotLog.Info(AutopilotConfig.BuildSummary());
             MessageQueue.AddPlayerMessage("Qud Autopilot config checked. Missing files created: " + written + ". Log: " + AutopilotPaths.LogFile);
@@ -925,6 +1021,7 @@ namespace QudAutopilot
             AutopilotConfigMigrationResult current = AutopilotConfigMigration.RunStartupMigration();
             if (current.Completed)
             {
+                AutopilotBootstrap.EnsureInitialized("legacy migration already complete", true);
                 Popup.Show("Legacy migration is complete.\n\n" + current.BuildSummary());
                 return;
             }
@@ -949,8 +1046,16 @@ namespace QudAutopilot
                 return;
             }
 
-            AutopilotConfigMigrationResult approved = AutopilotConfigMigration.ApprovePendingMigration();
-            Popup.Show(approved.BuildSummary());
+            AutopilotConfigMigrationResult approved = AutopilotConfigMigration.ApprovePendingMigration(
+                current.PendingApprovalFingerprint);
+            if (approved.Completed)
+            {
+                AutopilotBootstrap.EnsureInitialized("legacy migration approved", true);
+            }
+            Popup.Show((approved.ApprovalSnapshotChanged
+                ? "Legacy sources changed after the report was shown. Nothing new was approved; review the refreshed exact hashes before trying again.\n\n"
+                : string.Empty)
+                + approved.BuildSummary());
         }
 
         private static void SelectProfile(GameObject actor)
@@ -965,9 +1070,9 @@ namespace QudAutopilot
             AutopilotRuleEditor.Show(actor);
         }
 
-        private static void ManageProtectedStorage(GameObject actor)
+        private static void ShowProtectedStorageRetired(GameObject actor)
         {
-            AutopilotProtectedStorage.Manage(actor);
+            Popup.Show("Protected Storage is retired and has no active runtime hook. Legacy files are backup-only and are not recreated.");
         }
 
         private static void ManageImportantTargets(GameObject actor)
@@ -1032,10 +1137,10 @@ namespace QudAutopilot
             builder.AppendLine("- unload: " + AutopilotPaths.UnloadRulesFile);
             builder.AppendLine("- charge: " + AutopilotPaths.ChargeRulesFile);
             builder.AppendLine("- liquids: " + AutopilotPaths.LiquidRulesFile);
-            builder.AppendLine("- combat: " + AutopilotPaths.CombatRulesFile);
+            builder.AppendLine("- combat: retired; no active file");
             builder.AppendLine("- automation settings: " + AutopilotPaths.AutomationSettingsFile);
             builder.AppendLine("- profile: " + AutopilotPaths.ProfileFile);
-            builder.AppendLine("- protected storage: " + AutopilotPaths.ProtectedStorageFile);
+            builder.AppendLine("- protected storage: retired; legacy backup only");
             builder.AppendLine("- important targets: " + AutopilotPaths.ImportantTargetsFile);
             builder.AppendLine("- test matrix: " + AutopilotPaths.TestMatrixFile);
             return builder.ToString();
@@ -1297,61 +1402,51 @@ namespace QudAutopilot
         }
     }
 
-    [HarmonyPatch(typeof(CommandEvent))]
-    public static class CommandEventSendPatch
+    internal static class AutopilotCommandDispatcher
     {
-        [HarmonyPrefix]
-        [HarmonyPatch(nameof(CommandEvent.Send), new Type[]
-        {
-            typeof(GameObject),
-            typeof(string),
-            typeof(GameObject),
-            typeof(Cell),
-            typeof(int),
-            typeof(bool),
-            typeof(bool),
-            typeof(GameObject)
-        })]
-        public static bool Prefix(GameObject Actor, string Command, GameObject Target, Cell TargetCell, ref bool __result)
-        {
-            return Handle(Actor, Command, Target, TargetCell, ref __result);
-        }
-
         public static bool Handle(GameObject Actor, string Command, GameObject Target, Cell TargetCell, ref bool __result)
         {
-            if (Command != null && Command.EqualsNoCase("CmdAutoExplore"))
+            if (Actor == null || !Actor.IsPlayer())
             {
-                bool cancelAutoexplore;
-                AutopilotAutoexplorePrep.TryPrepare(Actor, out cancelAutoexplore);
-                if (cancelAutoexplore)
-                {
-                    __result = true;
-                    return false;
-                }
+                return true;
             }
 
-            if (Command != null && (Command.EqualsNoCase("CmdOpen") || Command.EqualsNoCase("CmdGetFrom")))
+            if (Command != null
+                && Command.StartsWith("QudAutopilot_", StringComparison.Ordinal)
+                && AutopilotCommandRouter.Handle(Actor, Command))
             {
-                if (AutopilotOption.IsProtectedStorage && AutopilotOption.IsAutoRecordProtectedStorage)
+                __result = true;
+                return false;
+            }
+
+            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.GameplayCommand, Actor))
+            {
+                return true;
+            }
+
+            if (Command != null && Command.EqualsNoCase("CmdAutoExplore"))
+            {
+                if (AutopilotFeatureGate.CanRun(AutopilotFeature.AutoexplorePreparation, Actor))
                 {
-                    AutopilotProtectedStorage.RecordOpenCommand(Actor, Target, TargetCell, Command);
+                    bool cancelAutoexplore;
+                    AutopilotAutoexplorePrep.TryPrepare(Actor, out cancelAutoexplore);
+                    if (cancelAutoexplore)
+                    {
+                        __result = true;
+                        return false;
+                    }
                 }
             }
 
             bool autoDigResult;
-            if (AutopilotAutoDigging.TryHandleManualMove(Actor, Command, TargetCell, out autoDigResult))
+            if (AutopilotFeatureGate.CanRun(AutopilotFeature.GameplayCommand, Actor)
+                && AutopilotAutoDigging.TryHandleManualMove(Actor, Command, TargetCell, out autoDigResult))
             {
                 __result = autoDigResult;
                 return false;
             }
 
-            if (!AutopilotCommandRouter.Handle(Actor, Command))
-            {
-                return true;
-            }
-
-            __result = true;
-            return false;
+            return true;
         }
     }
 
@@ -1400,7 +1495,7 @@ namespace QudAutopilot
         [HarmonyPrefix]
         public static bool Prefix(GameObject Actor, string Command, GameObject Target, Cell TargetCell, ref bool __result)
         {
-            return CommandEventSendPatch.Handle(Actor, Command, Target, TargetCell, ref __result);
+            return AutopilotCommandDispatcher.Handle(Actor, Command, Target, TargetCell, ref __result);
         }
     }
 
@@ -1451,6 +1546,17 @@ namespace QudAutopilot
                 }
 
                 Dictionary<string, Action> handlers = CommandHandlersField.GetValue(context) as Dictionary<string, Action>;
+                if (!AutopilotFeatureGate.CanRun(AutopilotFeature.TradeScreenActions, The.Player))
+                {
+                    RemoveMenuOption(context, AutopilotCommands.RunSell);
+                    RemoveMenuOption(context, AutopilotCommands.DebugDump);
+                    if (handlers != null)
+                    {
+                        handlers.Remove(AutopilotCommands.RunSell);
+                        handlers.Remove(AutopilotCommands.DebugDump);
+                    }
+                    return;
+                }
                 if (handlers != null)
                 {
                     handlers[AutopilotCommands.RunSell] = RunVendorJunkSelection;
@@ -1463,6 +1569,22 @@ namespace QudAutopilot
             catch (Exception exception)
             {
                 AutopilotLog.Debug("Failed to register TradeScreen vendor junk bridge: " + exception.Message);
+            }
+        }
+
+        private static void RemoveMenuOption(NavigationContext context, string command)
+        {
+            List<MenuOption> options = context.menuOptionDescriptions;
+            if (options == null)
+            {
+                return;
+            }
+            for (int i = options.Count - 1; i >= 0; i--)
+            {
+                if (options[i] != null && options[i].InputCommand == command)
+                {
+                    options.RemoveAt(i);
+                }
             }
         }
 
@@ -1521,9 +1643,8 @@ namespace QudAutopilot
         private static void RunVendorJunkSelection()
         {
             GameObject player = The.Player;
-            if (player == null)
+            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.TradeScreenActions, player))
             {
-                MessageQueue.AddPlayerMessage("Qud Autopilot vendor junk selection blocked: no player.");
                 return;
             }
 
@@ -1533,9 +1654,8 @@ namespace QudAutopilot
         private static void RunDebugDump()
         {
             GameObject player = The.Player;
-            if (player == null)
+            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.TradeScreenActions, player))
             {
-                MessageQueue.AddPlayerMessage("Qud Autopilot debug dump blocked: no player.");
                 return;
             }
 

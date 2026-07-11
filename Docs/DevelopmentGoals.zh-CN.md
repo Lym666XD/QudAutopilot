@@ -31,49 +31,35 @@
 |---|---|---|
 | 入口/菜单 | 已完成 | `QudAutopilot_OpenMenu` 统一入口，大部分功能不再占 keybind。 |
 | 日志/路径/调试 | 已完成 | 外部日志、路径面板、debug dump、重复日志折叠。 |
-| 安全/卸载 | 已完成 | footprint audit、prepare uninstall、无自定义存档类型原则。 |
+| 安全/卸载 | `implemented`，待完整卸载矩阵 | loaded-scope footprint audit、prepare uninstall、无自定义存档类型原则；不能替代物理移除 mod 后的读档测试。 |
 | 规则系统 | 已完成，需要降复杂度 | 高级 JSON + 简化白名单 + profile；玩家可配置但菜单仍偏复杂。 |
-| 自动拾取 | 已完成，需要继续实测 | 附近拾取、区域拾取、原版 autoget hook、铜线、玩家掉落物/超重/液体容器策略。 |
+| 自动拾取 | `implemented`，Batch 3 安全修复待做 | 附近/区域拾取与 autoget hook 存在 vanilla veto、拓扑和动作预算审计项；铜线特例已退役。 |
 | 自动拆解 | 已完成，需要继续实测 | 预览/执行、拾取后可选拆解、最高 bit tier、玩家制作物保护、scrap key 归一。 |
 | 自动交易 | 已完成，需要继续实测 | Trade UI 选择卖出/买入、Zone Trade 安全浏览；不自动确认交易。 |
-| 装备维护 | 已完成 | 反应式装弹、手动装弹/卸载、低电量换最高电量兼容 cell。 |
-| 液体/Tidy Pack | 已完成，需要触发策略重做 | 纯液体集中、reserve、液体电池补充、Safe Stack。自动触发不应太频繁。 |
-| 本地信息/Wiki | 已完成，需要 UI polish | 本地 blueprint/XML 面板、item action、增强物品信息。 |
-| Importance markers | 已完成，需要 polish | 未读书、未学 data disk、低电量、商人、传奇、水仪式、任务、trainer、restocks。 |
-| Journal note | 可选完成 | 重要目标 note、当前位置 note；默认关闭，因为会改变原版存档内容。 |
-| Psychometry/烹饪 | 已完成 | 主动 Psychometry 批量确认；烹饪食材效果提示。 |
-| 自动探索 | 已完成，需要实测 | 远处非追击感官敌人不打断、停止原因、探索前轻量准备。 |
+| 装备维护 | 部分 `implemented` | reload/unload 可用；手写 cell replacement 与自动换 cell 处于 `safe-paused`，等待原版事务验证。 |
+| 液体/Tidy Pack | 部分 `implemented` | Safe Stack 可用；液体 transfer `safe-paused`。手动按钮保留，zone/rest toggle 已有但事件调度待 Batch 8。 |
+| 本地信息/Wiki | `implemented`，披露边界待 Batch 6 | item action 已避免新增持久属性；未鉴定三层防剧透尚未完成。 |
+| Importance markers | `implemented`，信号矩阵待 Batch 5 | 显示路径已受总开关控制；merchant/quest/trainer/restocks 语义仍需重建。 |
+| Journal note | 默认关闭；部分 `safe-paused` | important-target 新 note 暂停；既有 note/当前位置 note 的清理入口保留。 |
+| Psychometry/烹饪 | 部分 `implemented` | 烹饪提示保留；Psychometry 尚待恢复原版 activation/cooldown/Reality Distortion 门槛。 |
+| 自动探索 | 静态作用域已收口，游戏内待验证 | 远敌过滤覆盖 autoexplore 及其嵌套 autoget，不覆盖 standalone AutoAct；停止原因与准备流程待回归。 |
 | 自动挖掘 | 安全暂停 | 只保留 carried Drill 工具检测；直接挖墙动作待实现。 |
 | 自动战斗 | 暂缓 | Milestone 9 暂不做。 |
 
 ## 近期开发顺序
 
-1. 规则菜单降复杂度。
-   - 自动拾取、自动拆解、自动购买、自动出售是唯一需要玩家选择/过滤规则的系统。
-   - preview 和执行必须同源，减少“看起来会跳过但执行会处理”的情况。
+1. Batch 3：保留 vanilla autoget veto，修复 pickup 拓扑、一回调一动作与中断清理。
 
-2. Trade UI 和 Zone Trade 实测。
-   - 验证买入/卖出选择数量。
-   - 验证 totals 刷新。
-   - 验证同伴、奴隶、玩家拥有生物、玩家容器、非商人库存排除。
+2. Batch 4–6：恢复原版 cell/liquid/Psychometry 事务，重建 marker 信号与 Wiki 披露边界。
 
-3. Tidy Pack 自动触发重做。
-   - 当前拾取后触发太频繁。
-   - 候选策略：每日一次、睡眠/长休后、切区后，或只保留手动执行。
-
-4. Auto-dig 无 part 方案。
-   - 玩家撞墙时检查背包/装备中已识别 `Drill` 工具。
-   - 对目标墙执行一次等价挖掘动作并耗费一回合。
-   - 不添加 `Digging` part，不修改武器 part，不授予 activated ability。
-
-5. 原版 message log 降噪。
+3. Batch 7：原版 message log 降噪与缓存/节流。
    - 参考 `You Pass by.. Nothing!`。
    - 先做独立开关，只过滤低价值重复消息。
    - 不隐藏战斗、敌人、危险、任务、交易提示。
 
-6. 本地 Wiki / Look UI polish。
-   - 让物品 context/action 入口更稳定。
-   - 继续完善 `[quest]`、`[trainer]`、`[restocks]` 判定。
+4. Batch 8：按已确认策略在真实 zone change 与至少运行一回合的 `r`/`r+`/`z` 休息后排队 Tidy；敌对打断清 pending。
+
+5. Batch 8A：优先用原版自动装备工具；第一次 bump 只装备，下一次 bump 再由 vanilla 挖掘，不安全的 contextual attack 保持关闭。
 
 ## 暂不做
 

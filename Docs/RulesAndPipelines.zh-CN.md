@@ -20,11 +20,13 @@
 | `Local/QudAutopilot/state/<GameID>/important_targets.json` | 仅属于该原版存档 ID 的外部索引。 |
 | `Local/QudAutopilot/validation/test_matrix.json` | 当前永久测试矩阵的人工记录。 |
 
-这里的 `Local` 由游戏运行时的 `DataManager.LocalPath("QudAutopilot")` 解析，不是 mod 安装目录。`Config/rules` 只保留随包发布、全部禁用的只读示例；`Config/README.zh-CN.md` 指向实际位置。
+这里的 `Local` 由游戏运行时的 `DataManager.LocalPath("QudAutopilot")` 解析，不是 mod 安装目录。`Config/rules` 只保留随包发布的只读模板：物品 action 文件没有启用的个人规则，`liquids.json` 保留文档化的保守手动默认值；`Config/README.zh-CN.md` 指向实际位置。
 
 运行时配置先经过严格 schema：重复/未知字段、错误类型、越界值、重复 rule ID、未知 action、空 action 或无有效约束都会使整份相关配置 fail closed。一次 preview/run 捕获同一个 immutable snapshot；坏主文件不会自动用 LKG 或宽松默认值继续执行。LKG 只用于诊断和玩家明确恢复。
 
-旧文件迁移顺序是 dry-run 分类 → 逐字节外部备份 → SHA-256 复核 → 精确哈希确认 → 原子写入。旧 test matrix 只进 history，旧日志只进 archive，空的全局 important-target state 不会被分配给任意 GameID，combat/protected-storage 不激活。
+旧文件迁移顺序是 dry-run 分类 → 全局 schema/来源/目标预检 → 逐字节内容寻址备份 → SHA-256 复核 → 精确哈希确认 → 原子写入。任一候选失败或目标内容冲突时本轮不写任何 active target；诊断报告与备份仍可安全落盘。玩家确认绑定刚显示的 pending-hash 指纹；phase 2 只从已验证 backup/immutable snapshot 写，并在写入前及完成标记前复核来源。确认快照之后才出现的新字节保留在 legacy 原位、另做内容寻址 backup 并标为未应用。目标已与预期完全一致时可作为幂等续跑点。旧 test matrix 只进 history，旧日志只进 archive，空的全局 important-target state 不会被分配给任意 GameID，combat/protected-storage 不激活。
+
+全局 Options 只保留 XML 中真实注册的 8 项；行为开关统一由 settings v2 和主菜单管理。一次性 legacy Options migration 只迁移历史上确实由 Options 提供的 autoget hook、pickup 后拆解和 scrap-key 标准化三个值；捕获失败或非法值不会写完成标记，也不会把目标设置静默改成 false。其他退役隐藏 Options 值只记录，不覆盖外部 settings 权威。
 
 ## 高级规则
 
@@ -146,7 +148,7 @@
 - 设计上只处理纯液体，不混合不同液体；当前 transfer 执行被临时安全封锁。
 - 默认排除 neutron flux 和危险/未知混合物。
 - Safe Stack 排除 data disk、未识别 artifact、液体容器、普通容器、有 cell 的物品。
-- 旧拾取后自动触发将退役；目标是保留手动按钮，并用默认关闭的单一 toggle 控制真实换区/休息结束触发。
+- 旧拾取后自动触发已退役；手动按钮与默认关闭的 zone/rest toggle 已进入 settings v2。事件调度将在 Batch 8 实现，当前 toggle 不会自行运行整理。
 
 ### 临时 `safe-paused`
 

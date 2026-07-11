@@ -1,10 +1,9 @@
 .DS_Store
 */.DS_Store
 
-# Runtime logs and player-local state are generated on this machine.
-Logs/
-Config/state/
-Config/rules/combat.json
+# Runtime data moved to DataManager.LocalPath("QudAutopilot"). Legacy files in
+# the publish directory are intentionally not ignored so release checks expose
+# accidental Config/state, Logs, or retired combat.json pollution.
 
 # Local build/decompilation artifacts.
 bin/

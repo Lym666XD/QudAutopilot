@@ -9,6 +9,11 @@ namespace QudAutopilot
     {
         public static int EnsureDefaultFiles(bool overwriteExisting)
         {
+            if (!AutopilotConfigMigration.IsReadyForActiveConfiguration())
+            {
+                throw new InvalidOperationException(
+                    "Active configuration cannot be created until legacy migration is complete.");
+            }
             AutopilotPaths.EnsureDirectories();
 
             int written = 0;

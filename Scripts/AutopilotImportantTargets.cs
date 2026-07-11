@@ -107,7 +107,9 @@ namespace QudAutopilot
 
         public static void Observe(GameObject obj, AutopilotImportantTargetKind kind, string source)
         {
-            if (!AutopilotOption.IsImportantTargetsModule || !AutopilotOption.IsImportantTargetJournalNotes)
+            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.ImportantTargetObservation, The.Player)
+                || !AutopilotOption.IsImportantTargetsModule
+                || !AutopilotOption.IsImportantTargetJournalNotes)
             {
                 return;
             }
@@ -123,6 +125,28 @@ namespace QudAutopilot
 
         public static void Manage(GameObject actor)
         {
+            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.GameplayCommand, actor))
+            {
+                int recoveryChoice = Popup.PickOption(
+                    Title: "Qud Autopilot Important Targets",
+                    Intro: "The master switch is off. Only diagnostic index and cleanup are available.",
+                    Options: new string[]
+                    {
+                        "Show Qud Autopilot important-target note index",
+                        "Clear Qud Autopilot important-target journal notes",
+                        "Cancel"
+                    });
+                if (recoveryChoice == 0)
+                {
+                    ShowIndex();
+                }
+                else if (recoveryChoice == 1)
+                {
+                    ClearJournalNotes();
+                }
+                return;
+            }
+
             string[] options =
             {
                 "Preview visible important targets",

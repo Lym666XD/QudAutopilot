@@ -7,6 +7,16 @@ namespace QudAutopilot
     internal static class AutopilotItemActions
     {
         public const string LocalXmlCommand = "QudAutopilot_LocalXmlWiki";
+        private const string InventoryActionCountProperty = "InventoryActions";
+        private const string LastInventoryActionCommandProperty = "LastInventoryActionCommand";
+        private const string LastInventoryActionTurnProperty = "LastInventoryActionTurn";
+
+        private static string LegacyCommandCountProperty => InventoryActionCountProperty + LocalXmlCommand;
+
+        public static bool IsLocalXmlCommand(string command)
+        {
+            return string.Equals(command, LocalXmlCommand, StringComparison.OrdinalIgnoreCase);
+        }
 
         public static void AddLocalXmlAction(OwnerGetInventoryActionsEvent e)
         {
@@ -14,7 +24,9 @@ namespace QudAutopilot
             {
                 return;
             }
-            if (!AutopilotOption.IsEnabled || !AutopilotOption.IsBlueprintPanelModule || !AutopilotOption.IsLocalXmlItemAction)
+            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.LocalWiki, e.Actor)
+                || !AutopilotOption.IsBlueprintPanelModule
+                || !AutopilotOption.IsLocalXmlItemAction)
             {
                 return;
             }
@@ -28,34 +40,100 @@ namespace QudAutopilot
                 FireOnActor: true,
                 WorksAtDistance: true,
                 WorksTelepathically: true,
-                ReturnToModernUI: true);
+                ReturnToModernUI: false);
         }
 
-        public static bool HandleLocalXmlAction(InventoryActionEvent e)
+        public static void HandleRecognizedLocalXmlAction(InventoryActionEvent e, GameObject eventOwner)
         {
-            if (e == null || !string.Equals(e.Command, LocalXmlCommand, StringComparison.OrdinalIgnoreCase))
+            GameObject target = e == null ? null : e.Item ?? e.ObjectTarget ?? eventOwner;
+            CleanupLegacyFootprint(target);
+            if (!ReferenceEquals(target, eventOwner)) CleanupLegacyFootprint(eventOwner);
+
+            if (e == null)
             {
-                return false;
-            }
-            if (!AutopilotOption.IsBlueprintPanelModule)
-            {
-                return false;
+                return;
             }
             if (e.Actor == null || !e.Actor.IsPlayer())
             {
-                return false;
+                return;
+            }
+            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.LocalWiki, e.Actor)
+                || !AutopilotOption.IsBlueprintPanelModule
+                || !AutopilotOption.IsLocalXmlItemAction)
+            {
+                return;
             }
 
-            GameObject target = e.Item ?? e.ObjectTarget;
             if (target == null)
             {
-                return false;
+                return;
             }
 
             AutopilotBootstrap.EnsureInitialized("item local XML action");
-            e.RequestInterfaceExit();
             AutopilotBlueprintPanel.Show(e.Actor, target);
-            return true;
+        }
+
+        public static bool CleanupLegacyFootprint(GameObject item)
+        {
+            if (item == null)
+            {
+                return true;
+            }
+
+            try
+            {
+                int commandCount = item.GetIntProperty(LegacyCommandCountProperty);
+                if (commandCount > 0)
+                {
+                    int totalCount = item.GetIntProperty(InventoryActionCountProperty);
+                    if (totalCount > commandCount)
+                    {
+                        item.SetIntProperty(InventoryActionCountProperty, totalCount - commandCount);
+                    }
+                    else
+                    {
+                        item.RemoveIntProperty(InventoryActionCountProperty);
+                    }
+                }
+                item.RemoveIntProperty(LegacyCommandCountProperty);
+
+                if (string.Equals(
+                    item.GetStringProperty(LastInventoryActionCommandProperty),
+                    LocalXmlCommand,
+                    StringComparison.OrdinalIgnoreCase))
+                {
+                    item.RemoveStringProperty(LastInventoryActionCommandProperty);
+                    // Vanilla stores this long-valued bookkeeping entry in the string
+                    // Property dictionary via SetLongProperty, not IntProperty.
+                    item.RemoveStringProperty(LastInventoryActionTurnProperty);
+                }
+                return true;
+            }
+            catch (Exception exception)
+            {
+                AutopilotLog.Warn("Could not clean legacy Local Wiki inventory-action footprint: " + exception.Message);
+                return false;
+            }
+        }
+
+        public static bool HasLegacyFootprint(GameObject item)
+        {
+            if (item == null)
+            {
+                return false;
+            }
+            try
+            {
+                return item.HasIntProperty(LegacyCommandCountProperty)
+                    || string.Equals(
+                        item.GetStringProperty(LastInventoryActionCommandProperty),
+                        LocalXmlCommand,
+                        StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
         }
     }
 
@@ -76,12 +154,26 @@ namespace QudAutopilot
     [HarmonyPatch(typeof(GameObject), nameof(GameObject.HandleEvent), new Type[] { typeof(InventoryActionEvent) })]
     internal static class AutopilotInventoryActionPatch
     {
-        public static void Postfix(InventoryActionEvent E, ref bool __result)
+        public static bool Prefix(GameObject __instance, InventoryActionEvent E, ref bool __result)
         {
-            if (AutopilotItemActions.HandleLocalXmlAction(E))
+            if (E == null || !AutopilotItemActions.IsLocalXmlCommand(E.Command))
             {
-                __result = false;
+                return true;
             }
+
+            // Consume the custom command before the vanilla inventory-action handler.
+            // Letting the original method see this command persists bookkeeping
+            // properties on the item and creates an uninstall footprint.
+            __result = true;
+            try
+            {
+                AutopilotItemActions.HandleRecognizedLocalXmlAction(E, __instance);
+            }
+            catch (Exception exception)
+            {
+                AutopilotLog.Error("Local Wiki inventory action failed.", exception);
+            }
+            return false;
         }
     }
 }

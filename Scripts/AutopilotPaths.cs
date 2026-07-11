@@ -36,6 +36,7 @@ namespace QudAutopilot
         public static string ValidationDirectory => Path.Combine(RuntimeDirectory, "validation");
         public static string LastKnownGoodDirectory => Path.Combine(BackupsDirectory, "last-known-good");
         public static string LegacyBackupDirectory => Path.Combine(BackupsDirectory, "legacy-import-v1");
+        public static string AutomationSettingsSchemaBackupDirectory => Path.Combine(BackupsDirectory, "automation-settings-schema-v1");
         public static string UnassignedStateDirectory => Path.Combine(StateDirectory, "unassigned");
         public static string LogsArchiveDirectory => Path.Combine(LogsDirectory, "archive");
         public static string ValidationHistoryDirectory => Path.Combine(ValidationDirectory, "history");
@@ -58,6 +59,9 @@ namespace QudAutopilot
         public static string MigrationResultFile => Path.Combine(MigrationDirectory, "v1", "report.json");
         public static string MigrationCompletedFile => Path.Combine(MigrationDirectory, "v1", "completed.json");
         public static string MigrationApprovalFile => Path.Combine(MigrationDirectory, "v1", "approved.json");
+        public static string LegacyOptionsMigrationFile => Path.Combine(MigrationDirectory, "legacy-options-v1.json");
+        public static string LegacyOptionsMigrationIncompleteFile => Path.Combine(MigrationDirectory, "legacy-options-v1.incomplete.json");
+        public static string AutomationSettingsSchemaMigrationFile => Path.Combine(MigrationDirectory, "automation-settings-v2.json");
         public static string MilestonesFile => Path.Combine(DocsDirectory, "Milestones.zh-CN.md");
         public static string MilestoneUpdateBackupFile => Path.Combine(LogsDirectory, "Milestones.zh-CN.before-test-update.md");
 
@@ -72,8 +76,6 @@ namespace QudAutopilot
         // Retired/reserved paths remain addressable for cleanup and diagnostics, but bootstrap
         // neither migrates nor creates these as active configuration.
         public static string CombatRulesFile => Path.Combine(RulesDirectory, "combat.json");
-        public static string ProtectedStorageFile => Path.Combine(StateDirectory, "protected_storage.json");
-
         public static string AutomationSettingsFile => Path.Combine(StateDirectory, "automation_settings.json");
         public static string ProfileFile => Path.Combine(StateDirectory, "profile.json");
         public static string ImportantTargetsFile
@@ -115,6 +117,7 @@ namespace QudAutopilot
             Directory.CreateDirectory(ValidationDirectory);
             Directory.CreateDirectory(LastKnownGoodDirectory);
             Directory.CreateDirectory(LegacyBackupDirectory);
+            Directory.CreateDirectory(AutomationSettingsSchemaBackupDirectory);
             Directory.CreateDirectory(UnassignedStateDirectory);
             Directory.CreateDirectory(LogsArchiveDirectory);
             Directory.CreateDirectory(ValidationHistoryDirectory);

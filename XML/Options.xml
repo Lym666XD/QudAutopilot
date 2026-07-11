@@ -6,7 +6,7 @@
           Type="Checkbox"
           Default="Yes">
     <helptext>
-      Enables the Qud Autopilot command listener and automation menus.
+      Enables Qud Autopilot gameplay patches and automation. Explicit status, configuration, cleanup, and uninstall recovery entries remain available while disabled.
     </helptext>
   </option>
 
@@ -36,7 +36,7 @@
           Type="Checkbox"
           Default="Yes">
     <helptext>
-      Writes detailed entries to Logs/QudAutopilot.log. Keep enabled while testing.
+      Writes detailed entries to DataManager.LocalPath("QudAutopilot/logs/QudAutopilot.log"). Use the in-game path report to see the absolute path.
     </helptext>
   </option>
 

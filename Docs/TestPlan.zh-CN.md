@@ -51,14 +51,14 @@
 |---|---|---|
 | `fresh_install_defaults` | 在空白本地配置目录启动；发布模板不得包含启用的个人拾取、拆解、买卖规则。 | 静态检查 pass：三个曾污染模板启用规则均为 0；空 Local 的游戏启动仍 `not verified`。 |
 | `config_migration_preserves_user_data` | 分别准备已知模板、用户修改和 ambiguous 文件；dry-run 正确分类，先备份，未确认文件不移动、不覆盖、不删除。 | 当前用户迁移文件系统证据 pass：14/14 备份 hash、10/10 `ui_*` 规则、settings/profile 与 archive 已复核；游戏启动/幂等重跑仍 `not verified`。 |
-| `master_switch_off` | 关闭总开关，逐项触发命令、Reactive Reload、探索、显示和交易 patch；结果与未加载 mod 的 vanilla baseline 一致，只允许状态/配置/卸载恢复入口。 | `not verified` |
-| `command_single_dispatch` | 对方向、autoexplore、开容器和菜单命令计数；一个命令只进入一次最深 handler，不重复扫描或执行动作。 | `not verified` |
+| `master_switch_off` | 关闭总开关，逐项触发命令、Reactive Reload、探索、显示和交易 patch；另在 zone pickup 已运行后关闭总开关，并于下一动作边界确认队列停止和状态清理。结果与未加载 mod 的 vanilla baseline 一致，只允许状态/配置/卸载恢复入口。 | 静态 gate/调用点断言 pass；vanilla gameplay baseline 仍 `not verified`。 |
+| `command_single_dispatch` | 对方向、autoexplore、开容器和菜单命令计数；一个命令只进入一次最深 handler，不重复扫描或执行动作。 | 反射断言 pass：仅两个最深 ref-bool overload；运行时计数仍 `not verified`。 |
 | `autoget_vanilla_veto` | 覆盖 hidden、异相、`NoAutoget`、玩家刚丢下、不可拿取、fungal vision 和模拟其他 mod veto；任何 vanilla `CanAutoget=false` 都不得翻转。 | `not verified` |
 | `pickup_topology` | 覆盖同格、合法相邻、隔墙、关闭/打开门、绕路、目标消失、超重、敌人出现和用户中断；每个回调最多一个耗能动作，退出后清理状态。 | `not verified` |
 | `charge_transaction` | 覆盖普通/堆叠 cell、损坏、锈蚀、EMP、socket 变化、事件 veto、能量不足和异常；使用原版事务，失败后 cell、socket、上下文和数量不变。 | `not verified` |
 | `journal_display_reentrancy` | 开关 important note，重复查看显示名、换 zone、清理和重建；不得递归、重复写 note 或留下无法清理记录。 | `not verified` |
 | `zone_trade_merchant_signal` | 使用 vanilla merchant、restocker、modded merchant、Mehmet、watervine farmer、同伴、玩家拥有生物和普通 Commerce 对象；只纳入可靠 merchant 正例。 | `not verified` |
-| `hostile_scope` | 分别运行 autoexplore、butcher、harvest 和其他 AutoAct；忽略远敌只在真实探索上下文生效，返回值与 hostile 引用一致。 | `not verified` |
+| `hostile_scope` | 分别运行 autoexplore、butcher、harvest 和其他 AutoAct；忽略远敌只在真实探索上下文生效，返回值与 hostile 引用一致。 | exploration gate、ref result 和阈值纯逻辑断言 pass；实际 AutoAct 矩阵仍 `not verified`。 |
 | `invalid_config_fail_closed` | 覆盖空 match、null match、缺 action、错误 action、坏 JSON、旧 schema、未知字段和越界值；受影响破坏性动作拒绝执行并指出 rule ID/原因。 | 纯逻辑/反射检查 pass；真实动作入口仍 `not verified`。 |
 | `invalid_settings_profile_liquids` | 分别损坏 settings、profile、liquids；不得静默回落到更宽松默认值，允许只读诊断和恢复 last-known-good。 | schema 与 fail-closed 调用方静态检查 pass；游戏内故障注入仍 `not verified`。 |
 | `liquid_transaction` | 在 split、移动、mix 和回滚各故障点注入失败；对象数量、总 volume、composition 与容器上下文守恒，首次失败后停止。 | `not verified` |
@@ -76,16 +76,32 @@
 - 编译：使用游戏 `2.0.211.50` Managed 引用的 Roslyn 静态编译通过；反射测试覆盖严格 schema、默认 builder 和三份发布模板，全部通过。
 - 尚未因此把对应项目标为 `verified`：仍需空 Local 启动、第二次迁移幂等、坏配置真实动作以及 Workshop 替换后的游戏内测试。
 
+### 4.2 Batch 2 静态证据（2026-07-11）
+
+- FeatureGate 的纯逻辑断言覆盖：Options 未初始化 fail closed、master off 阻止 gameplay、只有显式 recovery policy 可在 master off 运行，且仍要求 player actor。
+- command router 把主菜单/状态/配置/诊断/清理列为 recovery；拾取等 gameplay 命令不属于 recovery。
+- Harmony 目标反射结果只有 `CommandEvent.Send` 的两个最深 ref-bool overload；旧外层非-ref patch 类型不存在。
+- hostile filter patch 要求 `AutoAct.IsAnyExploration()`；覆盖 autoexplore 及其嵌套 vanilla autoget，不覆盖独立 autoget、butcher 或 harvest。忽略判定覆盖阈值边界、追击目标和无 Brain 负例，并同时清空 hostile/verb/visibility 与返回值。
+- `AutopilotProtectedStorage` 活跃类型、拾取/区域拾取 hook 和 active state path 已移除；旧文件只保留 migration/backup 语义。
+- settings schema v2 接受新增 zone/rest tidy、未鉴定 wiki、autoget hook、pickup 后拆解与 scrap-key 字段；v1 升级不会把旧 pickup-tidy true 映射为新自动开关。
+- legacy option migration 只把 `Options.HasOptionValue` 确认存在的 autoget hook、pickup 后拆解和 scrap-key 标准化三个历史值迁入 settings；异常或非标准布尔值不写完成标记/不修改目标，其他退役隐藏值只记录。
+- legacy 文件迁移在任何 active target 写入前全局预检 schema、来源 hash、目标 hash 和逐字节内容寻址备份；错误或冲突使本轮不写 active target（诊断报告/备份除外）。确认只批准玩家刚看到的 pending-hash 指纹；phase 2 只从已验证 backup/immutable snapshot 写，并在每次写入前及完成标记前复核来源。确认快照写入后才出现的新字节只做内容寻址 backup、明确标为未应用；若该备份失败才不写完成标记。精确已有目标可作为幂等续跑点。settings v1→v2 另有精确备份、恢复报告与保存时来源 hash 检查。
+- Local Wiki 自定义 inventory command 已改为在 vanilla handler 前消费；不再新写原版 inventory-action bookkeeping 属性，`Prepare uninstall` 会清理 loaded scope 内旧属性。
+- Roslyn 全 Scripts 编译 exit 0、0 warning；当前反射/纯逻辑断言 83/83 pass；`git diff --check` pass。
+- 已知未自动恢复的双重故障：A target 已写、后到 B 已完成内容寻址备份，但进程在 completion marker 写入前崩溃；重跑必须 fail-closed 为 conflict，人工确认 A/B，不能覆盖任一份。后续 applied-snapshot journal 如实施，应新增崩溃点故障注入测试。
+
+这些检查不能替代关闭/重新打开总开关后的实时行为、Trade UI 已注册 handler、现代/经典 inventory 返回行为或其他 AutoAct 类型的游戏内矩阵。
+
 ## 5. P1 永久回归矩阵
 
 | 测试 ID | 最小场景与通过条件 | 当前证据 |
 |---|---|---|
-| `settings_single_source` | Options、外部 settings、旧值迁移、菜单显示和实际 feature gate 一致；不存在不可操作但暗中生效的默认开关。 | `not verified` |
+| `settings_single_source` | Options、外部 settings、旧值迁移、菜单显示和实际 feature gate 一致；不存在不可操作但暗中生效的默认开关。 | 静态检查 pass：Options 只读 8 个已注册全局项，行为值来自 settings v2；旧值游戏内迁移仍 `not verified`。 |
 | `wiki_disclosure_boundary` | 已理解/未理解物品分别测试普通模式和 spoiler toggle；关闭时 context action、直接命令和最终 renderer 都不能泄露完整 blueprint/XML。 | `not verified` |
 | `psychometry_activation_gate` | 覆盖 confused、cooldown、Reality Distortion、能力不可用、空候选、过难对象、已知对象和 recipe 缺失；批量入口保留原版激活限制。 | `not verified` |
 | `marker_signal_matrix` | merchant、restocks、trainer、ritual、active quest、quest-giver 分别准备正负例；没有可靠信号时不猜测，显示路径不写对象状态。 | `not verified` |
 | `footprint_loaded_scope` | 检查 blueprint、递归库存、journal 前缀、当前 zone 和 loaded systems；报告明确列出 unloaded zone 等未覆盖范围。 | `not verified` |
-| `protected_storage_retired` | 旧 true 状态被安全关闭，运行时不再创建新文件或 hook 行为；需要的兼容清理入口仍可用。 | `not verified` |
+| `protected_storage_retired` | 旧 true 状态被安全关闭，运行时不再创建新文件或 hook 行为；需要的兼容清理入口仍可用。 | 静态检查 pass：活跃实现/路径/hook 已移除，v2 不含该设置；旧存档/配置游戏内回归仍 `not verified`。 |
 | `tidy_event_trigger` | 手动按钮始终存在；默认关闭 toggle；真实换区及 `r`/`r+`/`z` 完成或手动取消后各触发一次；普通 Wait/Make Camp/读档/同 zone 不触发；敌对打断清 pending。 | `not verified` |
 | `autodig_vanilla_fallback` | 背包工具通过原版装备事务处理：第一次 bump 只装备并只耗一次动作，下一次 bump 走完整 vanilla Digging/Drill/Combat；不自动换回武器。 | `not verified` |
 | `autodig_context_spike` | 仅在实验 gate 开启时测试 readiness、charge、EMP、损坏、能量、异常清理、装备槽和卸载；若无法满足则状态为 `deferred` 或回退，不用伪造 pass。 | `not verified` |

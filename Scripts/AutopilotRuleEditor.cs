@@ -12,6 +12,11 @@ namespace QudAutopilot
     {
         public static void Show(GameObject actor)
         {
+            if (!AutopilotConfigMigration.IsReadyForActiveConfiguration())
+            {
+                Popup.Show("Rules cannot be changed until legacy migration is complete. Use Status / config → Review/approve pending legacy migration first.");
+                return;
+            }
             GameObject target = PickTarget(actor);
             if (target == null)
             {

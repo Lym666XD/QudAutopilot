@@ -216,12 +216,6 @@ namespace QudAutopilot
                     continue;
                 }
 
-                if (AutopilotProtectedStorage.ShouldSkipPickup(item, out skipReason))
-                {
-                    AddSkip(report, item, skipReason);
-                    continue;
-                }
-
                 string denyReason;
                 if (IsDenied(item, denyRules, out denyReason))
                 {
@@ -365,12 +359,6 @@ namespace QudAutopilot
                 GameObject item = zoneObjects[i];
                 string skipReason;
                 if (!IsSafePickupCandidate(actor, item, settings, out skipReason))
-                {
-                    AddSkip(report, item, skipReason);
-                    continue;
-                }
-
-                if (AutopilotProtectedStorage.ShouldSkipPickup(item, out skipReason))
                 {
                     AddSkip(report, item, skipReason);
                     continue;

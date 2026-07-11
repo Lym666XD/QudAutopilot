@@ -17,6 +17,8 @@
 
 大部分功能都在主菜单里，不再建议绑定大量独立 keybind。
 
+Options 只保留总开关、安全、日志/诊断和扫描范围等 8 个全局项；拾取、拆解、装备维护、Wiki、notes 和探索行为由主菜单写入外部 `automation_settings.json`。总开关关闭时，gameplay patch 必须停止；状态、配置、诊断、note 清理和卸载准备入口仍可使用。
+
 ## 菜单分组
 
 - `Status / config`：状态、路径、profile、设置。
@@ -133,7 +135,7 @@ Zone 中：
 - 空枪射击可触发反应式 reload。
 - Charge preview 仍会列出缺失/空/临界低电量设备和候选 cell。
 - `Run charge maintenance once` 与后台自动换 cell 当前标记为 `safe-paused`：旧手写 replacement 事务不会执行，直到改用并验证原版事务。
-- 低电量阈值固定为 `<=1%`。
+- 低电量阈值和“更换后至少增加多少百分点”可在 Equipment maintenance 菜单设置，范围 0–100%。
 - `Unload all` 只处理规则允许的 ammo/cell，默认跳过装备。
 
 ### Tidy Pack
@@ -145,7 +147,7 @@ Zone 中：
 
 液体 preview 仍可使用。Safe Stack 会跳过 data disk、未识别 artifact、液体容器、普通容器、有 cell 的物品。
 
-旧的 `Auto tidy after Qud Autopilot pickup` 将在重构中退役。确认后的目标是保留手动按钮，并提供一个默认关闭的 toggle，在真实换区或持续休息结束后触发。
+旧的 `Auto tidy after Qud Autopilot pickup` 已退役。手动按钮保留，默认关闭的 `Auto tidy after zone change or rest` toggle 已写入 settings v2；Batch 8 的 zone/rest 事件调度尚未实现，因此当前不会自动触发，也不会误用旧 pickup 值开启它。
 
 ### 本地 XML / Wiki
 
@@ -154,6 +156,10 @@ Zone 中：
 `open local wiki/XML panel`
 
 这个面板只读本地 runtime object、blueprint 和 XML 数据，不访问网络 wiki，不修改物品。
+
+菜单已有默认关闭的 `Allow full wiki/XML for unidentified items (spoiler)`。当前只完成了设置迁移、警告确认和 inventory command 的无持久属性处理；在 Batch 6 三层披露门实现前，未鉴定物品边界仍是 `known limitation`。不希望剧透时请暂时关闭整个 `Local wiki/XML item action`，不要把子开关为 No 当作已经完成的防泄露证明。
+
+旧版 Local Wiki inventory action 可能留下原版 bookkeeping 属性。新 handler 在原版处理前消费命令，不再新增这些属性；`Prepare uninstall` 会清理当前 loaded scope 内的旧属性。
 
 ### Importance Markers
 
@@ -184,6 +190,12 @@ Important-target 新 note 创建当前额外处于 `safe-paused`，避免 displa
 `Mass psychometry prompt` 开启后，玩家主动使用原版 Psychometry 时，会询问是否批量处理背包内有效 artifact。
 
 它不添加 Qud Autopilot 自定义 part，但会像原版 Psychometry 一样改变角色已学 recipe 状态。
+
+当前批量路径尚未完成 Batch 6 的原版 activation/cooldown/Reality Distortion 回归；严格测试期间建议关闭该 prompt。
+
+### Protected Storage
+
+Protected Storage 已退役。运行时 hook、active state path 和新文件创建均已移除；旧文件只保留在迁移备份中，不会重新激活。
 
 ### Autoexplore / Auto-dig
 
