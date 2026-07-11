@@ -10,7 +10,6 @@ namespace QudAutopilot
     internal static class AutopilotAutoCharge
     {
         private static int _lastTurn = -1;
-        private static bool _safePauseLogged;
 
         public static void TryRun(string reason)
         {
@@ -18,16 +17,6 @@ namespace QudAutopilot
             if (!AutopilotFeatureGate.CanRun(AutopilotFeature.AutoCharge, actor)
                 || (!AutopilotOption.IsAutoChargeMaintenance && !AutopilotOption.IsReactiveCellReplacement))
             {
-                return;
-            }
-
-            if (AutopilotCharge.IsExecutionSafePaused)
-            {
-                if (!_safePauseLogged)
-                {
-                    _safePauseLogged = true;
-                    AutopilotLog.Warn("Auto charge " + AutopilotCharge.ExecutionSafePauseReason + "; no cell replacement was attempted.");
-                }
                 return;
             }
 
@@ -61,15 +50,6 @@ namespace QudAutopilot
                 if (report.ReplacementsDone <= 0)
                 {
                     return;
-                }
-
-                try
-                {
-                    actor.UseEnergy(1000, "Qud Autopilot cell replacement");
-                }
-                catch (Exception exception)
-                {
-                    AutopilotLog.Debug("Auto cell replacement could not spend energy: " + exception.Message);
                 }
 
                 AutopilotLog.Info("Auto charge from " + reason + ":\n" + report.ToLogText());

@@ -138,18 +138,23 @@ Zone 中：
 
 - 空枪射击可触发反应式 reload。
 - Charge preview 仍会列出缺失/空/临界低电量设备和候选 cell。
-- `Run charge maintenance once` 与后台自动换 cell 当前标记为 `safe-paused`：旧手写 replacement 事务不会执行，直到改用并验证原版事务。
+- `Run charge maintenance once` 与后台自动换 cell 已改为每次最多提交一个原版 Replace Cell action；不会由 mod 预拆 cell stack、直接写 socket 或额外消耗能量。只有最终 socket 确实装入所选 cell 才计为完成。
+- 原版本体的 replacement 不是强原子事务：极端 veto/异常可能已经拆下旧 cell 却没有装入新 cell。遇到这种情况，Qud Autopilot 会停止并写明最终状态，不自动重试或手写复原。
 - 低电量阈值和“更换后至少增加多少百分点”可在 Equipment maintenance 菜单设置，范围 0–100%。
-- `Unload all` 只处理规则允许的 ammo/cell，默认跳过装备。
+- `Unload all` 只处理规则允许的 ammo/cell，默认跳过装备；为遵守一次一动作，每次点击最多卸载一个 ammo stack 或一个 cell，需要时可再次运行。
+- Ammo 走完整原版 unload action。Cell 使用原版无 UI remove 子事务，保留 remove veto、原版能量和堆叠；但不会发送 Replace Cell 菜单外层的 cell-changed/after-inventory-action 事件，依赖这些事件的其他 mod 仍需兼容测试。
 
 ### Tidy Pack
 
 `Run Tidy Pack once` 当前：
 
-1. 液体 transfer 报告 `safe-paused`，不会执行尚未验证守恒的 Split/MixWith。
-2. 已验证边界的保守 Safe Stack 仍会执行。
+1. 只整理 `water`、`blood`、`oil`、`honey`、`cider`、`acid` 六种纯液体；其他液体完全跳过，不出现在 transfer 计划中。
+2. 每笔 common-liquid transfer 只提交一次原版 `MixWith`，并检查体积、组成、对象数和容器上下文。普通容器可作 source/target；受限 liquid-fueled cell 只作 target，socketed 或功能性/自定义 liquid 对象不执行。
+3. 液体步骤成功或没有动作后，再对保守候选调用原版 Safe Stack。若液体事务 blocked，本次不会继续 stack；若回滚失败，后续 liquid transfer 在重启游戏前保持 `safe-paused`。
 
-液体 preview 仍可使用。Safe Stack 会跳过 data disk、未识别 artifact、液体容器、普通容器、有 cell 的物品。
+液体 preview 仍可使用，并会标明仅预览/仅目标的容器。Safe Stack 会跳过 data disk、未识别 artifact、液体容器、普通容器、有 cell 的物品；它不直接改 stack Count。
+
+上述 Batch 4 路径已通过编译和 40/40 静态/IL 断言，但尚未在游戏内完成 veto、事件、能量、原版 partial-failure 与 liquid fault-injection 矩阵；当前状态是 `implemented`，不是 gameplay `verified`。
 
 旧的 `Auto tidy after Qud Autopilot pickup` 已退役。手动按钮保留，默认关闭的 `Auto tidy after zone change or rest` toggle 已写入 settings v2；Batch 8 的 zone/rest 事件调度尚未实现，因此当前不会自动触发，也不会误用旧 pickup 值开启它。
 

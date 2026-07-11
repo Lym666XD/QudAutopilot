@@ -20,12 +20,12 @@
 - 编译输入：`Scripts/*.cs`。
 - 编译输出只写 `/tmp/QudAutopilot.Build`。
 - 结果：退出码 0，无编译错误。
-- 永久 Test Matrix：24 个 ID，大小写不敏感唯一。
+- 当时的永久 Test Matrix：24 个 ID，大小写不敏感唯一；Batch 4 后当前矩阵为 26 个。
 - `AutopilotTestMatrix` 不再引用或写入 Milestones 路径。
 
 ## Batch 0A
 
-状态：静态验证通过；游戏内 `safe-paused` 行为仍是 `not verified`。
+状态：历史静态验证通过；当时的游戏内 `safe-paused` 行为没有验证。Charge 与 liquid 固定封锁现已由 Batch 4 正式路径取代，important-target note 封锁仍有效。
 
 对编译产物执行的反射断言：
 
@@ -39,17 +39,17 @@
 | 非空 blueprint constraint 有效 | pass |
 | 负 tier 单独存在不构成有效约束 | pass |
 | 非负 tier constraint 有效 | pass |
-| 永久矩阵含 24 个 ID | pass |
+| 当时永久矩阵含 24 个 ID | pass（Batch 4 后当前为 26） |
 | 永久矩阵 ID 唯一 | pass |
 
 附加静态检查：
 
 - Display marker 不再调用 `AutopilotImportantTargets.Observe`。
-- `JournalAPI.AddMapNote`、charge `SetCell`、liquid `Split/MixWith` 的旧 mutation 代码仍保留供后续正式重构，但当前入口具有独立防御 gate。
+- 在 Batch 0A 对应提交中，`JournalAPI.AddMapNote`、charge `SetCell`、liquid `Split/MixWith` 的旧 mutation 代码仍保留但由独立 gate 阻止；这是一条历史证据，不描述当前 Batch 4 源码。
 - Preview 与 Safe Stack 路径未被删除。
 - `git diff --check` 无空白错误。
 
-这些结果只证明临时封锁在当前编译产物中存在，不替代 `charge_transaction`、`journal_display_reentrancy` 或 `liquid_transaction` 的正式验收。
+这些结果只证明临时封锁在 Batch 0A 对应编译产物中存在，不替代 `charge_transaction`、`journal_display_reentrancy` 或 `liquid_transaction` 的正式验收，也不描述当前 Batch 4 执行状态。
 
 ## Batch 1
 
@@ -143,3 +143,30 @@ Crash 边界：正常 TOCTOU 路径已使用确认指纹、immutable snapshot �
 | `git diff --check` | pass |
 
 未验证：当前没有启动 Caves of Qud。墙/门/绕路/飞行/`PathAsBurrower`、真实 vanilla 和其他 mod veto、敌人或用户中断、能量 trace、运行中关闭总开关，以及 100 目标 pathfinding 计数均保持 `not verified`。
+
+## Batch 4
+
+状态：实现、全量静态编译和 40/40 IL/源码/模板断言通过；没有启动游戏，所有 runtime 事务矩阵仍是 `not verified`。
+
+实现边界：
+
+- Charge 每次 `Run` 或自动触发最多提交一次原版 `InventoryActionEvent.Check(... ReplaceSocketCell ..., ObjectTarget: replacementStack)`；执行前补做 direct-target 路径缺失的 `CanBeSlottedEvent`，stack `Count` 作为 preview 容量，最终以 socket 和剩余 stack Count 结算。
+- Charge 与 AutoCharge 不再直接 `SetCell`、拆 stack、移动 cell 或额外 `UseEnergy`。原版 Replace Cell 的已知 partial-failure 不由 mod 手写回滚；false、异常或后置不符会 blocked 并停止。上游分析见 `Docs/UpstreamEnergyCellReplacementBugReport.md`。
+- Safe Stack 每个重新验证的 source 最多调用一次原版 `GameObject.CheckStack()`；每次调用后立即检查 direct-inventory 总单位和 stack reduction。veto/false 且无变化可继续；异常、不守恒或异常 reduction 首错停批，不直接写 Count 或销毁对象。
+- Ammo unload 使用完整原版 `UnloadMagazineAmmo` inventory action。Cell unload 使用无 UI 的原版 `EnergyCellSocket.AttemptRemoveCell` 子事务，保留其 remove veto、能量和 stack 链，但不会产生 Replace Cell 外层 `BeforeReplaceCell`、`CellChangedEvent`、`AfterInventoryActionEvent`/owner-after 事件；这是公开的 `known limitation`，不是完整 action 的声明。
+- liquid planner 只有 `water`、`blood`、`oil`、`honey`、`cider`、`acid` 六个 hard-allowlisted ID；其他 ID 在建立 group/transfer preview 前统一忽略，配置不能放宽。
+- 每笔 liquid transfer 不在调用方预拆分，只调用一次原版 `LiquidVolume.MixWith(... Amount, UseTempSplit:false)`；执行范围限于 plain vanilla storage source、plain storage 或受限 liquid-cell target。事务记录 volume/composition/context/parts/effects/physics，失败恢复 snapshot；恢复失败后锁定本进程后续 liquid transfer。同次 Tidy 在 liquid blocked 后不继续 Safe Stack。
+
+静态结果：
+
+| 检查 | 结果 |
+|---|---|
+| Roslyn 全 `Scripts/*.cs` 编译 | exit 0，0 warning |
+| Batch 4 编译产物 IL、源码与模板断言 | 40/40 pass |
+| Charge/Safe Stack/Unload 直接 mutation 禁令 | pass |
+| 六 common liquid hard allowlist、单 `MixWith`、无 caller `Split` | pass |
+| Tidy liquid-blocked 停止链 | pass |
+| 永久 Test Matrix 26 个唯一 ID、17 个 P0 | pass |
+| `git diff --check` | pass |
+
+未验证：真实 Replace/Unload/CheckStack/MixWith 的 veto、能量、声音、事件计数、堆叠对象身份、第三方 mod handler、异常/partial failure、liquid fault adapter 与 rollback process-lock 均需 disposable save。静态结果不得改写为 gameplay `verified`。

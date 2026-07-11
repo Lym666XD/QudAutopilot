@@ -55,13 +55,15 @@
 | `command_single_dispatch` | 对方向、autoexplore、开容器和菜单命令计数；一个命令只进入一次最深 handler，不重复扫描或执行动作。 | 反射断言 pass：仅两个最深 ref-bool overload；运行时计数仍 `not verified`。 |
 | `autoget_vanilla_veto` | 覆盖 hidden、异相、`NoAutoget`、玩家刚丢下、不可拿取、fungal vision 和模拟其他 mod veto；任何 vanilla `CanAutoget=false` 都不得翻转。 | 静态/纯逻辑检查 pass：不存在 `CanAutoget`/全局 `ShouldAutoget` patch，allow 在 fresh capability=false 时不能生成命令；真实对象/其他 mod veto 仍 `not verified`。 |
 | `pickup_topology` | 覆盖同格、合法相邻、隔墙、关闭/打开门、绕路、目标消失、超重、敌人出现和用户中断；每个回调最多一个耗能动作，退出后清理状态。 | 静态编译与动作结构断言 pass；实际 topology、energy trace、敌对/用户中断及 N=100 计数仍 `not verified`。 |
-| `charge_transaction` | 覆盖普通/堆叠 cell、损坏、锈蚀、EMP、socket 变化、事件 veto、能量不足和异常；使用原版事务，失败后 cell、socket、上下文和数量不变。 | `not verified` |
+| `charge_transaction` | 覆盖普通/堆叠 cell、损坏、锈蚀、EMP、socket 变化、`CanBeSlotted`/replace/remove veto、能量不足和异常；每次只提交一个原版 Replace Cell。以最终 socket、replacement stack Count、上下文、返回值、能量和事件 trace 结算；原版 partial failure 可保留，但不得重试、手写修复或误报成功。 | Batch 4 静态/IL 断言 pass；真实对象、事件、能量与 partial-failure trace 仍 `not verified`。 |
+| `safe_stack_transaction` | 准备普通同类堆叠、`AllowInventoryStack` veto、`SameAs` 边界、异常和第三方 mod 监听；每个 source 最多一次原版 `CheckStack`。每次调用后核对总单位与 stack reduction：正常 merge 应单位守恒且 direct stack 恰减 1；任何异常值立即停批并准确报告，不继续扩大，也不手写 Count 或回滚原版 partial state。 | Batch 4 静态/IL 断言 pass；游戏内 veto/异常与 N 组实测仍 `not verified`。 |
+| `unload_transaction` | ammo 覆盖原版 `UnloadMagazineAmmo` false/veto/异常；cell 覆盖 `AttemptRemoveCell` 的 `BeforeRemoveCell`、`CommandTakeObject`、能量和 stack。每次 Run 最多一个动作，最终 loader/socket 必须为空且直接背包单位精确增加；同时确认 cell 子事务不会发送 Replace 外层事件，作为公开兼容边界。 | Batch 4 静态/IL 断言 pass；游戏内事件、能量、equipped 规则与异常仍 `not verified`。 |
 | `journal_display_reentrancy` | 开关 important note，重复查看显示名、换 zone、清理和重建；不得递归、重复写 note 或留下无法清理记录。 | `not verified` |
 | `zone_trade_merchant_signal` | 使用 vanilla merchant、restocker、modded merchant、Mehmet、watervine farmer、同伴、玩家拥有生物和普通 Commerce 对象；只纳入可靠 merchant 正例。 | `not verified` |
 | `hostile_scope` | 分别运行 autoexplore、butcher、harvest 和其他 AutoAct；忽略远敌只在真实探索上下文生效，返回值与 hostile 引用一致。 | exploration gate、ref result 和阈值纯逻辑断言 pass；实际 AutoAct 矩阵仍 `not verified`。 |
 | `invalid_config_fail_closed` | 覆盖空 match、null match、缺 action、错误 action、坏 JSON、旧 schema、未知字段和越界值；受影响破坏性动作拒绝执行并指出 rule ID/原因。 | 纯逻辑/反射检查 pass；真实动作入口仍 `not verified`。 |
 | `invalid_settings_profile_liquids` | 分别损坏 settings、profile、liquids；不得静默回落到更宽松默认值，允许只读诊断和恢复 last-known-good。 | schema 与 fail-closed 调用方静态检查 pass；游戏内故障注入仍 `not verified`。 |
-| `liquid_transaction` | 在 split、移动、mix 和回滚各故障点注入失败；对象数量、总 volume、composition 与容器上下文守恒，首次失败后停止。 | `not verified` |
+| `liquid_transaction` | 只用 `water`、`blood`、`oil`、`honey`、`cider`、`acid` 六种纯液体；其他 ID 不进入 group、transfer preview 或事务。覆盖 veto、原版内部 split/mix、Mix 后、postcondition 和 rollback 故障；每笔只有一次 `MixWith`。成功与可恢复失败必须证明对象数、总 volume、composition 与上下文守恒；rollback failure 则 Critical 报告潜在残留并锁定本进程，不得宣称守恒。 | Batch 4 静态/IL 断言 pass；disposable-save fault adapter 与真实容器矩阵仍 `not verified`。 |
 | `uninstall_default` | 默认设置存档：启用时保存，禁用和物理移除后依次加载、行动、换 zone、保存、重载并回访旧 zone。 | `not verified` |
 | `uninstall_notes_legacy` | 测试 notes 已启用后清理的存档，以及含旧 CommandListener/旧 Dig 风险的迁移存档；移除后可读可存，notes 和意外 Dig ability 已核查。 | `not verified` |
 
@@ -108,6 +110,15 @@
 
 仍需 gameplay 证据：同格/合法相邻、墙、关闭门与开门后下一步、绕路、`PathAsBurrower`、飞行物、hidden/phase/fungal/`NoAutoget`、另一个 mod 的 capability veto、目标消失、负重边界、敌人和用户中断、总开关运行中关闭、每回调 energy trace，以及稳定 100 目标场景的路径计数。未启动游戏，因此本节不把两个永久 ID 标为 `verified`。
 
+### 4.4 Batch 4 静态证据（2026-07-11）
+
+- 使用 Caves of Qud `2.0.211.50` Managed 引用编译全部 `Scripts/*.cs`：exit 0、0 warning。
+- 新 Batch 4 harness 对编译产物 IL、源码和发布 liquid 模板执行 40/40 断言：Charge 恰有一个原版 inventory-action call site；Safe Stack 恰有一个 `CheckStack` call site；Unload 恰有一个 ammo inventory action 和一个 cell removal 子事务；liquid 恰有一个 `MixWith` 且没有 caller-side `Split`。
+- Charge/AutoCharge 中没有 `SetCell`、`RemoveOne`、`RemoveFromContext` 或额外 `UseEnergy`；Safe Stack 没有直接 `StackCount`/`Obliterate`；Unload 没有 `SetAmmo`、`SetCell`、`ReceiveObject` 或额外 `CheckStack`。
+- liquid 发布模板的 include/reserve 恰为六个 common ID，`excludeLiquids` 为空；`other` 不能扩大 runtime hard allowlist。Tidy Pack 在 liquid step blocked 后不继续 Safe Stack。
+- 永久 Test Matrix 已加入 `safe_stack_transaction` 与 `unload_transaction`，当前共 26 个大小写不敏感唯一 ID；P0/P1 名称数组与 17 项 P0 分界同步。
+- `git diff --check` 通过；没有启动 Caves of Qud。因此所有 runtime veto、事件、能量、第三方 mod、原版 partial failure 和故障注入结果仍为 `not verified`。
+
 ## 5. P1 永久回归矩阵
 
 | 测试 ID | 最小场景与通过条件 | 当前证据 |
@@ -124,13 +135,13 @@
 
 ## 6. 临时 `safe-paused` 验证
 
-Batch 0A 后必须单独证明：
+Batch 0A 的历史封锁仍要保留回归，避免后续恢复旧危险实现：
 
-- 自动换电池可预览但不能进入旧手写 replacement；cell 和 socket 不变。
+- 自动换电池不得进入旧手写 replacement；当前应进入 Batch 4 的单次原版 action，而不是继续显示固定 `safe-paused`。
 - important-target note 自动写入被封锁，note 清理仍可用。
-- 未验证的液体 transfer 不可从自动或手动入口触发；Safe Stack 等已允许子步骤必须在 UI 中明确区分。
+- liquid 不得恢复 caller-side 预拆分；若回滚失败，进程内 liquid transfer 必须转为 `safe-paused`，且同次 Tidy 不再运行 Safe Stack。
 - enabled 但缺精确 action 或有效 match 的规则被拒绝；规则文件本身不被删除或重写。
-- UI、状态和日志使用 `safe-paused`，不得显示为执行成功或正式修复。
+- 真正被封锁的路径和 rollback-failed 状态使用 `safe-paused`；已恢复的 Batch 4 路径显示真实原版动作/子事务结果，不得伪装为强原子成功。
 
 这些封锁通过只证明危险入口暂不可达，不满足对应正式事务测试。
 

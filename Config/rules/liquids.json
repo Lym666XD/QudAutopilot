@@ -8,23 +8,16 @@
     "oil",
     "honey",
     "cider",
-    "acid",
-    "lava",
-    "other"
+    "acid"
   ],
-  "excludeLiquids": [
-    "neutronflux",
-    "neutron flux"
-  ],
+  "excludeLiquids": [],
   "reserveDrams": {
     "water": 64,
     "blood": 0,
     "oil": 0,
     "honey": 0,
     "cider": 0,
-    "acid": 0,
-    "lava": 0,
-    "other": 0
+    "acid": 0
   },
   "fillLiquidFueledCells": true,
   "useEmptyContainers": true,

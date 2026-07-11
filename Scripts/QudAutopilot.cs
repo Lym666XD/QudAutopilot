@@ -779,7 +779,7 @@ namespace QudAutopilot
                 AutopilotTidyAutomationSettings settings = AutopilotAutomationSettings.Current.Tidy;
                 int choice = Popup.PickOption(
                     Title: "Qud Autopilot: Tidy Pack",
-                    Intro: "Runs liquid consolidation, then conservative same-item restacking. Detailed preview is written to the log.",
+                    Intro: "Consolidates water, blood, oil, honey, cider, and acid only; rare/unknown liquids are ignored. Then runs vanilla same-item restacking.",
                     Options: new string[]
                     {
                         CheckBox(settings.AutoTidyAfterZoneOrRest) + "Auto tidy after zone change or rest",

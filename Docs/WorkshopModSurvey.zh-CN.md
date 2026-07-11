@@ -28,8 +28,8 @@
 | 区域战利品 | `Zone Loot List` | 已实现当前 zone 候选浏览、排序、选择后运行时 AutoAct 拾取。 | 继续实测可达性和 owned/container 边界。 |
 | 自动拆解 | `Auto Disassemble Rifles`、`Sundries`、`Recoverable Item Mod Bits` | 手动预览/执行、最高 bit tier 保护、scrap key 归一保留；pickup 后批量链暂时 `safe-paused`。 | 规则 UI 还需更直观；自动触发恢复前需要独立单步调度器。 |
 | 自动出售/购买 | `M32's QoL`、`Shopping List`、`Zone Loot List` | 已实现 Trade UI 选择出售/购买候选、Zone Trade 安全浏览，不自动确认交易。 | 需要更多 Trade UI 实测；保留水量目前主要是提示和人工确认。 |
-| 液体整理 | `Manage Liquids`、`Consolidate Liquids`、`Fluid Storage`、`M32's QoL` | Preview 与 Safe Stack 保留；液体 mutation 当前 `safe-paused`。 | 不做混合液体合并；事务守恒通过后，单一默认关闭 toggle 控制 zone/rest 触发。 |
-| 装备维护 | `Automatically Reload`、`M32's QoL` | reload/unload 保留；自动 cell replacement 当前 `safe-paused`。 | 改用原版事务并做故障守恒测试；不做 ammo recovery。 |
+| 液体整理 | `Manage Liquids`、`Consolidate Liquids`、`Fluid Storage`、`M32's QoL` | Batch 4 已恢复六种 common 纯液体 transfer：单次原版 `MixWith`、守恒核验/回滚/进程锁；Safe Stack 走原版 `CheckStack`。 | 游戏内故障注入仍待验证；不做混合或稀有液体合并，Batch 8 再接 zone/rest toggle。 |
+| 装备维护 | `Automatically Reload`、`M32's QoL` | reload 保留；Charge 已改为一次一个原版 Replace Cell；ammo/cell unload 分别走原版完整 action/移除子事务。 | 游戏内验证 veto、能量、partial failure 和第三方事件兼容；不做 ammo recovery。 |
 | Psychometry/烹饪 | `Sundries`、`QudUX` | 烹饪提示已实现；批量 Psychometry prompt 已有。 | Batch 6 恢复原版 activation/cooldown/Reality Distortion 门槛。 |
 | 本地信息/Wiki | `Let Me Wiki That For You`、`Show Weapon, Item Stats`、`Highlight unread` | 本地 panel/item action 与 markers 已有；item action 不再新增持久属性。 | 完成未鉴定三层披露门、现代/经典 inventory 返回和可靠 marker 信号。 |
 | 重要目标/位置 | `You Spot a Legendary!`、`Automatic Player Location Note`、`Parasang Region` | 已实现运行时 importance markers、可选 journal note、当前位置 note、parasang 3x3 标记。 | Journal note 继续默认关闭；增强 `[quest]`、`[trainer]`、`[restocks]` 信号。 |

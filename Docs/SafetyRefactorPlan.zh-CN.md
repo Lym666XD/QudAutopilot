@@ -1,7 +1,7 @@
 # Qud Autopilot 安全修复与重构方案
 
 - 更新日期：2026-07-11
-- 文档状态：实施中；Batch 0/0A/1 已提交，Batch 2 已实现并通过静态编译/反射断言，游戏内待验证
+- 文档状态：实施中；Batch 0–3 已提交，Batch 4 已按“原版风险等价、功能优先”边界实现并通过 40/40 静态/IL 断言，游戏内验证待执行
 - 基线提交：`90058f8 Simplify QudAutopilot documentation`
 - 方案分支：`audit/safety-refactor-plan`
 - 实施分支：`refactor/safety-hardening`
@@ -74,15 +74,18 @@ Qud Autopilot 的总体方向可以保留：运行时主要通过 Harmony、外�
 
 - 原版或其他 mod 返回“不可执行”时，Qud Autopilot 默认不得把结果翻转为“可以执行”。
 - 尽量调用原版公开事务/API，而不是复制其中一部分逻辑。
-- 无法确认完整前置条件、事件、能量消耗和回滚语义时，动作必须 fail closed。
+- 无法确认完整前置条件、事件和能量消耗时，动作必须 fail closed。
 - 自动化不得绕过 owned、hidden、phase、`NoAutoget`、损坏、EMP、现实扭曲或能力 cooldown 等原版限制。
+- 对 Charge、Safe Stack、ammo unload 这类单次调用完整原版 action/API 的功能，验收采用“原版风险等价”：保留该入口实际提供的 veto、事件、能量和最终返回语义，不要求 mod 修复本体自身已有的非原子边界。
+- Cell unload 没有无 UI 的完整 Replace Cell action；产品接受调用原版 `EnergyCellSocket.AttemptRemoveCell` 子事务。它保留该子事务的 `BeforeRemoveCell`、`CommandTakeObject`、能量和堆叠，但缺少 Replace 外层的 `BeforeReplaceCell`、`CellChangedEvent` 与 inventory-action after 事件，必须作为 `known limitation` 公开，不能描述成完整事件等价。
+- 原版风险等价不允许新增手写对象移动或补偿事务；本 mod 只能在调用前收窄候选、调用后准确报告，并在异常时停止本次批次。
 
 ### 3.3 动作与回合边界
 
 - 一个自动动作回调最多执行一个本应消耗回合的原版动作。
 - 预览只读；执行时必须重新验证对象仍存在、仍属于同一上下文、仍满足安全和规则条件。
 - 批量动作应能在敌人出现、玩家状态变化、路径失效或用户取消时立即停止。
-- 异常不能留下半安装电池、脱离上下文的物品、已拆分但未恢复的液体或未清理的全局状态。
+- 本 mod 自己拥有的多步事务（尤其液体与配置写入）在可恢复失败时必须恢复已记录状态；若 rollback 自身失败，必须 Critical 报告可能残留、停止本批并锁定后续同类 mutation，不能伪装为守恒成功。单次原版 action 抛错时立即停止，不继续批量动作，也不以手写逆事务扩大风险。
 
 ### 3.4 配置安全
 
@@ -119,6 +122,8 @@ Qud Autopilot 的总体方向可以保留：运行时主要通过 Harmony、外�
 - 临时封锁不得删除用户配置、旧 notes 或 inventory 对象，也不得写入存档中的自定义标记。
 
 临时封锁不是功能修复，不得在 Milestones 中标记为完成；对应 P0 仍需通过正式事务和回归测试。
+
+实施状态说明：以上是 Batch 0A 的历史过渡策略。Batch 4 已删除旧手写 Charge 路径并恢复受限 common-liquid 事务，因此这两项不再固定 `safe-paused`；important-target 新 note 仍保持封锁，liquid 仅在 rollback 无法恢复后进入进程内 `safe-paused`。
 
 ### P0-01 发布模板包含已启用的个人规则
 
@@ -192,10 +197,10 @@ Qud Autopilot 的总体方向可以保留：运行时主要通过 Harmony、外�
 
 证据：
 
-- `AutopilotCharge.ExecuteReplacement` 直接执行 `SetCell(null)`、移动对象和重新 `SetCell(...)`。
+- 审计起点的 `AutopilotCharge.ExecuteReplacement` 直接执行 `SetCell(null)`、移动对象和重新 `SetCell(...)`；Batch 4 已删除这条路径。
 - 本体提供 `EnergyCellSocket.AttemptReplaceCell(...)`，包含事件、损坏/EMP、上下文、能量、声音和失败处理。
-- 当前实现先拆旧 cell，后续任一步异常都可能留下部分完成状态。
-- 当前候选去重按对象引用处理，堆叠 cell 可能只能服务一个目标。
+- 审计起点实现先拆旧 cell，后续任一步异常都可能留下部分完成状态。
+- 审计起点候选去重按对象引用处理，堆叠 cell 可能只能服务一个目标；Batch 4 预览现按 `Count` 分配容量。
 
 风险：
 
@@ -204,20 +209,23 @@ Qud Autopilot 的总体方向可以保留：运行时主要通过 Harmony、外�
 - 绕过其他 part 或 mod 监听的事件；
 - 批量替换与能量消耗不一致。
 
-拟议修复：
+已确认产品边界与修复：
 
-- 执行层改用原版 `AttemptReplaceCell` 或经验证的同等原版事务入口。
+- 执行层只调用一次原版 `InventoryActionEvent` / `ReplaceSocketCell` 入口，不再直接 `SetCell`、移动 cell 或额外调用 `UseEnergy`。
 - 每次自动执行最多更换一个 cell；后续目标留给下一个合法动作时机。
-- 预览以 stack 数量为容量，执行前重新取得具体 stack member。
-- 如果原版 API 无法满足自动调用，需要先完成独立 API spike；不得继续维护手写半事务。
+- 预览以 stack `Count` 为容量；执行把原 stack 交给本体，由本体 `RemoveOne` 取得具体 member。
+- `ObjectTarget` 快捷路径不会自行调用 `CanBeSlottedEvent`，因此 mod 在提交 action 前必须补做同一原版 veto 检查。
+- 本体 `AttemptReplaceCell` 已确认可能在新 cell 移除失败时只拆下旧 cell，并仍返回/发送部分成功侧事件；按用户确认的原版风险等价策略，本 mod 不尝试手写回滚，但必须按最终 socket 状态报告并停止本次触发。
+- 上游证据和建议修复单独记录在 `Docs/UpstreamEnergyCellReplacementBugReport.md`。
 
 验收：
 
 - 覆盖正常、堆叠 cell、损坏 socket、EMP、不同 cell 类型、物品在容器内、替换中对象失效。
 - 先通过本体 IL/API 枚举当前版本真实存在的 replacement events；至少验证已确认的 `BeforeReplaceCell` 仍被触发，不预先假设一定存在 After 事件。
-- 任一失败路径前后 inventory、socket 和 cell 数量保持一致。
+- 正常路径最终 socket 必须确实指向所选 replacement，才计为完成；仅原版返回 `true` 不足以计成功。
 - 一次触发不会无偿完成多个本应消耗动作的更换。
-- 事务包装器提供测试用 adapter/fault hook，能在移除旧 cell、移动 replacement 和安装 replacement 等边界注入失败；测试 hook 不进入发布运行路径。
+- veto、false、异常或最终 socket 不符时停止，不执行第二个 replacement，也不运行 mod 手写补偿事务。
+- 记录原版已知非原子边界为 known limitation；游戏内测试同时核对事件、能量和最终 socket，而不虚假声明 mod 提供了强于原版的原子性。
 
 ### P0-04 Display marker 与 journal note 递归
 
@@ -233,7 +241,7 @@ Qud Autopilot 的总体方向可以保留：运行时主要通过 Harmony、外�
 - 启用可选 location/target notes 后发生无限递归或 StackOverflow；
 - StackOverflow 不能依赖普通 `catch` 安全恢复。
 
-拟议修复：
+修复边界：
 
 - display postfix 只做无副作用的格式化，不写外部状态、不写 journal。
 - important target observation 移到明确的可见对象扫描、zone 进入、Look 或用户主动扫描事件。
@@ -392,27 +400,29 @@ Qud Autopilot 的总体方向可以保留：运行时主要通过 Harmony、外�
 
 证据：
 
-- 当前液体移动通常先 `Split(amount)`，再对目标执行 `MixWith(...)`。
-- split 成功后若 mix 或后续上下文操作抛出异常，当前回滚是 best effort，并会吞掉部分恢复异常。
-- 没有统一验证源和目标在失败前后的总 volume/composition 守恒。
+- 审计起点的液体移动通常先 `Split(amount)`，再对目标执行 `MixWith(...)`。
+- 审计起点在 split 成功后若 mix 或后续上下文操作抛出异常，回滚是 best effort，并会吞掉部分恢复异常。
+- 审计起点没有统一验证源和目标在失败前后的总 volume/composition 守恒；Batch 4 已加入 snapshot、postcondition、rollback 与 process lock。
 
 风险：
 
 - 异常路径可能丢失液体、留下额外对象或改变混合组成；
 - 自动 Tidy 可能连续处理后续目标，扩大一次失败的影响。
 
-拟议修复：
+Batch 0A 历史策略与 Batch 4 已实施路径：
 
-- 完整事务落地前执行第 5.1 节的安全封锁。
-- 优先调查本体是否存在完整 liquid transfer API。
-- 若只能继续 split/mix，抽出可故障注入的 transfer adapter；执行前记录源、目标、volume 和 composition，任一步失败立即停止批次并恢复或报告不可恢复错误。
+- Batch 0A 在完整事务落地前执行第 5.1 节的安全封锁；Batch 4 已取代固定封锁。
+- 本体 API 调查没有找到比 `LiquidVolume.MixWith` 更完整的受控容器间 transfer 入口。
+- Batch 4 已抽出显式故障注入 adapter；执行前记录源、目标、volume、composition、context 和结构元数据，任一步失败立即停止批次并恢复或报告不可恢复错误。
 - rollback 自身失败时记录 Critical 并禁止后续自动液体动作，不把异常吞成普通 skip。
+- 稀有、反应型、未知和 mod-provided liquid 不属于产品范围：代码只允许 `water`、`blood`、`oil`、`honey`、`cider`、`acid` 六个常见 ID；其他 ID 不建组、不预览 transfer、不进入事务，配置中的 `other` 不能放宽该边界。
+- 调用方不预先 `Split`；每笔执行只调用一次原版 `MixWith(... Amount, UseTempSplit:false)`，并在 veto 后、Mix 前再次重验证。
 
 验收：
 
-- 对 split 后、mix 前、mix 内部和目标失效四个故障点分别注入失败。
+- 对 Mix 前、原版内部 split/mix、目标失效、回滚和回滚失败分别注入故障。
 - 每个可恢复失败前后对象数量、源/目标 volume 与 composition 一致。
-- 无法恢复的故障会停止整个批次并给出显式诊断，不继续移动其他液体。
+- 无法恢复的故障会停止整个批次、Critical 报告可能残留并锁定本进程后续 transfer，不继续移动其他液体；该路径不得宣称已守恒。
 - 自动整理关闭时，pickup 和 autoexplore prep 不触发任何液体变更。
 
 ## 6. P1 正确性与产品边界
@@ -628,7 +638,7 @@ QudAutopilot/state/<GameID>/...
 
 ### 8.2 Tidy Pack 自动触发
 
-当前实现每个 nearby/zone pickup 批次结束都可能立即运行 Liquids + Safe Stack；autoexplore prep 也会间接触发 pickup，因此频率过高。
+审计起点实现每个 nearby/zone pickup 批次结束都可能立即运行 Liquids + Safe Stack；autoexplore prep 也会间接触发 pickup，因此频率过高。当前 `IsAutoTidyAfterPickup` 已固定为 false，Batch 8 只恢复已确认的 zone/rest 调度。
 
 已确认交互：
 
@@ -657,14 +667,14 @@ Rest 语义：
 - 同一边界内的多个 reason 合并为一次。
 - preflight 无变化、配置无效或上下文不安全时清除本次 pending，不持续重试。
 - pending 是进程内临时状态，不写入存档或外部 cooldown 文件。
-- P0-10 完成前，手动和自动入口只运行已经验证安全的子步骤；液体 transfer 保持 safe-paused。
+- Batch 4 后，手动入口可运行受限 common-liquid transfer；未来 zone/rest 自动入口复用同一事务。任何 rollback failure 都清除 pending，并使本进程后续 liquid transfer 保持 `safe-paused`。
 
 验收：
 
 - 开关关闭时，任何换区或休息都不自动整理，手动按钮仍可用。
 - 覆盖本地换区、上下楼、传送、world map 往返、读档、同 zone 重激活和 zone/rest 同时 pending。
 - 覆盖三种 Rest、手动取消、敌对打断和普通 Wait；每个逻辑事件最多执行一次。
-- 自动执行前后的对象/液体守恒仍受 P0-10 和 Safe Stack 测试约束。
+- 自动执行的成功与可恢复失败必须满足 P0-10 的对象/液体守恒；rollback failure 只承诺 Critical、停批和进程锁。Safe Stack 的原版-risk ledger 另由对应永久测试约束。
 
 ### 8.3 Auto-dig
 
@@ -692,7 +702,7 @@ Rest 语义：
 
 ### 8.4 液体整理事务
 
-液体事务已经提升为 P0-10，完整证据、临时封锁和验收条件见第 5 节。它不再作为普通 polish 延后处理。
+液体事务已经提升为 P0-10；Batch 4 已完成受限 common-liquid 实现和静态验收，完整证据、rollback-failed 边界与 gameplay 待测项见第 5、9、10 节及 `Docs/ValidationResults.zh-CN.md`。它不再作为普通 polish 延后处理。
 
 ### 8.5 Carry limit
 
@@ -760,13 +770,15 @@ Rest 语义：
 | `command_single_dispatch` | 一次命令只进入一次 handler |
 | `autoget_vanilla_veto` | hidden、phase、NoAutoget、player-dropped、其他 mod veto |
 | `pickup_topology` | 同格、合法相邻、隔墙、门、绕路与中断 |
-| `charge_transaction` | 正常、堆叠、损坏、EMP、失效和异常回滚 |
+| `charge_transaction` | 正常、堆叠、损坏、EMP、veto、最终 socket、一次一动作和原版已知非原子边界 |
+| `safe_stack_transaction` | 原版 `CheckStack`、stack veto、逐次单位台账、异常/不守恒检测后首错停批与多组连续合并 |
+| `unload_transaction` | ammo 完整 action、cell remove 子事务、能量/后置核验与外层事件缺口 |
 | `journal_display_reentrancy` | note 开关、重复查看、清理和重建 |
 | `zone_trade_merchant_signal` | vanilla/modded merchant 正负例 |
 | `hostile_scope` | exploration 与 butcher/harvest/其他 AutoAct 隔离 |
 | `invalid_config_fail_closed` | 空 match、缺 action、坏 JSON、旧 schema、未知字段 |
 | `invalid_settings_profile_liquids` | settings/profile/liquids 损坏时不执行受影响的破坏性动作 |
-| `liquid_transaction` | split/mix 各故障点的对象、volume 和 composition 守恒 |
+| `liquid_transaction` | common allowlist、稀有液体硬忽略、单次原版 MixWith；成功/可恢复失败的 volume/composition/context 守恒，以及 rollback-failed 的 Critical/process-lock 边界 |
 | `uninstall_default` | 默认设置禁用/删除后加载保存 |
 | `uninstall_notes_legacy` | notes 与 legacy listener 清理后的卸载路径 |
 
@@ -875,12 +887,14 @@ Rest 语义：
 
 ### Batch 4：库存事务
 
-- 自动换电池改用原版事务。
+- 状态：代码实现完成；当前游戏 Managed 引用编译 0 warning，Batch 4 IL/源码/模板断言 40/40；尚未运行 gameplay/fault-injection 矩阵。
+- 自动换电池改用单次原版事务，按最终 socket 结算；不手写回滚。
 - 修复堆叠 cell 容量和一次一动作语义。
-- 调查并修复 liquid transfer 回滚。
+- Safe Stack 使用原版 `CheckStack`；ammo unload 使用完整原版 action，cell unload 使用原版 `AttemptRemoveCell` 子事务并公开缺失的 Replace 外层事件；异常首错停批，不直接写 Count、ammo 或 socket。
+- 液体仅处理 common allowlist，并使用带守恒验证和进程锁的受限原版 MixWith 事务。
 - 所有执行路径在 preview 后重新验证。
 
-完成条件：事务失败前后对象和体积守恒。
+代码完成条件：Charge/Safe Stack/ammo unload 不扩大原版风险并按最终状态准确结算；cell unload 只承诺原版 removal 子事务语义；liquid 可恢复失败回到 snapshot，rollback failure 则公开可能残留并进程锁定。Gameplay `verified` 仍取决于四个永久回归 ID。
 
 ### Batch 5：观察、markers 与 journal
 
@@ -981,20 +995,20 @@ Rest 语义：
 
 ### D-06 临时安全封锁与回滚
 
-- 完整修复前暂时关闭手写换电池事务、自动 journal note 写入和未验证的液体 transfer。
-- 配置与用户数据全部保留，UI 显示 `safe-paused`。
+- Batch 0A 曾暂时关闭手写换电池事务、自动 journal note 写入和未验证的液体 transfer；Batch 4 已用正式 Charge/common-liquid 路径取代 Charge 与 liquid 的固定执行封锁，journal note 封锁继续。
+- 配置与用户数据全部保留；只有仍被封锁的功能或 liquid rollback failure 显示 `safe-paused`。
 - 每个问题使用独立小 commit 和 feature gate；实验默认关闭。
 - 配置迁移保留原文件、备份、last-known-good 和迁移报告。
 - 运行时失败 fail-stop，不在同一动作自动重试。
-- 实现无法满足验收时，回退上一安全 commit、稳定原版方案或 safe-paused；不恢复已知不安全旧实现。
+- 实现无法满足验收时，回退上一安全 commit、稳定原版方案或 safe-paused；允许明确记录边界后采用用户确认的原版风险等价路径，但不恢复绕过原版的旧手写实现。
 
 ## 13. Definition of Done
 
 一项工作只有同时满足以下条件才可标为完成：
 
 - 代码只改变已讨论范围；
-- 原版 veto 和事务语义得到保留；
-- 异常路径 fail closed，且没有部分对象状态遗留；
+- 原版 veto 和所调用事务/API 的语义得到保留；无法取得完整外层 action 时，已接受的子事务事件缺口必须作为 `known limitation` 公开并进入兼容测试；
+- mod 自有多步事务的可恢复失败必须还原 snapshot；rollback failure 必须 Critical 报告潜在残留并锁定后续 mutation。原版风险等价路径不得增加原版之外的对象 mutation，异常后停止批次并准确报告；
 - 总开关关闭时行为与 vanilla baseline 一致；
 - 相关自动或手动回归项目通过，并记录游戏版本与 commit；
 - 未向存档加入 Qud Autopilot 自定义持久类型；

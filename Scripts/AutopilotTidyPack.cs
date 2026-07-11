@@ -44,21 +44,27 @@ namespace QudAutopilot
                 return;
             }
             AutopilotLiquidReport liquid = AutopilotLiquids.Run(actor);
-            AutopilotSafeStackReport stack = AutopilotSafeStack.Run(actor);
+            AutopilotSafeStackReport stack = liquid.Blocked ? null : AutopilotSafeStack.Run(actor);
+            string stackSummary = stack == null
+                ? "skipped because the liquid step blocked"
+                : stack.Summary;
 
             StringBuilder builder = new StringBuilder();
             builder.AppendLine("Tidy pack run");
             builder.AppendLine("Reason: " + reason);
             builder.AppendLine("Liquid summary: " + liquid.Summary);
-            builder.AppendLine("Safe stack summary: " + stack.Summary);
+            builder.AppendLine("Safe stack summary: " + stackSummary);
             builder.AppendLine();
             builder.AppendLine(liquid.ToLogText());
-            builder.AppendLine(stack.ToLogText());
+            if (stack != null)
+            {
+                builder.AppendLine(stack.ToLogText());
+            }
             AutopilotLog.Info(builder.ToString());
 
             if (showMessage)
             {
-                MessageQueue.AddPlayerMessage("Qud Autopilot tidy pack: liquids " + liquid.Summary + " Stacks " + stack.Summary + " Details in log.");
+                MessageQueue.AddPlayerMessage("Qud Autopilot tidy pack: liquids " + liquid.Summary + " Stacks " + stackSummary + " Details in log.");
             }
         }
     }

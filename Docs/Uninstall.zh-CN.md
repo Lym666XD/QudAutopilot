@@ -52,6 +52,8 @@ Git 仓库只跟踪不含个人启用条目的物品规则模板、文档化的 
 
 Journal note 默认关闭。Important-target 新 note 创建在安全重构期间额外处于 `safe-paused`；既有 note 的 index 和清理入口仍保留。Current-location note 仍可按原开关写入原版 map note。
 
+Batch 4 的 Charge、Unload、Safe Stack 和液体整理产生的是正常原版 inventory/liquid 状态，这些结果可以随存档保存；它们不会增加 Qud Autopilot 自定义 object、part、effect、ability 或 game system 依赖。液体回滚失败锁与 pending 诊断仅存在于当前进程，重启后不从存档恢复。
+
 如果你手动打开过 `Record important target journal notes`，它会写原版 map note。卸载前建议：
 
 1. 进入 `QudAutopilot_OpenMenu`。

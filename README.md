@@ -11,14 +11,16 @@ Qud Autopilot consolidates common QoL automation into one menu:
 - Rule-driven pickup, zone loot, disassembly, buying, and selling.
 - Pickup/autoget safety hardening is implemented: vanilla capability vetoes stay authoritative and Nearby/Zone Pickup runs one original action per scheduler step. Gameplay topology/energy regression is still pending.
 - Trade UI helpers that select candidates but never confirm the trade.
-- Equipment maintenance: reload, unload, and low/empty cell replacement.
-- Tidy Pack: pure-liquid consolidation plus conservative Safe Stack.
+- Equipment maintenance: reload, one vanilla cell-replacement action per trigger, and rule-filtered ammo/cell unload.
+- Tidy Pack: six common pure liquids only, using one vanilla `MixWith` per transfer plus conservative vanilla `CheckStack` restacking. Unsupported liquids are ignored.
 - Local blueprint/XML item panel and local item action, no network wiki.
 - Importance markers for unread books, unlearned data disks, low cells, merchants, legendary/ritual NPCs, quest/trainer/restock signals.
 - Optional journal notes for important targets and current location.
 - Batch Psychometry prompt and cooking ingredient hints.
 - Autoexplore QoL: distant non-targeting hostile handling, stop reasons, and pre-explore preparation.
 - Auto-digging is currently safe-paused; only carried drill-tool detection remains active.
+
+Batch 4 inventory/liquid paths compile cleanly and pass 40/40 static/IL assertions; in-game veto, event, energy, partial-failure, and fault-injection matrices are still pending.
 
 ## Design Rule
 
@@ -52,6 +54,7 @@ Most other actions are available from the Qud Autopilot menu and should not need
 - `Docs/DevelopmentGoals.zh-CN.md`：开发目标和下一步。
 - `Docs/WorkshopModSurvey.zh-CN.md`：与 Workshop QoL mod 的功能对照。
 - `Docs/Uninstall.zh-CN.md`：卸载和存档痕迹说明。
+- `Docs/UpstreamEnergyCellReplacementBugReport.md`：可提交给游戏开发者的原版 Replace Cell partial-failure 报告。
 
 ## Repository Hygiene
 
@@ -74,6 +77,6 @@ Release hygiene:
 
 1. Verify the completed master-gate and CommandEvent scope hardening in a disposable save.
 2. Validate the completed autoget/pickup hardening against walls, doors, interruptions, other-mod vetoes, and action-energy traces.
-3. Replace hand-written inventory mutations with verified vanilla transaction paths or keep them safe-paused.
-4. Rebuild marker/wiki/Tidy/Auto-dig behavior under the documented safety decisions.
+3. Validate the completed Batch 4 charge, unload, Safe Stack, and common-liquid paths against vanilla vetoes, events, energy use, partial failures, and injected liquid faults.
+4. Rebuild marker/wiki/Tidy-trigger/Auto-dig behavior under the documented safety decisions.
 5. Complete disposable-save and uninstall regression matrices.

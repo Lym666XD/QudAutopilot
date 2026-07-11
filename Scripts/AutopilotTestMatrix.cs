@@ -44,6 +44,8 @@ namespace QudAutopilot
             "autoget_vanilla_veto",
             "pickup_topology",
             "charge_transaction",
+            "safe_stack_transaction",
+            "unload_transaction",
             "journal_display_reentrancy",
             "zone_trade_merchant_signal",
             "hostile_scope",
@@ -72,6 +74,8 @@ namespace QudAutopilot
             "P0: Autoget preserves vanilla veto",
             "P0: Pickup topology and interruption",
             "P0: Charge transaction",
+            "P0: Safe Stack transaction",
+            "P0: Unload transaction",
             "P0: Journal/display reentrancy",
             "P0: Zone Trade merchant signal",
             "P0: Hostile-check scope",
@@ -91,7 +95,7 @@ namespace QudAutopilot
             "P1: Auto-dig contextual spike"
         };
 
-        private const int P0TestCount = 15;
+        private const int P0TestCount = 17;
 
         private static readonly string[] Results =
         {

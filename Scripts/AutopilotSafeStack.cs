@@ -16,9 +16,13 @@ namespace QudAutopilot
         public int StackGroups;
         public int StacksInGroups;
         public int CheckStackCalls;
-        public int CheckStackAccepted;
+        public int VanillaReportedMerges;
+        public int ObservedStackReductions;
+        public bool Interrupted;
         public int InventoryStacksBefore;
         public int InventoryStacksAfter;
+        public long InventoryUnitsBefore;
+        public long InventoryUnitsAfter;
         public readonly List<string> Groups = new List<string>();
         public readonly List<string> Skips = new List<string>();
 
@@ -28,11 +32,13 @@ namespace QudAutopilot
             {
                 if (Blocked)
                 {
-                    return "blocked: " + BlockReason;
+                    return "blocked after " + CheckStackCalls + " vanilla CheckStack call(s): " + BlockReason;
                 }
                 if (Executed)
                 {
-                    return "ran CheckStack on " + CheckStackCalls + " safe stack candidate(s); inventory stacks " + InventoryStacksBefore + " -> " + InventoryStacksAfter + ".";
+                    return "ran " + CheckStackCalls + " vanilla CheckStack call(s); observed "
+                        + ObservedStackReductions + " inventory stack reduction(s), "
+                        + InventoryStacksBefore + " -> " + InventoryStacksAfter + ".";
                 }
                 return "found " + StackGroups + " safe stack group(s), " + StacksInGroups + " item stack(s).";
             }
@@ -47,9 +53,14 @@ namespace QudAutopilot
             builder.AppendLine("Stack groups: " + StackGroups);
             builder.AppendLine("Stacks in groups: " + StacksInGroups);
             builder.AppendLine("CheckStack calls: " + CheckStackCalls);
-            builder.AppendLine("CheckStack accepted: " + CheckStackAccepted);
+            builder.AppendLine("Vanilla-reported merges: " + VanillaReportedMerges);
+            builder.AppendLine("Observed inventory stack reductions: " + ObservedStackReductions);
+            builder.AppendLine("Interrupted: " + Interrupted);
             builder.AppendLine("Inventory stacks before: " + InventoryStacksBefore);
             builder.AppendLine("Inventory stacks after: " + InventoryStacksAfter);
+            builder.AppendLine("Inventory units before: " + InventoryUnitsBefore);
+            builder.AppendLine("Inventory units after: " + InventoryUnitsAfter);
+            builder.AppendLine("Risk model: vanilla-risk-equivalent; the mod calls CheckStack once per revalidated source and never edits counts or rolls back native results.");
             if (Blocked)
             {
                 builder.AppendLine("Blocked: " + BlockReason);
@@ -81,12 +92,31 @@ namespace QudAutopilot
     {
         public static AutopilotSafeStackReport Preview(GameObject actor)
         {
-            return BuildReport(actor, execute: false);
+            return BuildReportNoThrow(actor, execute: false);
         }
 
         public static AutopilotSafeStackReport Run(GameObject actor)
         {
-            return BuildReport(actor, execute: true);
+            return BuildReportNoThrow(actor, execute: true);
+        }
+
+        private static AutopilotSafeStackReport BuildReportNoThrow(GameObject actor, bool execute)
+        {
+            try
+            {
+                return BuildReport(actor, execute);
+            }
+            catch (Exception exception)
+            {
+                AutopilotLog.Error("Safe Stack stopped; earlier vanilla CheckStack calls, if any, were not rolled back", exception);
+                return new AutopilotSafeStackReport
+                {
+                    Executed = execute,
+                    Blocked = true,
+                    Interrupted = true,
+                    BlockReason = "safe stack failed: " + exception.Message
+                };
+            }
         }
 
         private static AutopilotSafeStackReport BuildReport(GameObject actor, bool execute)
@@ -103,6 +133,13 @@ namespace QudAutopilot
                 return report;
             }
 
+            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.TidyPack, actor))
+            {
+                report.Blocked = true;
+                report.BlockReason = "tidy pack gameplay gate is closed";
+                return report;
+            }
+
             Inventory inventory = actor.GetPart<Inventory>();
             if (inventory == null)
             {
@@ -111,9 +148,32 @@ namespace QudAutopilot
                 return report;
             }
 
+            if (execute && AutopilotOption.IsSafeMode)
+            {
+                AutopilotSafetyReport safety = AutopilotSafety.Assess(actor);
+                if (!safety.Safe)
+                {
+                    report.Blocked = true;
+                    report.BlockReason = safety.Summary;
+                    return report;
+                }
+            }
+            if (execute)
+            {
+                AutopilotAutomationSettingsFile validatedSettings;
+                string settingsError;
+                if (!AutopilotAutomationSettings.TryGetValidated(out validatedSettings, out settingsError))
+                {
+                    report.Blocked = true;
+                    report.BlockReason = "automation settings unavailable: " + settingsError;
+                    return report;
+                }
+            }
+
             List<GameObject> items = new List<GameObject>(inventory.GetObjectsDirect());
             report.ItemsScanned = items.Count;
             report.InventoryStacksBefore = items.Count;
+            report.InventoryUnitsBefore = CountInventoryUnits(items);
 
             List<GameObject> candidates = new List<GameObject>();
             for (int i = 0; i < items.Count; i++)
@@ -134,10 +194,21 @@ namespace QudAutopilot
 
             if (execute && report.StackGroups > 0)
             {
-                RunCheckStack(actor, groups, report);
+                RunCheckStack(actor, inventory, groups, report);
             }
 
             report.InventoryStacksAfter = inventory.GetObjectsDirect().Count;
+            report.InventoryUnitsAfter = CountInventoryUnits(inventory.GetObjectsDirect());
+            if (execute
+                && report.InventoryUnitsBefore >= 0
+                && report.InventoryUnitsAfter >= 0
+                && report.InventoryUnitsAfter != report.InventoryUnitsBefore)
+            {
+                string diagnostic = "diagnostic only: vanilla CheckStack changed inventory units from "
+                    + report.InventoryUnitsBefore + " to " + report.InventoryUnitsAfter + "; no rollback was attempted";
+                AddSkip(report, null, diagnostic);
+                AutopilotLog.Warn("Safe Stack " + diagnostic);
+            }
             return report;
         }
 
@@ -179,19 +250,37 @@ namespace QudAutopilot
                     continue;
                 }
 
-                int totalCount = 0;
+                long totalCount = 0;
                 for (int j = 0; j < group.Count; j++)
                 {
-                    totalCount += Math.Max(1, group[j].Count);
+                    try
+                    {
+                        int count = group[j].Count;
+                        if (count <= 0)
+                        {
+                            totalCount = -1;
+                            break;
+                        }
+                        totalCount = checked(totalCount + count);
+                    }
+                    catch
+                    {
+                        totalCount = -1;
+                        break;
+                    }
                 }
 
                 report.StackGroups++;
                 report.StacksInGroups += group.Count;
-                report.Groups.Add(group.Count + " stack(s), total count " + totalCount + ": " + AutopilotItemFacts.Describe(group[0]));
+                report.Groups.Add(group.Count + " stack(s), total count " + totalCount + ": " + DescribeNoThrow(group[0]));
             }
         }
 
-        private static void RunCheckStack(GameObject actor, List<List<GameObject>> groups, AutopilotSafeStackReport report)
+        private static void RunCheckStack(
+            GameObject actor,
+            Inventory inventory,
+            List<List<GameObject>> groups,
+            AutopilotSafeStackReport report)
         {
             for (int i = 0; i < groups.Count; i++)
             {
@@ -203,34 +292,237 @@ namespace QudAutopilot
 
                 for (int j = 0; j < group.Count; j++)
                 {
-                    GameObject item = group[j];
-                    if (!GameObject.Validate(ref item) || item.InInventory != actor)
-                    {
-                        continue;
-                    }
-
-                    string skipReason;
-                    if (!IsSafeStackCandidate(actor, item, out skipReason))
-                    {
-                        AddSkip(report, item, "skipped before CheckStack: " + skipReason);
-                        continue;
-                    }
-
+                    GameObject source = group[j];
                     try
                     {
-                        report.CheckStackCalls++;
-                        if (item.CheckStack())
+                        if (!AutopilotFeatureGate.CanRun(AutopilotFeature.TidyPack, actor))
                         {
-                            report.CheckStackAccepted++;
+                            StopStackBatch(report, source,
+                                "tidy pack gameplay gate closed before the next CheckStack call", null);
+                            return;
+                        }
+                        AutopilotAutomationSettingsFile validatedSettings;
+                        string settingsError;
+                        if (!AutopilotAutomationSettings.TryGetValidated(out validatedSettings, out settingsError))
+                        {
+                            StopStackBatch(report, source,
+                                "automation settings became unavailable before the next CheckStack call: "
+                                + settingsError,
+                                null);
+                            return;
+                        }
+                        if (AutopilotOption.IsSafeMode)
+                        {
+                            AutopilotSafetyReport safety = AutopilotSafety.Assess(actor);
+                            if (!safety.Safe)
+                            {
+                                StopStackBatch(report, source,
+                                    "safety mode stopped the batch before the next CheckStack call: " + safety.Summary,
+                                    null);
+                                return;
+                            }
+                        }
+
+                        string sourceReason;
+                        if (!IsSafeStackCandidate(actor, source, out sourceReason))
+                        {
+                            AddSkip(report, source, "skipped before CheckStack: " + sourceReason);
+                            continue;
+                        }
+
+                        bool hasLiveTarget;
+                        string targetValidationReason;
+                        if (!TryValidateLiveTargets(
+                            actor,
+                            source,
+                            inventory,
+                            out hasLiveTarget,
+                            out targetValidationReason))
+                        {
+                            AddSkip(report, source, "skipped before CheckStack: " + targetValidationReason);
+                            continue;
+                        }
+                        if (!hasLiveTarget)
+                        {
+                            continue;
+                        }
+
+                        IList<GameObject> itemsBeforeCall = inventory.GetObjectsDirect();
+                        int stacksBeforeCall = itemsBeforeCall.Count;
+                        long unitsBeforeCall = CountInventoryUnits(itemsBeforeCall);
+                        if (unitsBeforeCall < 0)
+                        {
+                            StopStackBatch(report, source,
+                                "could not establish the diagnostic unit baseline before CheckStack", null);
+                            return;
+                        }
+                        report.CheckStackCalls++;
+                        bool vanillaReportedMerge = source.CheckStack();
+                        IList<GameObject> itemsAfterCall = inventory.GetObjectsDirect();
+                        int stacksAfterCall = itemsAfterCall.Count;
+                        long unitsAfterCall = CountInventoryUnits(itemsAfterCall);
+                        int observedReduction = stacksBeforeCall - stacksAfterCall;
+                        if (observedReduction > 0)
+                        {
+                            report.ObservedStackReductions += observedReduction;
+                        }
+
+                        if (unitsAfterCall < 0 || unitsAfterCall != unitsBeforeCall)
+                        {
+                            StopStackBatch(report, source,
+                                "the diagnostic unit total changed across vanilla CheckStack from "
+                                + unitsBeforeCall + " to " + unitsAfterCall
+                                + "; remaining sources were not attempted and no rollback was attempted",
+                                null);
+                            return;
+                        }
+
+                        if (vanillaReportedMerge)
+                        {
+                            report.VanillaReportedMerges++;
+                            if (observedReduction != 1)
+                            {
+                                StopStackBatch(report, source,
+                                    "vanilla CheckStack reported a merge but the observed direct-inventory stack reduction was "
+                                    + observedReduction + " instead of exactly one; native state was left unchanged by the mod",
+                                    null);
+                                return;
+                            }
+                        }
+                        else if (observedReduction != 0)
+                        {
+                            StopStackBatch(report, source,
+                                "vanilla CheckStack returned false but the direct-inventory stack count changed; native state was left unchanged by the mod",
+                                null);
+                            return;
+                        }
+                        else
+                        {
+                            AddSkip(report, source,
+                                "vanilla CheckStack returned false (including an AllowInventoryStack veto or a now-stale match); continuing the group");
                         }
                     }
                     catch (Exception exception)
                     {
-                        AddSkip(report, item, "CheckStack exception: " + exception.Message);
-                        AutopilotLog.Error("Safe Stack CheckStack failed for " + AutopilotItemFacts.Describe(item), exception);
+                        StopStackBatch(report, source,
+                            "CheckStack threw; remaining sources were not attempted and earlier native merges were not rolled back",
+                            exception);
+                        return;
                     }
                 }
             }
+        }
+
+        private static bool TryValidateLiveTargets(
+            GameObject actor,
+            GameObject source,
+            Inventory inventory,
+            out bool hasLiveTarget,
+            out string reason)
+        {
+            hasLiveTarget = false;
+            reason = string.Empty;
+            IList<GameObject> directItems = inventory.GetObjectsDirect();
+            for (int i = 0; i < directItems.Count; i++)
+            {
+                GameObject candidate = directItems[i];
+                if (ReferenceEquals(candidate, source))
+                {
+                    continue;
+                }
+
+                if (!CouldBeVanillaStackTarget(candidate, source))
+                {
+                    continue;
+                }
+
+                string targetReason;
+                if (!IsSafeStackCandidate(actor, candidate, out targetReason))
+                {
+                    reason = "a possible vanilla destination is not a safe candidate: "
+                        + DescribeNoThrow(candidate) + " (" + targetReason + ")";
+                    return false;
+                }
+
+                // Stacker.CheckInventoryForStacking invokes target.SameAs(source), so preserve
+                // that direction during the final candidate revalidation.
+                hasLiveTarget = true;
+            }
+            return true;
+        }
+
+        private static bool CouldBeVanillaStackTarget(GameObject target, GameObject source)
+        {
+            if (CanStackTogether(target, source))
+            {
+                return true;
+            }
+            try
+            {
+                return target != null
+                    && source != null
+                    && target.HasTag("AlwaysStack")
+                    && string.Equals(target.Blueprint, source.Blueprint, StringComparison.Ordinal)
+                    && target.IsTemporary == source.IsTemporary;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static void StopStackBatch(
+            AutopilotSafeStackReport report,
+            GameObject source,
+            string reason,
+            Exception exception)
+        {
+            report.Interrupted = true;
+            report.Blocked = true;
+            report.BlockReason = reason;
+            AddSkip(report, source, reason);
+            string message = "Safe Stack stopped after " + report.CheckStackCalls
+                + " vanilla-risk-equivalent CheckStack call(s) at " + DescribeNoThrow(source)
+                + ": " + reason;
+            if (exception == null)
+            {
+                AutopilotLog.Warn(message);
+            }
+            else
+            {
+                AutopilotLog.Error(message, exception);
+            }
+        }
+
+        internal static long CountInventoryUnits(IList<GameObject> items)
+        {
+            if (items == null)
+            {
+                return -1;
+            }
+            long total = 0;
+            for (int i = 0; i < items.Count; i++)
+            {
+                GameObject item = items[i];
+                if (item == null)
+                {
+                    return -1;
+                }
+                try
+                {
+                    int count = item.Count;
+                    if (count <= 0)
+                    {
+                        return -1;
+                    }
+                    total = checked(total + count);
+                }
+                catch
+                {
+                    return -1;
+                }
+            }
+            return total;
         }
 
         private static bool CanStackTogether(GameObject a, GameObject b)
@@ -307,7 +599,7 @@ namespace QudAutopilot
                 reason = "creature";
                 return false;
             }
-            if (item.HasTag("Unique") || item.HasTag("Unidentified"))
+            if (item.HasTag("Unique") || !item.Understood())
             {
                 reason = "unique or unidentified";
                 return false;
@@ -339,6 +631,16 @@ namespace QudAutopilot
                 reason = "not stackable";
                 return false;
             }
+            if (item.HasPropertyOrTag("NeverStack"))
+            {
+                reason = "NeverStack";
+                return false;
+            }
+            if (item.Count <= 0)
+            {
+                reason = "invalid stack count";
+                return false;
+            }
 
             return true;
         }
@@ -350,8 +652,31 @@ namespace QudAutopilot
                 return;
             }
 
-            string label = item == null ? "<null>" : AutopilotItemFacts.Describe(item);
+            string label = DescribeNoThrow(item);
             report.Skips.Add(label + ": " + reason);
+        }
+
+        private static string DescribeNoThrow(GameObject item)
+        {
+            if (item == null)
+            {
+                return "<null>";
+            }
+            try
+            {
+                return AutopilotItemFacts.Describe(item);
+            }
+            catch
+            {
+                try
+                {
+                    return string.IsNullOrEmpty(item.Blueprint) ? "<unreadable item>" : item.Blueprint;
+                }
+                catch
+                {
+                    return "<unreadable item>";
+                }
+            }
         }
     }
 }

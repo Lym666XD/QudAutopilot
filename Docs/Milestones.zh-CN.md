@@ -26,11 +26,11 @@
 | Batch | 状态 | 当前结果 / 完成条件 |
 |---|---|---|
 | Batch 0 基线与测试骨架 | `implemented`；静态编译通过 | 永久测试 ID 已建立；旧自动改写 Milestones 逻辑已移除；基线 hash 已记录。已使用游戏 2.0.211.50 Managed 引用编译全部 Scripts；未运行 gameplay 测试。 |
-| Batch 0A 临时 P0 封锁 | `implemented`；静态编译通过 | 手写换电池、important-target note 创建和未验证 liquid transfer 已封锁；空 action/空 match 规则 fail closed。预览、Safe Stack 和既有 note 清理保留；仍需游戏内验证。 |
+| Batch 0A 临时 P0 封锁 | `implemented`；静态编译通过 | 当时封锁了手写换电池、important-target note 创建和未验证 liquid transfer；空 action/空 match 规则 fail closed。Charge 与 liquid 临时封锁现已由 Batch 4 正式路径取代；important-target note 仍保持封锁。 |
 | Batch 1 配置与默认规则 | `implemented`；静态编译/迁移复核通过，游戏内待验证 | 可变配置已迁到 `DataManager.LocalPath("QudAutopilot")`；严格 schema、immutable snapshot、原子写入、显式 LKG、逐字节备份和按 GameID state 已实现。当前 10 条 `ui_*` 规则及 settings 已在确认后保留到 Local；发布物品 action 模板的个人启用规则为 0。 |
 | Batch 2 总开关与 patch 作用域 | `implemented`；静态编译/反射断言通过，游戏内待验证 | FeatureGate fail closed；CommandEvent 只 patch 两个最深 ref-bool overload；hostile filter 仅覆盖 autoexplore 及其嵌套 vanilla autoget；行为设置统一迁到 settings v2；迁移失败/冲突不写 active target；Protected Storage 活跃实现与 hook 已移除。 |
 | Batch 3 Pickup / Autoget | `implemented`；静态编译/断言通过，游戏内待验证 | Autoget 只在玩家 `AutoexploreObjectEvent` 偏好层增减 `Autoget`，每次重新服从 `CanAutoget`；Nearby/Zone Pickup 改为单步 `OngoingAction`，拓扑、路径预算、退出清理和 carry-limit 均 fail closed。 |
-| Batch 4 电池与液体事务 | 待实施 | 改用原版/已验证事务并证明异常路径守恒。 |
+| Batch 4 库存事务 | `implemented`；全量编译与 40/40 静态/IL 断言通过，游戏内待验证 | Charge 每次只提交一个原版 Replace Cell 并按最终 socket 结算；Safe Stack 调用原版 `CheckStack`；ammo unload 调用完整原版 inventory action，cell unload 调用原版 `AttemptRemoveCell` 子事务；液体只接受六种 common ID，并以单次原版 `MixWith`、守恒核验、回滚和进程锁执行。 |
 | Batch 5 Markers / Zone Trade | 待实施 | 移除 display/note 递归，采用可靠 merchant、trainer、ritual 和 quest 信号。 |
 | Batch 6 Wiki / Psychometry | 待实施 | 实现未鉴定信息 toggle，恢复完整原版能力 gate。 |
 | Batch 7 日志与性能 | 待实施 | 精确 watervine/blocked-path 降噪；拆分开关并加入缓存/节流。 |
@@ -45,7 +45,7 @@
 它们需要按永久 ID 重新验证，尤其是：
 
 - 发布规则模板污染已在 Batch 1 清理；当前 Local 仍保留原有 10 条个人规则，fresh-install 游戏内行为待验证。
-- Autoget/Pickup 的静态修复已进入 Batch 3；门、墙、飞行、其他 mod veto、敌人/用户中断和能量 trace 仍需 disposable-save 回归。自动换电池和液体移动仍存在事务风险并保持 `safe-paused`。
+- Autoget/Pickup 的静态修复已进入 Batch 3；门、墙、飞行、其他 mod veto、敌人/用户中断和能量 trace 仍需 disposable-save 回归。自动换电池、Safe Stack、Unload 和 common-liquid transfer 已在 Batch 4 恢复执行，但原版事件、能量、veto、partial failure 与液体故障注入仍需游戏内回归。
 - CommandEvent、总开关和 hostile patch 已完成静态收口，但尚未用 vanilla baseline 做游戏内验证。
 - display marker / journal note 存在递归路径。
 - Zone Trade、trainer、ritual 和 quest marker 存在误判。
@@ -69,6 +69,9 @@
 - 旧 no-mod `Player.log` 是历史 smoke 迹象，但没有覆盖新的永久卸载矩阵，因此不标 `verified`。
 - legacy migration 仍有一个极窄的双重故障窗口：确认快照 A 已写、后到来源 B 已备份，但进程在完成标记持久化前又崩溃时，下次会把 A/B fail-closed 为冲突并要求人工审阅。A、B 和目标均保留；本批不宣称完整 crash-idempotence，后续若要自动恢复需独立的 applied-snapshot journal。
 - Auto-dig contextual attack 没有已确认的安全 API，保持实验关闭。
+- 原版 Replace Cell 本身可能在安装新 cell 失败时只拆下旧 cell 却返回成功；Qud Autopilot 按最终 socket 报告并停止，不提供强于原版的手写回滚。上游报告见 `Docs/UpstreamEnergyCellReplacementBugReport.md`。
+- 原版 `CheckStack()` 也可能先增加目标 Count、随后来源销毁被 veto，形成 partial/non-conserving 结果；Qud Autopilot 逐次检测后停批并报告，但不手写回滚原版状态。
+- cell 自动卸载只能无 UI 调用原版 `EnergyCellSocket.AttemptRemoveCell` 子事务：它保留 `BeforeRemoveCell`、`CommandTakeObject`、原版能量和 cell 堆叠，但不经过 Replace Cell 外层的 `BeforeReplaceCell`、`CellChangedEvent` 与 inventory-action after 事件。该边界必须在 mod 兼容测试中公开观察。
 - Steam Deck 无测试环境。
 
 ## `deferred` / 取消
@@ -81,6 +84,6 @@
 
 ## 下一验收门
 
-1. 提交并审阅 Batch 3；保持当前总开关为 `No`，直到 disposable-save 验证窗口。
-2. 实施 Batch 4 的 cell/liquid 原版事务与守恒故障注入；在证明前保留两个 mutation `safe-paused` gate。
+1. 提交并审阅 Batch 4；Charge、Safe Stack、Unload 与 liquid 均保留 `not verified`，直到 disposable-save 验证窗口。
+2. 在受控存档执行 `charge_transaction`、`safe_stack_transaction`、`unload_transaction` 与 `liquid_transaction`，记录原版 partial-failure 和 cell-removal 子事务边界，不把它们误报成强原子事务。
 3. 任何游戏内验证前先检查现有 Caves of Qud 进程，并明确 disposable save、其他 mod 集合和回滚边界。

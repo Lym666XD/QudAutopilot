@@ -36,8 +36,8 @@
 | 自动拾取 | `implemented`，Batch 3 静态验证通过 | Autoget 服从 fresh vanilla capability veto；附近/区域拾取已单步化并限制 topology/path budget。墙门、能量与中断仍待游戏内验证；铜线特例已退役。 |
 | 自动拆解 | `implemented`，需要继续实测 | 手动预览/执行、最高 bit tier、玩家制作物保护、scrap key 归一保留；pickup 后同步批量触发因动作预算暂时 `safe-paused`。 |
 | 自动交易 | 已完成，需要继续实测 | Trade UI 选择卖出/买入、Zone Trade 安全浏览；不自动确认交易。 |
-| 装备维护 | 部分 `implemented` | reload/unload 可用；手写 cell replacement 与自动换 cell 处于 `safe-paused`，等待原版事务验证。 |
-| 液体/Tidy Pack | 部分 `implemented` | Safe Stack 可用；液体 transfer `safe-paused`。手动按钮保留，zone/rest toggle 已有但事件调度待 Batch 8。 |
+| 装备维护 | `implemented`，Batch 4 静态验证通过、游戏内待验证 | reload 保留；Charge 每次一个原版 Replace Cell 并按最终 socket 结算；ammo unload 走完整原版 action，cell unload 走原版 remove 子事务。原版 partial failure 与 cell 外层事件缺口已公开。 |
+| 液体/Tidy Pack | `implemented`，Batch 4 静态验证通过、游戏内待验证 | 只处理六种 common 纯液体，单次原版 `MixWith` + 守恒/回滚/进程锁；Safe Stack 只调用原版 `CheckStack`。手动按钮保留，zone/rest toggle 已有但事件调度待 Batch 8。 |
 | 本地信息/Wiki | `implemented`，披露边界待 Batch 6 | item action 已避免新增持久属性；未鉴定三层防剧透尚未完成。 |
 | Importance markers | `implemented`，信号矩阵待 Batch 5 | 显示路径已受总开关控制；merchant/quest/trainer/restocks 语义仍需重建。 |
 | Journal note | 默认关闭；部分 `safe-paused` | important-target 新 note 暂停；既有 note/当前位置 note 的清理入口保留。 |
@@ -50,7 +50,7 @@
 
 1. 审阅并在 disposable save 验证 Batch 3：vanilla/其他 mod veto、墙门绕路、一次一动作、路径预算与中断清理。
 
-2. Batch 4–6：恢复原版 cell/liquid/Psychometry 事务，重建 marker 信号与 Wiki 披露边界。
+2. 在 disposable save 验证 Batch 4 的 Charge/Safe Stack/Unload/common-liquid 事务；随后推进 Batch 5–6 的 marker、Wiki 与 Psychometry 边界。
 
 3. Batch 7：原版 message log 降噪与缓存/节流。
    - 参考 `You Pass by.. Nothing!`。

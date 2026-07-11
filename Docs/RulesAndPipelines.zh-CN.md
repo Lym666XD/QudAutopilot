@@ -120,8 +120,11 @@
 | 出售 | 玩家直接背包 / Trade UI 玩家侧 | `sell` | Trade UI 内设置选择数量，不自动成交。 |
 | 购买 | Trade UI 商人侧 | `buy` | Trade UI 内设置选择数量，不自动成交。 |
 | Zone Trade | 当前 zone 商人直接库存 | `buy`/浏览过滤 | 选择商人后打开原版 Trade UI。 |
-| 液体整理 | 玩家直接背包和装备 | `liquids.json` | Preview 可用；mutation 当前 `safe-paused`，等待 P0-10 事务守恒验证。 |
-| Tidy Pack | 玩家直接背包和装备 | liquids + safe stack | 液体步骤当前 `safe-paused`；保守 Safe Stack 继续执行。 |
+| Charge | 玩家直接背包和装备中的单件 socket 目标；replacement 来自直接背包 | `charge` | 每次 Run 最多提交一个原版 Replace Cell action；stack `Count` 只用于规划，最终按 socket 与剩余 Count 结算。 |
+| Unload | 玩家直接背包和规则明确允许的装备 | `unload` | 每次 Run 最多一个动作；ammo 走原版 inventory action，cell 走原版 `AttemptRemoveCell` 子事务。 |
+| 液体整理 | 玩家直接背包和装备 | `liquids.json` | 只为六种 common 纯液体建立 transfer；每笔一次原版 `MixWith`，失败首错停批，回滚失败后进程锁定。 |
+| Safe Stack | 玩家直接背包 | 无 | 每个重新验证的 source 最多一次原版 `CheckStack`；逐次核对总单位和 stack reduction。 |
+| Tidy Pack | 玩家直接背包和装备 | liquids + safe stack | 先执行受限 common-liquid 事务；liquid step blocked 时本次不继续 Safe Stack，否则再运行原版 restacking。 |
 
 ## 关键边界
 
@@ -149,17 +152,25 @@
 
 ### 液体/Tidy Pack
 
-- 设计上只处理纯液体，不混合不同液体；当前 transfer 执行被临时安全封锁。
-- 默认排除 neutron flux 和危险/未知混合物。
-- Safe Stack 排除 data disk、未识别 artifact、液体容器、普通容器、有 cell 的物品。
+- 只处理 `water`、`blood`、`oil`、`honey`、`cider`、`acid` 六种纯液体，不混合不同液体。其他 liquid ID 在建组和 transfer preview 前统一忽略；配置不能扩展这个 hard allowlist。
+- 调用方不预先 `Split`；每笔只调用一次原版 `LiquidVolume.MixWith(... Amount, UseTempSplit:false)`。source 只允许普通原版液体容器；target 允许普通容器或经过限制的 liquid-fueled cell，socketed cell 和带自定义/功能性 liquid handler 的对象不执行。
+- 每笔记录并核验 volume、composition、对象数、上下文、part/effect 和容器物理状态。失败停止整个 liquid 批次并恢复 snapshot；若无法证明恢复成功，本进程后续 liquid transfer 进入 `safe-paused`，需要重启游戏。
+- Safe Stack 排除 data disk、未识别 artifact、液体容器、普通容器、有 cell 的物品；它不直接改 Count，只调用原版 `CheckStack`。本体 `CheckStack` 自身仍可能 partial/non-conserving，mod 只检测后停批并报告，不手写回滚。liquid step 已 blocked 时本次 Tidy 不继续 stack。
 - 旧拾取后自动触发已退役；手动按钮与默认关闭的 zone/rest toggle 已进入 settings v2。事件调度将在 Batch 8 实现，当前 toggle 不会自行运行整理。
 
 ### 临时 `safe-paused`
 
-- Charge preview 保留；旧手写 cell replacement 不可执行。
+- Charge 的旧手写 cell replacement 已删除；当前执行单次原版 Replace Cell，不再固定 `safe-paused`。本体自身的 partial-failure 是公开限制，mod 只按最终 socket 报告并停止。
 - Important-target note preview/index/cleanup 保留；新 note 创建不可执行。
-- Liquid preview 与 Safe Stack 保留；`Split/MixWith` mutation 不可执行。
+- Liquid 只在某笔事务无法恢复后进入进程内 `safe-paused`；正常 common-liquid 路径可执行。Auto-dig 和 pickup 后同步批量拆解仍各自保持暂停。
 - enabled 规则必须有唯一非空 ID、精确已知 action 和至少一个有效 item match constraint，否则整份规则配置 fail closed 并记录文件/规则位置。
+
+### Charge / Unload 原版边界
+
+- Charge 在 action 前重验 understood、important、损坏/锈蚀/EMP、危险 cell、上下文、规则、兼容性和 `CanBeSlottedEvent`。不额外拆 stack、移动 cell 或收费；原版 false、异常或最终 socket 不符时不重试。
+- 原版 Replace Cell 可能在新 cell 安装失败时已经拆下旧 cell；Qud Autopilot 不尝试手写逆事务。详细上游报告见 `UpstreamEnergyCellReplacementBugReport.md`。
+- Ammo unload 使用完整 `InventoryActionEvent.Check(..., "UnloadMagazineAmmo")`。
+- Cell unload 的无 UI API 只有原版 `EnergyCellSocket.AttemptRemoveCell` 子事务。它保留 `BeforeRemoveCell`、`CommandTakeObject`、原版能量和 cell stack 链，但不发送 Replace Cell 外层的 `BeforeReplaceCell`、`CellChangedEvent`、`AfterInventoryActionEvent`/owner-after 事件。依赖这些外层事件的 mod 需要纳入兼容测试。
 
 ## 模拟和测试
 
