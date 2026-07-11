@@ -174,6 +174,8 @@ Batch 4A 的上述源码路径已实现，但价格、余额不足、异常中�
 
 上述 Batch 4 路径已通过编译和 40/40 静态/IL 断言，但尚未在游戏内完成 veto、事件、能量、原版 partial-failure 与 liquid fault-injection 矩阵；当前状态是 `implemented`，不是 gameplay `verified`。
 
+维护性复审已把当前 liquid 字段级 rollback/process-lock、重复 settings/safety 扫描和“Unload 每次只处理一个”列入 Batch 4B 前向简化。在源码真正修改前，本节上述文字仍描述当前实际行为；计划边界见 `Docs/MaintainabilityAudit.zh-CN.md`。
+
 旧的 `Auto tidy after Qud Autopilot pickup` 已退役。手动按钮保留，默认关闭的 `Auto tidy after zone change or rest` toggle 从 v2 起存在、现由 settings v3 保留；Batch 8 的 zone/rest 事件调度尚未实现，因此当前不会自动触发，也不会误用旧 pickup 值开启它。
 
 ### 本地 XML / Wiki

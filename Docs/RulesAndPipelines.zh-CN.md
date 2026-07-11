@@ -171,6 +171,8 @@
 - Charge 的旧手写 cell replacement 已删除；当前执行单次原版 Replace Cell，不再固定 `safe-paused`。本体自身的 partial-failure 是公开限制，mod 只按最终 socket 报告并停止。
 - Important-target note preview/index/cleanup 保留；新 note 创建不可执行。
 - Liquid 只在某笔事务无法恢复后进入进程内 `safe-paused`；正常 common-liquid 路径可执行。Auto-dig 和 pickup 后同步批量拆解仍各自保持暂停。
+
+> 维护性说明：上述 liquid snapshot/rollback/process-lock 和 liquid-blocked 后跳过 Safe Stack 是 `9e65136` 当前源码行为。Batch 4B 计划改为原版风险等价的单次 `MixWith` + `possible-partial` + 首错停批，并让排除液体容器的 Safe Stack 独立报告；该变更尚未实施，详见 `Docs/MaintainabilityAudit.zh-CN.md`。
 - enabled 规则必须有唯一非空 ID、精确已知 action 和至少一个有效 item match constraint，否则整份规则配置 fail closed 并记录文件/规则位置。
 
 ### Charge / Unload 原版边界

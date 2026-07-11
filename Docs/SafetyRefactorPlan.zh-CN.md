@@ -1,7 +1,7 @@
 # Qud Autopilot 安全修复与重构方案
 
 - 更新日期：2026-07-12
-- 文档状态：实施中；Batch 0–4 已提交；Batch 4A 的 D-07/D-08 已实现并通过全量编译与 38/38 静态/反射断言，游戏内验证待执行
+- 文档状态：实施中；Batch 0–4A 已提交；2026-07-12 维护性复审已完成，Batch 4B 待实施（含 fresh-install P0 release blocker）
 - 基线提交：`90058f8 Simplify QudAutopilot documentation`
 - 方案分支：`audit/safety-refactor-plan`
 - 实施分支：`refactor/safety-hardening`
@@ -53,9 +53,16 @@ Qud Autopilot 的总体方向可以保留：运行时主要通过 Harmony、外�
 | P0-07 | Zone Trade 商人信号过宽 | Batch 5 |
 | P0-08 | Autoexplore hostile patch 作用域过宽 | Batch 2 |
 | P0-09 | 空/缺字段规则可能 fail open 为匹配全部 | Batch 0A 封锁；Batch 1 修复 |
-| P0-10 | 液体 split/mix 异常路径可能不守恒 | Batch 0A 封锁；Batch 4 修复 |
+| P0-10 | 液体 split/mix 异常路径可能不守恒 | Batch 0A 封锁；Batch 4 实现；Batch 4B 原版风险等价瘦身 |
+| P0-11 | 发布 liquids 模板指纹漂移导致 fresh install 被迁移器误封锁 | Batch 4B-0 |
 
 首次建议实施范围见第 14 节；该范围不会一次处理全部 P0，而是先建立可验证的安全基线。
+
+### 2.2 维护性复审（2026-07-12）
+
+以 `9e65136` 为基线的只读复审确认：Local 外置配置、严格 schema、FeatureGate、原版 veto/API 和卸载约束必须保留；但配置全局迁移状态机、液体字段级 rollback、重复 settings/safety 扫描和部分精确 postcondition 已超过原版风险模型，并造成功能退缩或第三方兼容性风险。
+
+完整证据、保留/删除边界和四个独立实施门见 `Docs/MaintainabilityAudit.zh-CN.md`。不整体 revert 或重写旧 commit；以 `9e65136` 为回滚锚点，在后续独立小提交中前向简化。
 
 ## 3. 不可妥协的设计约束
 
@@ -85,7 +92,9 @@ Qud Autopilot 的总体方向可以保留：运行时主要通过 Harmony、外�
 - 一个自动动作回调最多执行一个本应消耗回合的原版动作。
 - 预览只读；执行时必须重新验证对象仍存在、仍属于同一上下文、仍满足安全和规则条件。
 - 批量动作应能在敌人出现、玩家状态变化、路径失效或用户取消时立即停止。
-- 本 mod 自己拥有的多步事务（尤其液体与配置写入）在可恢复失败时必须恢复已记录状态；若 rollback 自身失败，必须 Critical 报告可能残留、停止本批并锁定后续同类 mutation，不能伪装为守恒成功。单次原版 action 抛错时立即停止，不继续批量动作，也不以手写逆事务扩大风险。
+- 配置文件使用单文件原子写和升级前精确备份；不把多文件迁移宣传为全局原子事务。
+- 游戏对象事务采用原版风险等价：必要前置检查、逐项原版调用、首错停批和准确 partial 报告；不使用字段级 snapshot 恢复去伪造强于原版的回滚。
+- 一次原版 action/API 抛错时立即停止，不继续批量动作，也不以手写逆事务扩大风险。
 
 ### 3.4 配置安全
 
@@ -409,21 +418,34 @@ Qud Autopilot 的总体方向可以保留：运行时主要通过 Harmony、外�
 - 异常路径可能丢失液体、留下额外对象或改变混合组成；
 - 自动 Tidy 可能连续处理后续目标，扩大一次失败的影响。
 
-Batch 0A 历史策略与 Batch 4 已实施路径：
+Batch 0A 历史策略与 Batch 4 当前实施：
 
 - Batch 0A 在完整事务落地前执行第 5.1 节的安全封锁；Batch 4 已取代固定封锁。
 - 本体 API 调查没有找到比 `LiquidVolume.MixWith` 更完整的受控容器间 transfer 入口。
-- Batch 4 已抽出显式故障注入 adapter；执行前记录源、目标、volume、composition、context 和结构元数据，任一步失败立即停止批次并恢复或报告不可恢复错误。
-- rollback 自身失败时记录 Critical 并禁止后续自动液体动作，不把异常吞成普通 skip。
+- Batch 4 已抽出显式故障注入 adapter，并实现 snapshot、postcondition、字段恢复和 rollback-failure process lock；这些是当前源码事实，但不再是未来验收合同。
+- 2026-07-12 维护性复审确认，字段恢复无法撤销已发送的事件或第三方状态，反而可造成 observer 与最终对象状态不一致；Batch 4B 将用原版风险等价语义取代它。
 - 稀有、反应型、未知和 mod-provided liquid 不属于产品范围：代码只允许 `water`、`blood`、`oil`、`honey`、`cider`、`acid` 六个常见 ID；其他 ID 不建组、不预览 transfer、不进入事务，配置中的 `other` 不能放宽该边界。
 - 调用方不预先 `Split`；每笔执行只调用一次原版 `MixWith(... Amount, UseTempSplit:false)`，并在 veto 后、Mix 前再次重验证。
 
-验收：
+修订后验收（Batch 4B）：
 
-- 对 Mix 前、原版内部 split/mix、目标失效、回滚和回滚失败分别注入故障。
-- 每个可恢复失败前后对象数量、源/目标 volume 与 composition 一致。
-- 无法恢复的故障会停止整个批次、Critical 报告可能残留并锁定本进程后续 transfer，不继续移动其他液体；该路径不得宣称已守恒。
+- 只接受 `water`、`blood`、`oil`、`honey`、`cider`、`acid` 六种 common pure liquid；其他 ID 不建组、不估价、不进入事务。
+- 调用方不预先 `Split`；每笔只调用一次原版 `MixWith(... Amount, UseTempSplit:false)`。
+- 正常成功校验源/目标 volume 和 composition；false、异常或简单守恒失败标记 `possible-partial` 并立即停批，不恢复内部字段、不手写逆事务、不进程锁死。
 - 自动整理关闭时，pickup 和 autoexplore prep 不触发任何液体变更。
+
+### P0-11 发布 liquids 模板指纹漂移封锁 fresh install
+
+静态证据：
+
+- `AutopilotConfigMigration.BuildCandidates()` 硬编码 `Config/rules/liquids.json` 的旧 SHA-256 `ed4b9f9a...3ae2929`。
+- 当前发布文件 SHA-256 为 `bfb8b499...663f61`。
+- 无 completion marker 时，当前模板进入 `modified-or-ambiguous-user-file` 和 approval 路径；全局 preflight 因此不初始化任何默认配置。
+- 现有本机已有 completion marker，所以不能用当前 Local 启动状态否定该缺陷。
+
+风险：空 Local 的新安装可能被要求对官方模板做人工 hash approval，且整个 mod 配置初始化被封锁。
+
+验收：在复制的测试目录覆盖空 Local、无/损坏 marker、有效 Local target、当前 packaged template 和用户修改 legacy 文件；不覆盖或删除用户字节。
 
 ## 6. P1 正确性与产品边界
 
@@ -526,6 +548,16 @@ Batch 0A 历史策略与 Batch 4 已实施路径：
 - 保留一个只读迁移/清理路径，直到确认没有旧状态需要处理。
 - 不删除 `QudAutopilot_CommandListener` 的 ObjectLoaded 自删除兼容壳；旧存档仍可能依赖它清除遗留 part。
 
+### P1-07 配置迁移全局封锁与写入成功语义
+
+已确认问题：
+
+- 多文件迁移仍可在文件之间中断，但一个 invalid/ambiguous/conflict 会封锁所有 target 和默认初始化。
+- completion marker 丢失或损坏时，即使 Local targets 各自有效，全局迁移也可能把它们当作 conflict 并封锁 mod。
+- `TryWriteValidatedJson()` 可能在 primary 已成功 replace 后因 LKG 写入失败返回 false，使报告状态与真实文件状态不一致。
+
+已确认方向：有效 Local target 永远优先；target 缺失时才备份并迁移对应 legacy；单文件失败不封锁无关模块；completion marker 仅作诊断。Primary 写入和 LKG 写入分别报告，不伪造未发生的全局原子性。
+
 ## 7. P2 性能与维护性重构
 
 ### P2-01 配置仓库的缓存与可观测性优化
@@ -609,6 +641,14 @@ QudAutopilot/state/<GameID>/...
 - 无 GameID、主菜单或新游戏初始化阶段不得误用上一个存档状态；
 - 为旧的全局状态提供一次性、保守迁移；无法确认归属的记录不自动分配给任意存档。
 
+### P2-06 原版事务包装瘦身
+
+- 每个顶层 request 只读取一次 settings/rules/safety snapshot；对象前重验只保留有效性、持有关系、当前阈值和原版 action 必需条件。
+- Charge 删除会误报第三方正常 handler 的过度精确 blueprint/charge/identity postcondition，保留最小 socket 结果检查。
+- Safe Stack 删除多轮 O(n²) grouping/目标扫描，保留每次原版 `CheckStack()` 后的守恒异常停批。
+- Unload 删除不可回滚的精确 blueprint/unit 基线，逐项调用原版 ammo/cell 事务。
+- Batch 4A 保留其逐项部分提交核心；preview 可直接接受原版确定性 `RepairCost/RustedRepairCost` cache，不复制原版生成算法。
+
 ## 8. 功能专项方案
 
 ### 8.1 原版 message log 降噪
@@ -667,14 +707,14 @@ Rest 语义：
 - 同一边界内的多个 reason 合并为一次。
 - preflight 无变化、配置无效或上下文不安全时清除本次 pending，不持续重试。
 - pending 是进程内临时状态，不写入存档或外部 cooldown 文件。
-- Batch 4 后，手动入口可运行受限 common-liquid transfer；未来 zone/rest 自动入口复用同一事务。任何 rollback failure 都清除 pending，并使本进程后续 liquid transfer 保持 `safe-paused`。
+- Batch 4 后，手动入口可运行受限 common-liquid transfer；未来 zone/rest 自动入口复用修订后 Batch 4B 事务。任何 false/异常/后置不符都清除 pending、标记 `possible-partial` 并停止本次 liquid 批次，不在战斗后或下一边界补跑。
 
 验收：
 
 - 开关关闭时，任何换区或休息都不自动整理，手动按钮仍可用。
 - 覆盖本地换区、上下楼、传送、world map 往返、读档、同 zone 重激活和 zone/rest 同时 pending。
 - 覆盖三种 Rest、手动取消、敌对打断和普通 Wait；每个逻辑事件最多执行一次。
-- 自动执行的成功与可恢复失败必须满足 P0-10 的对象/液体守恒；rollback failure 只承诺 Critical、停批和进程锁。Safe Stack 的原版-risk ledger 另由对应永久测试约束。
+- 自动执行的正常成功必须满足 P0-10 的必要 volume/composition 守恒；false/异常/后置不符只承诺 partial 报告和首错停批，不伪造强原子恢复。Safe Stack 的守恒停批另由对应永久测试约束。
 
 ### 8.3 Auto-dig
 
@@ -764,8 +804,8 @@ Rest 语义：
 
 | 测试 ID | 覆盖内容 |
 |---|---|
-| `fresh_install_defaults` | 全新安装没有启用的个人规则 |
-| `config_migration_preserves_user_data` | 已知模板、本地修改和 ambiguous 文件的备份、分类、确认与迁移 |
+| `fresh_install_defaults` | 空 Local/无 marker 时当前 packaged template 不被误判 ambiguous，且没有启用的个人规则 |
+| `config_migration_preserves_user_data` | 当前模板、用户修改 legacy、有效 Local target 与无/损坏 marker 的逐文件备份、幂等迁移和不覆盖 |
 | `master_switch_off` | 总开关关闭后所有 gameplay patch 与 vanilla 一致 |
 | `command_single_dispatch` | 一次命令只进入一次 handler |
 | `autoget_vanilla_veto` | hidden、phase、NoAutoget、player-dropped、其他 mod veto |
@@ -778,7 +818,7 @@ Rest 语义：
 | `hostile_scope` | exploration 与 butcher/harvest/其他 AutoAct 隔离 |
 | `invalid_config_fail_closed` | 空 match、缺 action、坏 JSON、旧 schema、未知字段 |
 | `invalid_settings_profile_liquids` | settings/profile/liquids 损坏时不执行受影响的破坏性动作 |
-| `liquid_transaction` | common allowlist、稀有液体硬忽略、单次原版 MixWith；成功/可恢复失败的 volume/composition/context 守恒，以及 rollback-failed 的 Critical/process-lock 边界 |
+| `liquid_transaction` | common allowlist、稀有液体硬忽略、单次原版 MixWith；成功时必要 volume/composition 守恒，false/异常/后置不符时 `possible-partial` + 首错停批，无字段级 rollback/process-lock |
 | `uninstall_default` | 默认设置禁用/删除后加载保存 |
 | `uninstall_notes_legacy` | notes 与 legacy listener 清理后的卸载路径 |
 
@@ -824,17 +864,20 @@ Rest 语义：
 | P0-07 merchant 信号 | Batch 5 | `zone_trade_merchant_signal` |
 | P0-08 hostile 作用域 | Batch 2 | `hostile_scope` |
 | P0-09 rule fail open | Batch 0A 封锁；Batch 1 修复 | `invalid_config_fail_closed` |
-| P0-10 液体事务 | Batch 0A 封锁；Batch 4 修复 | `liquid_transaction` |
+| P0-10 液体事务 | Batch 0A 封锁；Batch 4 实现；Batch 4B 原版风险等价瘦身 | `liquid_transaction` |
+| P0-11 fresh-install 发布指纹 | Batch 4B-0 | `fresh_install_defaults`, `config_migration_preserves_user_data` |
 | P1-01 设置来源 | Batch 2 | `settings_single_source` |
 | P1-02 Local Wiki | Batch 6 | `wiki_disclosure_boundary` |
 | P1-03 Psychometry | Batch 6 | `psychometry_activation_gate` |
 | P1-04 markers | Batch 5 | `marker_signal_matrix` |
 | P1-05 footprint/uninstall | Batch 9 | `footprint_loaded_scope`, `uninstall_*` |
 | P1-06 Protected Storage | Batch 2 | `protected_storage_retired` |
+| P1-07 迁移全局封锁/写入成功语义 | Batch 4B-0 / 4B-3 | `fresh_install_defaults`, `config_migration_preserves_user_data`, `settings_single_source` |
 | D-01 Tidy 事件触发 | Batch 8 | `tidy_event_trigger`, `liquid_transaction` |
 | D-02 Auto-dig | Batch 8A | `autodig_vanilla_fallback`, `autodig_context_spike` |
 | D-07 空交易选项过滤 | Batch 4A | `trade_prompt_availability` |
 | D-08 商人批量维修/充能 | Batch 4A | `bulk_vendor_services` |
+| D-09 前向简化，不整体回滚 | Batch 4B | 复用 Batch 4/4A 和配置永久 ID |
 
 ### Batch 0：冻结基线与测试记录
 
@@ -896,7 +939,7 @@ Rest 语义：
 - 液体仅处理 common allowlist，并使用带守恒验证和进程锁的受限原版 MixWith 事务。
 - 所有执行路径在 preview 后重新验证。
 
-代码完成条件：Charge/Safe Stack/ammo unload 不扩大原版风险并按最终状态准确结算；cell unload 只承诺原版 removal 子事务语义；liquid 可恢复失败回到 snapshot，rollback failure 则公开可能残留并进程锁定。Gameplay `verified` 仍取决于四个永久回归 ID。
+历史静态完成条件：Charge/Safe Stack/ammo unload 不扩大原版风险并按最终状态结算；cell unload 只承诺原版 removal 子事务语义；当前 liquid 实现以 snapshot/rollback/process-lock 处理失败。这些 40/40 静态断言仍是当时实现证据，但不是 Batch 4B 必须保留内部形状的契约。Gameplay `verified` 仍取决于四个永久回归 ID。
 
 ### Batch 4A：交易入口与商人批量服务
 
@@ -911,6 +954,18 @@ Rest 语义：
 - 三个新设置通过一次严格 settings v1/v2→v3 迁移加入：空交易选项过滤默认关闭、批量商人服务默认关闭、总价确认默认开启。
 
 代码完成条件：`trade_prompt_availability` 与 `bulk_vendor_services` 的编译/静态断言通过；现代 TradeScreen 没有新增 IL transpiler；存档只产生原版维修、充能和水转移结果。Gameplay `verified` 仍需 disposable-save 矩阵。
+
+### Batch 4B：维护性校正与原版风险等价简化
+
+- 状态：只读审计完成，待实施；包含 P0-11 release blocker，不标记为 `implemented`。
+- 回滚锚点：`9e65136`；不整体 revert 或重写旧历史。
+- 4B-0：修复 fresh-install 模板指纹与 primary/LKG 成功语义。
+- 4B-1：缓存 settings/migration readiness/directory initialization，每个 request 只取一次 settings/safety snapshot。
+- 4B-2：删除 liquid 字段 rollback/process-lock；瘦身 Charge/Safe Stack/Unload，恢复手动 Charge 与 Unload 的真正逐项批量语义。
+- 4B-3：将全局迁移改为逐文件幂等，压缩 settings schema migration，删除无效 Legacy Options gate。
+- 四个子门必须独立 review/测试/提交；完整边界见 `Docs/MaintainabilityAudit.zh-CN.md`。
+
+完成条件：fresh install 不再被官方模板误封锁；用户 Local/legacy/backup 字节不丢失；高频 getter 不重复解析同一 snapshot；游戏对象事务为原版风险等价、首错停批、不手写回滚；修订后永久回归通过。
 
 ### Batch 5：观察、markers 与 journal
 
@@ -932,7 +987,7 @@ Rest 语义：
 
 - 拆分外部 log dedup 和 vanilla filtering。
 - 精确处理 watervine/blocked path。
-- 设置/规则缓存、SafetyContext 共用、autocharge 节流。
+- 复核 Batch 4B 已建立的 settings/SafetyContext 基线，本批只补日志过滤和长时性能回归。
 - 建立性能基线，避免只凭日志数量判断。
 
 ### Batch 8：Tidy 事件触发
@@ -1012,7 +1067,7 @@ Rest 语义：
 ### D-06 临时安全封锁与回滚
 
 - Batch 0A 曾暂时关闭手写换电池事务、自动 journal note 写入和未验证的液体 transfer；Batch 4 已用正式 Charge/common-liquid 路径取代 Charge 与 liquid 的固定执行封锁，journal note 封锁继续。
-- 配置与用户数据全部保留；只有仍被封锁的功能或 liquid rollback failure 显示 `safe-paused`。
+- 配置与用户数据全部保留；只有仍被显式封锁的功能显示 `safe-paused`。原版事务的非原子失败应报告 `possible-partial` 并停批，不因为 mod 无法证明强原子性而永久封锁同类功能。
 - 每个问题使用独立小 commit 和 feature gate；实验默认关闭。
 - 配置迁移保留原文件、备份、last-known-good 和迁移报告。
 - 运行时失败 fail-stop，不在同一动作自动重试。
@@ -1034,13 +1089,21 @@ Rest 语义：
 - 接受原版事务本身的非原子边界；本 mod 不承诺全批原子性，不在半提交后伪造回滚或继续扩大损失。
 - V1 先支持现代 TradeScreen；经典 TradeUI 只有在独立讨论并接受一个窄命令分发补丁后再加入。
 
+### D-09 维护性简化与回滚边界
+
+- 不整体 revert 自 `0d3faf0` 至 `9e65136` 的安全重构，不重写已有历史。
+- 以 `9e65136` 为可回滚 checkpoint，在后续独立小 commit 中前向简化。
+- 保留 Local 外置配置、严格 schema、单文件原子写、升级前精确备份、FeatureGate、原版 veto/API 和稀有/未知/混合液体硬排除。
+- 游戏对象路径取消强于原版的字段级 rollback；改为逐项原版事务、首错停批、准确 partial 报告。
+- 配置单文件原子写与游戏对象事务不混为同一种“原子性”要求。
+
 ## 13. Definition of Done
 
 一项工作只有同时满足以下条件才可标为完成：
 
 - 代码只改变已讨论范围；
 - 原版 veto 和所调用事务/API 的语义得到保留；无法取得完整外层 action 时，已接受的子事务事件缺口必须作为 `known limitation` 公开并进入兼容测试；
-- mod 自有多步事务的可恢复失败必须还原 snapshot；rollback failure 必须 Critical 报告潜在残留并锁定后续 mutation。原版风险等价路径不得增加原版之外的对象 mutation，异常后停止批次并准确报告；
+- 配置写入必须保持单文件原子替换和升级前精确备份；游戏对象路径不得增加原版之外的对象 mutation，异常后首错停批并准确报告 partial，不以字段级 snapshot 伪造强原子回滚；
 - 总开关关闭时行为与 vanilla baseline 一致；
 - 相关自动或手动回归项目通过，并记录游戏版本与 commit；
 - 未向存档加入 Qud Autopilot 自定义持久类型；

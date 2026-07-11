@@ -1,0 +1,147 @@
+# Qud Autopilot 维护性与过度原子化审计
+
+审计日期：2026-07-12（Australia/Brisbane）
+
+审计基线：`refactor/safety-hardening` @ `9e65136`
+
+审计状态：只读完成；结论已记录，源码尚未按本文简化。
+
+## 结论
+
+安全重构中的 Local 外置配置、严格规则校验、总开关、原版 action/API 和卸载约束必须保留。但部分实现已从“不绕过原版、不破坏存档”扩大为“尝试证明或恢复原版事务的强原子性”，导致了真实的正确性、性能、功能和维护性问题。
+
+不整体回滚或重写自 `0d3faf0` 至 `9e65136` 的安全重构历史。以 `9e65136` 为回滚锚点，在后续独立小提交中前向简化；每个提交都必须可独立 review、测试和回滚。
+
+统一产品原则：
+
+> 保留必要资格检查，调用原版事务，逐项提交，首错停批，准确报告；不提供强于原版的手写原子性、回滚或状态修复。
+
+## 定量概览
+
+- 安全重构起点约 19,035 行 C#；审计基线约 28,320 行，增长约 49%。
+- 增长包含新功能和测试设施，不能只凭行数判定冗余。
+- 主要复杂度热点：配置仓库/迁移、液体事务、Charge、Unload、Safe Stack 和 Batch 4A 商人服务。
+- 保守估计可删除或合并约 2,500–4,000 行；这是规划估算，不是验收指标。
+
+## 已确认的问题
+
+### M-01 Fresh install 被发布模板指纹误封锁（P0）
+
+`AutopilotConfigMigration.BuildCandidates()` 为 `Config/rules/liquids.json` 写死了旧 SHA-256 `ed4b...2929`，当前发布文件为 `bfb8...3f61`。
+
+在没有 `migration/v1/completed.json` 的新安装中，当前官方液体模板会被分类为 `modified-or-ambiguous-user-file`；全局 preflight 因等待 hash approval 而拒绝所有默认配置初始化。现有本机 completion marker 会掩盖该问题。
+
+验收：空 Local、无 completion marker、当前发布模板可初始化；真实用户修改文件仍保留且不被覆盖。
+
+### M-02 Settings 与 migration readiness 在热路径重复解析（P1）
+
+`AutopilotAutomationSettings.Current` 每次访问都进入 `Load()`。即使 repository cache 命中，仍可能重复 JSON parse、settings 反序列化、Normalize 与 migration-report 检查。Display marker、autoget、充能阈值和多个 feature getter 都会走该路径。
+
+`AutopilotConfigReadStatus.ValidEmpty` 没有任何调用方与 `Valid` 区别处理，但缓存命中时仍会为它重新 parse JSON。
+
+验收：同一 action/render batch 使用同一 immutable settings snapshot；文件 snapshot SHA 改变或显式 reload 时才重建模型。
+
+### M-03 全局迁移事务不能提供宣称的全局原子性（P1）
+
+`AutopilotConfigMigration` 使用硬编码发布 SHA、dry-run/Markdown 双报告、approval fingerprint、全候选预检、两阶段写入、post-snapshot 再捕获和全局 completion gate。但多文件写入仍可在文件之间中断，不是真正的原子事务。
+
+目标语义改为逐文件幂等：
+
+- 有效 Local target 永远优先，绝不覆盖。
+- target 缺失时才尝试迁移对应 legacy 文件。
+- 迁移前保留一份逐字节精确备份。
+- 单文件失败只暂停相关模块，不封锁整个 mod。
+- completion marker 只作诊断，不作全局生死开关。
+
+### M-04 Routine write 的 primary/LKG 成功语义不一致（P1）
+
+`TryWriteValidatedJson()` 先提交 primary，再写 last-known-good，最后才设置 `written=true`。如果 LKG 写入失败，调用方收到失败，但 primary 实际已改变。
+
+验收：primary 原子写成功后立即返回真实提交状态；LKG 为 best-effort warning，或提供实际可达的显式恢复入口。
+
+### M-05 液体 snapshot/rollback 与进程锁过度原子化（P1）
+
+`AutopilotLiquidTransaction` 保存并重写 `LiquidVolume`、parts/effects、Physics 和 context 的大量内部状态。该回滚无法撤销已经发送的事件、声音、伤害或第三方 handler 的外部状态，而且会随原版字段变化漂移。
+
+每笔 transfer 运行两次完整 preflight，液体批次约产生 `1 + 2T` 次 safety scan。任何 mod-provided part/effect 还可能使无关容器被排除。
+
+目标语义：保留六种 common pure liquid、玩家直接持有、容量/密封/important/兼容性检查和一次原版 `MixWith`；false/异常/简单守恒失败时标记 `possible-partial` 并停批，不手写回滚，不进程锁死。
+
+### M-06 Charge / Safe Stack / Unload 重复 guard 与功能退缩（P1）
+
+- Auto Charge 一次最多可运行三次半径 30 的敌对扫描；阈值 getter 还会重复读 settings。
+- Safe Stack 做 O(n²) grouping，又在每个 source 前扫 inventory / `SameAs` / settings / safety，最后原版 `CheckStack()` 再扫一次。
+- Unload 扫描全部物品，但第一个 action 后立即返回，所以当前“Unload”每次只卸一个对象。精确 blueprint/unit postcondition 不能回滚，却可能把第三方合法转换误报为失败。
+
+目标语义：每个顶层 Run 只取一次 settings/safety snapshot；对象只重验有效性、持有关系和当前原版 action 的必要条件。Auto Charge 每回合仍最多一个；手动 Charge 和 Unload 可逐项处理全部候选，首错停批。Safe Stack 保留每次原版调用后的守恒异常检测，不手写回滚。
+
+### M-07 Batch 4A 核心正确，只做局部瘦身（P2）
+
+保留 preview → 确认 → game-thread execution → refresh、逐项付款/提交、首错停批、stack 全单位、稀有/未知/混合液体硬排除、遍历上限和 Workshop 让步。
+
+可删除 preview 中对原版 `Tinkering_Repair.IsRepairableBy` 的无缓存复制实现；原版只写确定性 vanilla `RepairCost/RustedRepairCost` cache，不违反“不写自定义持久类型”。
+
+## 必须保留的边界
+
+- `DataManager.LocalPath("QudAutopilot")` 外置可变配置，不回到 mod 安装目录。
+- GameID 隔离的外部状态。
+- 破坏性规则的严格 schema，拒绝重复字段、空 match、缺失/未知 action 和越界值。
+- 单文件同目录临时文件 + replace 写入。
+- schema 升级前的一份精确原字节备份。
+- settings 编辑时的来源 SHA 冲突保护。
+- 无效主配置不自动激活更宽松的默认动作。
+- 总开关、FeatureGate 与原版 veto。
+- 稀有、未知、混合液体硬跳过。
+- UI 确认等存在真实时间间隔的路径，执行前仍必须重验。
+- 不向存档添加 Qud Autopilot 自定义 object、part、effect、ability 或 game system。
+
+## Batch 4B：维护性与原版风险等价重构
+
+Batch 4B 是一个伞形验收名称，不得压成一个大提交。
+
+### 4B-0 Fresh-install 正确性
+
+- 消除发布模板旧 SHA 导致的新安装封锁。
+- 验证空 Local、无 marker、marker 损坏、有效 Local target 和用户修改 legacy 五类场景。
+- 不删除现有 Local、legacy、backup 或 migration report。
+
+### 4B-1 运行时快照与 guard 去重
+
+- 按 snapshot SHA 缓存 settings model，提供显式 reload/失效语义。
+- 删除无区别调用方的 `ValidEmpty`。
+- 每个顶层 action 只建立一次 settings/safety context；只在真实 turn/action 边界重新扫描。
+- 缓存成功的 core directory 初始化；backup/migration/history 目录按需创建。
+- 修正 primary 与 LKG 的成功报告。
+
+### 4B-2 原版风险等价事务
+
+- 删除 liquid snapshot/field-restore/rollback/process-lock/fault adapter，保留一次原版 `MixWith` 和 partial 报告。
+- Charge 保留一次原版 Replace Cell、必要 `CanBeSlotted` 与最小 socket 后检查；删除过度精确后置条件。
+- Safe Stack 使用 blueprint bucket/简单候选遍历；保留原版 `CheckStack` 和守恒异常停批。
+- Unload 使用原版 ammo/cell 子事务逐项处理全部候选；删除不可回滚的精确 blueprint/unit 基线。
+- Auto Charge 每回合最多一个；手动 Charge/Unload 首错停批但允许前面项保留。
+- Tidy 的 Liquids 与 Safe Stack 独立报告；液体步失败不必然封锁已排除液体容器的 Safe Stack。
+
+### 4B-3 逐文件幂等迁移
+
+- 将全局迁移生死开关改为 per-file 结果。
+- 保留对现有 completion marker、report 和 backup 的只读兼容，不删除用户证据。
+- settings v1/v2→v3 压缩为“精确备份 → 纯转换 → 单文件原子写”。
+- 删除 Legacy Options migration 的 gate/状态机；如需兼容极端手工注入值，只保留一次 best-effort 读取与日志。
+- 未来只有字段重命名、删除或语义变更才提升 schema major version；单纯新增默认关闭的 opt-in 字段不再自动建立多阶段状态机。
+
+## 非目标
+
+- 不回到 mod 安装目录作为可变配置源。
+- 不放宽空 match、未知 action、损坏 JSON 或越界值。
+- 不为了减行数而把 UI 确认前后的必要重验删掉。
+- 不恢复旧手写 `SetCell` / `SetAmmo` / caller-side liquid `Split` / direct stack Count 路径。
+- 不把新静态断言绑定为必须保留某一内部实现形状；测试应验收用户可见语义、原版调用次数和状态边界。
+
+## 建议验收顺序
+
+1. 先修 M-01，不带交易/库存行为变更。
+2. 完成 M-02/M-04 性能和成功语义清理，建立可测的 action snapshot。
+3. 分别提交 liquid、Charge、Safe Stack、Unload 简化，不压成单一巨型 diff。
+4. 再做迁移状态机瘦身，使用复制的 Local/legacy 树做故障注入，不在原始用户文件上试验。
+5. 按 `TestPlan.zh-CN.md` 运行 disposable-save 与卸载矩阵，再继续 Batch 5。

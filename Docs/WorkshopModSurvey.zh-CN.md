@@ -29,7 +29,7 @@
 | 自动拆解 | `Auto Disassemble Rifles`、`Sundries`、`Recoverable Item Mod Bits` | 手动预览/执行、最高 bit tier 保护、scrap key 归一保留；pickup 后批量链暂时 `safe-paused`。 | 规则 UI 还需更直观；自动触发恢复前需要独立单步调度器。 |
 | 自动出售/购买 | `M32's QoL`、`Shopping List`、`Zone Loot List` | 已实现 Trade UI 选择出售/购买候选、Zone Trade 安全浏览，不自动确认交易。 | 需要更多 Trade UI 实测；保留水量目前主要是提示和人工确认。 |
 | 交易入口/商人服务 | `You're Not a Dromad!`、`Bulk Trader Services!` | Batch 4A clean-room 实现已通过编译/静态断言：默认关闭地隐藏空交易入口；现代 TradeScreen 批量维修/充能只处理玩家可见物品并按原版规则逐项提交。 | 外部前者会通过 `TradeUI.GetObjects` 提前执行 `Seen()`；后者 1.3.0 在 2.0.211.50 有两处 `CS0854`、选项 ID 错配、商人侧扫描和堆叠只处理一件等问题，不能原样复制；共存仍待实机验证。 |
-| 液体整理 | `Manage Liquids`、`Consolidate Liquids`、`Fluid Storage`、`M32's QoL` | Batch 4 已恢复六种 common 纯液体 transfer：单次原版 `MixWith`、守恒核验/回滚/进程锁；Safe Stack 走原版 `CheckStack`。 | 游戏内故障注入仍待验证；不做混合或稀有液体合并，Batch 8 再接 zone/rest toggle。 |
+| 液体整理 | `Manage Liquids`、`Consolidate Liquids`、`Fluid Storage`、`M32's QoL` | Batch 4 当前实现六种 common 纯液体 transfer：单次原版 `MixWith`、守恒核验/回滚/进程锁；Safe Stack 走原版 `CheckStack`。 | Batch 4B 计划删除不能撤销已发事件的字段级 rollback/process-lock，保留 common-only、单次原版事务、partial 报告和首错停批；不做混合/稀有液体合并。 |
 | 装备维护 | `Automatically Reload`、`M32's QoL` | reload 保留；Charge 已改为一次一个原版 Replace Cell；ammo/cell unload 分别走原版完整 action/移除子事务。 | 游戏内验证 veto、能量、partial failure 和第三方事件兼容；不做 ammo recovery。 |
 | Psychometry/烹饪 | `Sundries`、`QudUX` | 烹饪提示已实现；批量 Psychometry prompt 已有。 | Batch 6 恢复原版 activation/cooldown/Reality Distortion 门槛。 |
 | 本地信息/Wiki | `Let Me Wiki That For You`、`Show Weapon, Item Stats`、`Highlight unread` | 本地 panel/item action 与 markers 已有；item action 不再新增持久属性。 | 完成未鉴定三层披露门、现代/经典 inventory 返回和可靠 marker 信号。 |

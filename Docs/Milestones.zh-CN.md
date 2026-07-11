@@ -18,6 +18,7 @@
 - 实施起点：commit `76dea33a96f890adc485ad7262b39878a403f10a`。
 - 审计目标：Caves of Qud `2.0.211.50`、Unity `6000.0.77f1`。
 - 完整文件 hash 和来源边界：`Docs/ValidationBaseline.zh-CN.md`。
+- 2026-07-12 维护性/过度原子化复审：`Docs/MaintainabilityAudit.zh-CN.md`。
 - 永久回归矩阵：`Docs/TestPlan.zh-CN.md`；安全重构前的项目当前均为 `not verified`。
 - 游戏内 Test Matrix 只记录外部观察，不再自动改写本文件。
 
@@ -32,6 +33,7 @@
 | Batch 3 Pickup / Autoget | `implemented`；静态编译/断言通过，游戏内待验证 | Autoget 只在玩家 `AutoexploreObjectEvent` 偏好层增减 `Autoget`，每次重新服从 `CanAutoget`；Nearby/Zone Pickup 改为单步 `OngoingAction`，拓扑、路径预算、退出清理和 carry-limit 均 fail closed。 |
 | Batch 4 库存事务 | `implemented`；全量编译与 40/40 静态/IL 断言通过，游戏内待验证 | Charge 每次只提交一个原版 Replace Cell 并按最终 socket 结算；Safe Stack 调用原版 `CheckStack`；ammo unload 调用完整原版 inventory action，cell unload 调用原版 `AttemptRemoveCell` 子事务；液体只接受六种 common ID，并以单次原版 `MixWith`、守恒核验、回滚和进程锁执行。 |
 | Batch 4A 交易入口/商人批量服务 | `implemented`；全量编译与 38/38 静态/反射断言通过，游戏内待验证 | D-07 默认关闭地隐藏无有效条目的交易选项且不调用 `Seen()`；D-08 默认关闭地为现代 TradeScreen 提供玩家物品的批量维修/充能。逐项提交、允许部分完成，不依赖 Workshop 库；settings v3 严格迁移与两项 Workshop 让步已接入。 |
+| Batch 4B 维护性/原版风险等价简化 | 审计完成；待实施，含 P0 release blocker | 当前 liquids 发布模板 SHA 与迁移器硬编码指纹不同，无 marker 的 fresh install 会被误封锁。本批以 `9e65136` 为 checkpoint，前向实施 settings/safety 快照、liquid 去字段 rollback、Charge/Safe Stack/Unload 瘦身与 per-file 幂等迁移；不整体回滚历史。 |
 | Batch 5 Markers / Zone Trade | 待实施 | 移除 display/note 递归，采用可靠 merchant、trainer、ritual 和 quest 信号。 |
 | Batch 6 Wiki / Psychometry | 待实施 | 实现未鉴定信息 toggle，恢复完整原版能力 gate。 |
 | Batch 7 日志与性能 | 待实施 | 精确 watervine/blocked-path 降噪；拆分开关并加入缓存/节流。 |
@@ -46,6 +48,7 @@
 它们需要按永久 ID 重新验证，尤其是：
 
 - 发布规则模板污染已在 Batch 1 清理；当前 Local 仍保留原有 10 条个人规则，fresh-install 游戏内行为待验证。
+- 维护性复审已静态确认 liquids 发布模板指纹漂移：当前模板 `bfb8...3f61` 与迁移器旧值 `ed4b...2929` 不同。该 fresh-install P0 修复前不得形成 release candidate。
 - Autoget/Pickup 的静态修复已进入 Batch 3；门、墙、飞行、其他 mod veto、敌人/用户中断和能量 trace 仍需 disposable-save 回归。自动换电池、Safe Stack、Unload 和 common-liquid transfer 已在 Batch 4 恢复执行，但原版事件、能量、veto、partial failure 与液体故障注入仍需游戏内回归。
 - CommandEvent、总开关和 hostile patch 已完成静态收口，但尚未用 vanilla baseline 做游戏内验证。
 - display marker / journal note 存在递归路径。
@@ -65,6 +68,8 @@
 - 临时封锁、迁移和实验都必须可独立回退；不恢复已知不安全旧实现。
 - 空交易选项过滤默认关闭、异常 fail-open，不把临时空仓当作 merchant marker 语义。
 - 商人批量维修/充能默认关闭，V1 只进入现代 TradeScreen；扫描根固定为玩家，堆叠充能覆盖每个单位，逐项提交并准确报告部分完成。
+- 游戏对象自动化统一采用“必要资格检查 → 逐项原版事务 → 首错停批 → 准确 partial 报告”，不再实现强于原版的字段级 rollback。
+- 维护性简化以当前 commit 为锚点前向小步实施；不整体 revert 之前同时包含必要安全修复的 commit。
 
 ## `known limitation`
 
@@ -87,6 +92,7 @@
 
 ## 下一验收门
 
-1. 提交并审阅 Batch 4A；Batch 4/4A 仍保留 `not verified`，直到 disposable-save 验证窗口。
-2. 在受控存档执行 `charge_transaction`、`safe_stack_transaction`、`unload_transaction`、`liquid_transaction`、`trade_prompt_availability` 与 `bulk_vendor_services`，记录原版 partial-failure、cell-removal 子事务边界和现代 TradeScreen 的键鼠/手柄可达性，不把原版事务误报成强原子事务。
-3. 任何游戏内验证前先检查现有 Caves of Qud 进程，并明确 disposable save、其他 mod 集合和回滚边界。
+1. 以 `9e65136` 为回滚 checkpoint，先完成 Batch 4B-0：修复 fresh-install 指纹误封锁，并在复制目录验证无 marker/损坏 marker/用户修改 legacy/有效 Local target。
+2. 按 4B-1 至 4B-3 独立提交快照缓存、原版风险等价事务和逐文件幂等迁移；每个子提交都不得删除 Local/legacy/backup 证据。
+3. 随后在受控存档执行 `charge_transaction`、`safe_stack_transaction`、`unload_transaction`、`liquid_transaction`、`trade_prompt_availability` 与 `bulk_vendor_services`，记录原版 partial-failure、cell-removal 子事务边界和现代 TradeScreen 可达性。
+4. 任何游戏内验证前先检查现有 Caves of Qud 进程，并明确 disposable save、其他 mod 集合和回滚边界。

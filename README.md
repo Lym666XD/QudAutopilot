@@ -25,6 +25,8 @@ Batch 4 inventory/liquid paths compile cleanly and pass 40/40 static/IL assertio
 
 Batch 4A trade-entry and bulk-vendor-service paths compile cleanly and pass 38/38 static/reflection assertions. Their disposable-save, other-mod coexistence, price, partial-completion, input, and UI-refresh matrices still require in-game verification.
 
+A 2026-07-12 maintainability audit found a current fresh-install release blocker: the legacy importer hard-codes an older `liquids.json` template fingerprint, so an install without a completion marker can misclassify the packaged template and withhold default initialization. Batch 4B is planned as a forward simplification from checkpoint `9e65136`; this branch is not release-candidate ready.
+
 ## Design Rule
 
 Default modules should not add Qud Autopilot custom objects, parts, effects, game systems, or object blueprints to saved game state.
@@ -55,6 +57,7 @@ Most other actions are available from the Qud Autopilot menu and should not need
 - `Docs/TestPlan.zh-CN.md`：后续测试动作。
 - `Docs/Milestones.zh-CN.md`：当前完成/未完成列表。
 - `Docs/DevelopmentGoals.zh-CN.md`：开发目标和下一步。
+- `Docs/MaintainabilityAudit.zh-CN.md`：过度安全/原子化复审和 Batch 4B 前向简化边界。
 - `Docs/WorkshopModSurvey.zh-CN.md`：与 Workshop QoL mod 的功能对照。
 - `Docs/Uninstall.zh-CN.md`：卸载和存档痕迹说明。
 - `Docs/UpstreamEnergyCellReplacementBugReport.md`：可提交给游戏开发者的原版 Replace Cell partial-failure 报告。
@@ -78,9 +81,9 @@ Release hygiene:
 
 ## Next Work
 
-1. Verify the completed master-gate and CommandEvent scope hardening in a disposable save.
-2. Validate the completed autoget/pickup hardening against walls, doors, interruptions, other-mod vetoes, and action-energy traces.
-3. Validate the completed Batch 4 charge, unload, Safe Stack, and common-liquid paths against vanilla vetoes, events, energy use, partial failures, and injected liquid faults.
-4. Validate Batch 4A empty-trade-entry filtering and modern-TradeScreen bulk repair/recharge, including coexistence with Workshop `3395418832` and `3424547553`.
-5. Rebuild marker/wiki/Tidy-trigger/Auto-dig behavior under the documented safety decisions.
+1. Complete Batch 4B-0 and prove current packaged templates initialize correctly with an empty Local root and no completion marker.
+2. Cache one settings/safety snapshot per request, then simplify liquid/charge/stack/unload wrappers to vanilla-risk-equivalent, first-error-stop behavior.
+3. Replace the global migration gate with per-file idempotent migration while preserving all Local, legacy, report, and backup evidence.
+4. Validate the completed master-gate, autoget/pickup, revised Batch 4 transactions, and Batch 4A trade helpers in disposable saves.
+5. Rebuild marker/wiki/Tidy-trigger/Auto-dig behavior under the documented product decisions.
 6. Complete disposable-save and uninstall regression matrices.

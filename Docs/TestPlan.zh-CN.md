@@ -31,7 +31,7 @@
 2. 编译当前游戏 API 目标；记录命令、退出码、警告和 commit。
 3. 搜索新增的 `AddPart`、`RequirePart`、effect、ability、game system、对象 blueprint 或直接存档写入。
 4. 搜索受影响 patch 的签名和本体调用方；确认 Harmony 参数与当前 build 一致。
-5. 对配置和事务路径检查失败分支、异常清理及回滚。
+5. 对配置和事务路径检查失败分支、异常清理、首错停批和 partial 报告。只有明确保留的单文件写入才验收原子 replace/备份；游戏对象路径不默认要求强于原版的手写回滚。
 
 静态检查通过不等于 in-game `verified`。
 
@@ -49,21 +49,21 @@
 
 | 测试 ID | 最小场景与通过条件 | 当前证据 |
 |---|---|---|
-| `fresh_install_defaults` | 在空白本地配置目录启动；发布模板不得包含启用的个人拾取、拆解、买卖规则。 | 静态检查 pass：三个曾污染模板启用规则均为 0；空 Local 的游戏启动仍 `not verified`。 |
-| `config_migration_preserves_user_data` | 分别准备已知模板、用户修改和 ambiguous 文件；dry-run 正确分类，先备份，未确认文件不移动、不覆盖、不删除。 | 当前用户迁移文件系统证据 pass：14/14 备份 hash、10/10 `ui_*` 规则、settings/profile 与 archive 已复核；游戏启动/幂等重跑仍 `not verified`。 |
+| `fresh_install_defaults` | 在空 Local、无 completion marker 的复制目录启动；当前官方 packaged template 不得被判为用户 ambiguous 文件，不得要求 hash approval；发布模板不得包含启用的个人拾取、拆解、买卖规则。 | **当前静态 fail**：liquids 硬编码旧 SHA `ed4b...2929` 与当前模板 `bfb8...3f61` 不同，无 marker 路径会等待 approval 并封锁 defaults。个人启用规则为 0 的旧静态证据仍成立；修复与空 Local 实机启动待 Batch 4B-0。 |
+| `config_migration_preserves_user_data` | 分别准备当前 packaged template、用户修改 legacy、有效 Local target、无/损坏 completion marker 和 invalid JSON。有效 Local 永远优先；target 缺失时才逐文件备份/迁移；一个文件失败不封锁无关模块；不移动、覆盖或删除未确认字节。 | 当前用户迁移文件证据仍为 14/14 备份 hash、10/10 `ui_*` 规则与 settings/profile/archive 复核 pass；但全局 preflight/marker 丢失/fresh-install 的修订后验收仍 `not verified`。 |
 | `master_switch_off` | 关闭总开关，逐项触发命令、Reactive Reload、探索、显示和交易 patch；另在 zone pickup 已运行后关闭总开关，并于下一动作边界确认队列停止和状态清理。结果与未加载 mod 的 vanilla baseline 一致，只允许状态/配置/卸载恢复入口。 | 静态 gate/调用点断言 pass；vanilla gameplay baseline 仍 `not verified`。 |
 | `command_single_dispatch` | 对方向、autoexplore、开容器和菜单命令计数；一个命令只进入一次最深 handler，不重复扫描或执行动作。 | 反射断言 pass：仅两个最深 ref-bool overload；运行时计数仍 `not verified`。 |
 | `autoget_vanilla_veto` | 覆盖 hidden、异相、`NoAutoget`、玩家刚丢下、不可拿取、fungal vision 和模拟其他 mod veto；任何 vanilla `CanAutoget=false` 都不得翻转。 | 静态/纯逻辑检查 pass：不存在 `CanAutoget`/全局 `ShouldAutoget` patch，allow 在 fresh capability=false 时不能生成命令；真实对象/其他 mod veto 仍 `not verified`。 |
 | `pickup_topology` | 覆盖同格、合法相邻、隔墙、关闭/打开门、绕路、目标消失、超重、敌人出现和用户中断；每个回调最多一个耗能动作，退出后清理状态。 | 静态编译与动作结构断言 pass；实际 topology、energy trace、敌对/用户中断及 N=100 计数仍 `not verified`。 |
-| `charge_transaction` | 覆盖普通/堆叠 cell、损坏、锈蚀、EMP、socket 变化、`CanBeSlotted`/replace/remove veto、能量不足和异常；每次只提交一个原版 Replace Cell。以最终 socket、replacement stack Count、上下文、返回值、能量和事件 trace 结算；原版 partial failure 可保留，但不得重试、手写修复或误报成功。 | Batch 4 静态/IL 断言 pass；真实对象、事件、能量与 partial-failure trace 仍 `not verified`。 |
-| `safe_stack_transaction` | 准备普通同类堆叠、`AllowInventoryStack` veto、`SameAs` 边界、异常和第三方 mod 监听；每个 source 最多一次原版 `CheckStack`。每次调用后核对总单位与 stack reduction：正常 merge 应单位守恒且 direct stack 恰减 1；任何异常值立即停批并准确报告，不继续扩大，也不手写 Count 或回滚原版 partial state。 | Batch 4 静态/IL 断言 pass；游戏内 veto/异常与 N 组实测仍 `not verified`。 |
-| `unload_transaction` | ammo 覆盖原版 `UnloadMagazineAmmo` false/veto/异常；cell 覆盖 `AttemptRemoveCell` 的 `BeforeRemoveCell`、`CommandTakeObject`、能量和 stack。每次 Run 最多一个动作，最终 loader/socket 必须为空且直接背包单位精确增加；同时确认 cell 子事务不会发送 Replace 外层事件，作为公开兼容边界。 | Batch 4 静态/IL 断言 pass；游戏内事件、能量、equipped 规则与异常仍 `not verified`。 |
+| `charge_transaction` | 覆盖普通/堆叠 cell、损坏、锈蚀、EMP、socket 变化、`CanBeSlotted`/replace/remove veto、能量不足和异常。Auto Charge 每回合最多一个；手动 Run 可逐项处理候选，每项只提交一次原版 Replace Cell。以最小最终 socket、返回值、能量和事件 trace 结算；原版 partial 可保留，首错停批，不重试或手写修复。 | Batch 4 旧实现静态/IL 断言 pass；Batch 4B 简化后静态与真实对象/事件/能量/partial trace 均待验证。 |
+| `safe_stack_transaction` | 准备普通同类堆叠、`AllowInventoryStack` veto、`SameAs` 边界、异常和第三方 mod 监听。每个 source 最多一次原版 `CheckStack`；同一 Run 只建立一次 settings/safety snapshot，不在原版扫描前多轮 O(n²) `SameAs` 扫描。每次调用后核对必要单位守恒；异常立即停批，不手写 Count 或回滚原版 partial state。 | Batch 4 旧实现静态/IL 断言 pass；Batch 4B 去重后性能、veto/异常与 N 组实测待验证。 |
+| `unload_transaction` | ammo 覆盖原版 `UnloadMagazineAmmo` false/veto/异常；cell 覆盖 `AttemptRemoveCell` 的 `BeforeRemoveCell`、`CommandTakeObject`、能量和 stack。手动 Run 对快照中候选逐项提交；普通失效可跳过，原版 false/异常首错停批，已完成项保留。最终 loader/socket 结果和 cell 外层事件缺口要公开；不要求第三方 handler 后 blueprint/unit 必须与执行前精确同形。 | Batch 4 旧实现静态/IL 断言 pass；当前一次只卸一个，Batch 4B 批量恢复与游戏内事件/能量/equipped/异常待验证。 |
 | `journal_display_reentrancy` | 开关 important note，重复查看显示名、换 zone、清理和重建；不得递归、重复写 note 或留下无法清理记录。 | `not verified` |
 | `zone_trade_merchant_signal` | 使用 vanilla merchant、restocker、modded merchant、Mehmet、watervine farmer、同伴、玩家拥有生物和普通 Commerce 对象；只纳入可靠 merchant 正例。 | `not verified` |
 | `hostile_scope` | 分别运行 autoexplore、butcher、harvest 和其他 AutoAct；忽略远敌只在真实探索上下文生效，返回值与 hostile 引用一致。 | exploration gate、ref result 和阈值纯逻辑断言 pass；实际 AutoAct 矩阵仍 `not verified`。 |
 | `invalid_config_fail_closed` | 覆盖空 match、null match、缺 action、错误 action、坏 JSON、旧 schema、未知字段和越界值；受影响破坏性动作拒绝执行并指出 rule ID/原因。 | 纯逻辑/反射检查 pass；真实动作入口仍 `not verified`。 |
 | `invalid_settings_profile_liquids` | 分别损坏 settings、profile、liquids；不得静默回落到更宽松默认值，允许只读诊断和恢复 last-known-good。 | schema 与 fail-closed 调用方静态检查 pass；游戏内故障注入仍 `not verified`。 |
-| `liquid_transaction` | 只用 `water`、`blood`、`oil`、`honey`、`cider`、`acid` 六种纯液体；其他 ID 不进入 group、transfer preview 或事务。覆盖 veto、原版内部 split/mix、Mix 后、postcondition 和 rollback 故障；每笔只有一次 `MixWith`。成功与可恢复失败必须证明对象数、总 volume、composition 与上下文守恒；rollback failure 则 Critical 报告潜在残留并锁定本进程，不得宣称守恒。 | Batch 4 静态/IL 断言 pass；disposable-save fault adapter 与真实容器矩阵仍 `not verified`。 |
+| `liquid_transaction` | 只用 `water`、`blood`、`oil`、`honey`、`cider`、`acid` 六种纯液体；其他 ID 不进入 group、preview 或事务。调用方不预先 `Split`，每笔只有一次原版 `MixWith(... Amount, UseTempSplit:false)`。成功时核对必要 volume/composition 守恒；veto/false/异常/后置不符时首错停批并报告 `possible-partial`，不重写原版内部字段、不手写回滚、不进程锁死。 | Batch 4 旧 snapshot/rollback 实现的静态/IL 断言 pass；Batch 4B 原版风险等价实现与真实容器/partial 矩阵待验证。 |
 | `bulk_vendor_services` | 现代 TradeScreen 分别测试背包、装备、二层可见容器、hidden/natural/植入物排除、商人侧选择、broken/rusted/too-complex、未鉴定充能、socket/capacitor、Count>1 堆叠、水恰好/不足、对象换 holder/销毁、逐项异常与界面退出。确认取消零修改；执行报告完成/跳过/失败/实际支付/可能半提交；移除 mod 后只保留原版结果。 | Batch 4A 全量编译与静态断言 pass；游戏内矩阵仍 `not verified`。 |
 | `uninstall_default` | 默认设置存档：启用时保存，禁用和物理移除后依次加载、行动、换 zone、保存、重载并回访旧 zone。 | `not verified` |
 | `uninstall_notes_legacy` | 测试 notes 已启用后清理的存档，以及含旧 CommandListener/旧 Dig 风险的迁移存档；移除后可读可存，notes 和意外 Dig ability 已核查。 | `not verified` |
@@ -131,12 +131,27 @@
 - 现代 TradeScreen 使用其 screen-wide hotkey/menu bar 列表注册两个动作；两个 Trade-layer command 已登记为默认 `Shift+R` / `Shift+C`。若框架把该 menu element 交给原版选择回调，只识别我方两个唯一 ID 的窄 `HandleMenuOption` prefix 会分发它；鼠标/手柄实际可达性仍待实机验证。事务经 `APIDispatch.RunAndWaitAsync` 回到游戏线程执行，完成后重建交易列表并刷新视图；Workshop `3395418832` / `3424547553` 活跃时分别让步。
 - 本轮只读取本地 v2 设置做 strict-schema 测试；文件 SHA-256 保持 `9623243cb10e3efce2f2a0d8600081934f0e720cffe4d4382e501736f484c5fe`，未提前触发真实迁移。没有启动游戏，因此价格、事件、UI、其他 mod 与 disposable-save 结果仍为 `not verified`。
 
+### 4.6 Batch 4B 维护性复审证据（2026-07-12）
+
+- 本次为只读审计，基线 commit `9e65136`；没有修改源码，没有启动游戏。
+- C# 从安全重构起点约 19,035 行增长到 28,320 行；行数只是定位热点的线索，不是独立失败证据。
+- 静态确认 P0-11：`AutopilotConfigMigration` 中 liquids 旧 SHA `ed4b...2929` 与当前 packaged file `bfb8...3f61` 不同；无 completion marker 时进入 approval 并全局封锁 defaults。
+- `AutopilotAutomationSettings.Current` 在每个 getter 重进 `Load()`；`ValidEmpty` 没有任何区分调用方；display/autoget/事务热路径需要 snapshot cache 证据。
+- 液体当前每笔 transfer 两次 preflight，批次约为 `1 + 2T` 次 safety scan；字段级 rollback 无法撤销已发送事件和第三方外部状态。
+- Charge 存在重复 safety/settings 扫描和过度精确后置条件；Safe Stack 存在多轮 O(n²) 候选扫描；Unload 扫全背包后第一个 action 即返回。
+- 原版 `Replace Cell` / `CheckStack` / `MixWith` / vendor repair/recharge 的非原子边界作为上游风险对待；Batch 4B 不手写修复它们，只首错停批和报告 partial。
+- 完整审计结论与非目标见 `Docs/MaintainabilityAudit.zh-CN.md`。
+
+Batch 4 的 40/40 与 Batch 4A 的 38/38 仍是对当时实现的真实历史证据，但不能强制 Batch 4B 保留 snapshot/rollback/精确对象同形等旧内部形状。修订后测试应验收用户可见结果、原版调用次数、停批和数据边界。
+
+本轮是纯文档更新，因此不提前向当前 28-ID 代码矩阵添加未注册 ID。Batch 4B 实施时如需新增 `fresh_install_packaged_fingerprint`、`settings_snapshot_cache`、`single_safety_scan_per_request` 或 `logger_directory_init_once`，必须在同一代码提交同步注册、更新 P0/P1 分界和静态断言；在此之前只复用上表现有 ID。
+
 ## 5. P1 永久回归矩阵
 
 | 测试 ID | 最小场景与通过条件 | 当前证据 |
 |---|---|---|
 | `trade_prompt_availability` | 总开关/功能开关关闭与 vanilla 一致；原版 false 不扫描；有商品保留、空库存隐藏、补货立即恢复、`AllowTradeWithNoInventoryEvent` 和 player-led 保留。覆盖最终 Trader 不同于 SpeakingWith、hidden item、陈旧 Container `ScreenMode`、异常 fail-open、Workshop 单独/共存及卸载。不得调用 `Seen()` 或把空仓用于 marker。 | Batch 4A 全量编译与静态断言 pass；游戏内矩阵仍 `not verified`。 |
-| `settings_single_source` | Options、外部 settings、旧值迁移、菜单显示和实际 feature gate 一致；不存在不可操作但暗中生效的默认开关。 | 静态检查 pass：Options 只读 8 个已注册全局项，行为值来自 settings v3；旧值游戏内迁移仍 `not verified`。 |
+| `settings_single_source` | Options、外部 settings、菜单显示和实际 feature gate 一致；不存在不可操作但暗中生效的默认开关。同一 action/render request 必须使用同一 immutable settings snapshot；无文件变化时不重复 parse/deserialize/Normalize/migration-report check，显式 reload 或 snapshot SHA 变化后才整体替换。 | 旧静态检查证明 Options 只读 8 个已注册全局项且行为值来自 settings v3；复审已确认 getter 重进 `Load()` 的性能/快照问题，Batch 4B 缓存与游戏内迁移待验证。 |
 | `wiki_disclosure_boundary` | 已理解/未理解物品分别测试普通模式和 spoiler toggle；关闭时 context action、直接命令和最终 renderer 都不能泄露完整 blueprint/XML。 | `not verified` |
 | `psychometry_activation_gate` | 覆盖 confused、cooldown、Reality Distortion、能力不可用、空候选、过难对象、已知对象和 recipe 缺失；批量入口保留原版激活限制。 | `not verified` |
 | `marker_signal_matrix` | merchant、restocks、trainer、ritual、active quest、quest-giver 分别准备正负例；没有可靠信号时不猜测，显示路径不写对象状态。 | `not verified` |
@@ -152,9 +167,9 @@ Batch 0A 的历史封锁仍要保留回归，避免后续恢复旧危险实现�
 
 - 自动换电池不得进入旧手写 replacement；当前应进入 Batch 4 的单次原版 action，而不是继续显示固定 `safe-paused`。
 - important-target note 自动写入被封锁，note 清理仍可用。
-- liquid 不得恢复 caller-side 预拆分；若回滚失败，进程内 liquid transfer 必须转为 `safe-paused`，且同次 Tidy 不再运行 Safe Stack。
+- liquid 不得恢复 caller-side 预拆分。Batch 4 当前代码的 rollback-failure process lock 仍应如实工作，直到 Batch 4B 以 `possible-partial` + 首错停批正式取代；新实现不得重新引入字段级 rollback/process-lock。
 - enabled 但缺精确 action 或有效 match 的规则被拒绝；规则文件本身不被删除或重写。
-- 真正被封锁的路径和 rollback-failed 状态使用 `safe-paused`；已恢复的 Batch 4 路径显示真实原版动作/子事务结果，不得伪装为强原子成功。
+- 真正被封锁的路径使用 `safe-paused`；已恢复的原版动作/子事务路径报告真实结果或 `possible-partial`，不得伪装为强原子成功。
 
 这些封锁通过只证明危险入口暂不可达，不满足对应正式事务测试。
 

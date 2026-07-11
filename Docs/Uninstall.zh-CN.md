@@ -54,6 +54,8 @@ Journal note 默认关闭。Important-target 新 note 创建在安全重构期�
 
 Batch 4 的 Charge、Unload、Safe Stack 和液体整理产生的是正常原版 inventory/liquid 状态，这些结果可以随存档保存；它们不会增加 Qud Autopilot 自定义 object、part、effect、ability 或 game system 依赖。液体回滚失败锁与 pending 诊断仅存在于当前进程，重启后不从存档恢复。
 
+Batch 4B 计划删除液体字段级 rollback/process-lock，改为原版风险等价的 `possible-partial` 报告与首错停批。这不改变卸载边界：无论当前还是计划实现，存档中只保留已经发生的原版形态物品/液体结果，不保留进程内报告或锁。
+
 Batch 4A 的空交易入口过滤只在运行时收紧 UI/能力判断，卸载后立即消失。批量维修/充能也不添加 Qud Autopilot object、part、effect、ability 或 game system；它沿原版相同的资格、价格、支付、维修事件、充能和堆叠链逐项提交，所以卸载后只会留下已经发生的原版形态水量、维修、充能和堆叠结果。若原版链或其他 mod 在中途抛错，也可能保留运行报告已明确标出的半提交状态；卸载不会回滚它。预览、批次进度、停止原因、possible-partial 标志和 UI 动作不会写入存档。隐藏对象、自然身体对象、已植入义体和稀有液体不由该批次处理。
 
 如果你手动打开过 `Record important target journal notes`，它会写原版 map note。卸载前建议：

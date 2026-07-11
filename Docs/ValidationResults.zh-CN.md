@@ -199,3 +199,21 @@ Crash 边界：正常 TOCTOU 路径已使用确认指纹、immutable snapshot �
 | Batch 4A harness | 38/38 pass |
 
 本轮只读取当前本地 v2 `automation_settings.json` 做 strict-schema 检查；其 SHA-256 始终为 `9623243cb10e3efce2f2a0d8600081934f0e720cffe4d4382e501736f484c5fe`，未提前触发真实 v3 迁移。鼠标/手柄 menu element 是否可达、`Shift+R/C` 输入、对话动态补货、真实维修/锈蚀/未鉴定、stack/capacitor/socket、余额不足/异常、UI 重建、两个 Workshop 单独与共存、禁用和物理卸载均需 disposable-save 实测。
+
+## Batch 4B 维护性复审（只读）
+
+状态：2026-07-12 完成源码、历史提交和当前 2.0.211.50 原版事务边界的只读复审。本次没有修改源码，没有启动 Caves of Qud；Batch 4B 仍为待实施计划。
+
+可复核证据：
+
+- 审计锚点为 `9e65136`；安全重构起点约 19,035 行 C#，当前约 28,320 行。增长同时包含新功能，行数本身不等于失败。
+- **P0 静态 fail：**`AutopilotConfigMigration.BuildCandidates()` 中 liquids known-published SHA 为 `ed4b9f9a...3ae2929`，当前 `Config/rules/liquids.json` 为 `bfb8b499...663f61`。无 completion marker 时当前官方模板会进入 approval 路径，全局 preflight 不初始化 defaults。
+- `AutopilotAutomationSettings.Current` 的每次 getter 均重进 `Load()`；底层 snapshot cache 命中后仍存在语义空检查、反序列化、Normalize 和 migration-report 检查。`ValidEmpty` 没有区分调用方。
+- `AutopilotLog.AppendLineLocked()` 每条落盘日志均调用 `EnsureDirectories()`，而后者每次尝试创建 core/backup/migration/archive/history 等 13 个目录。
+- `AutopilotLiquidTransaction` 的 snapshot 记录并恢复 LiquidVolume/parts/effects/Physics/context 内部字段，但不能撤销已发事件、声音、伤害或第三方 handler 状态。每 transfer 两次 preflight，批次约为 `1 + 2T` 次 safety scan。
+- Charge 一次 AutoCharge 最多可重复三次安全扫描；Safe Stack 在原版 `CheckStack()` 前做多轮 grouping/target scan；Unload 扫全背包但第一个 action 后立即返回。
+- Batch 4A 的逐项提交/首错停批/不回滚方向与原版风险模型一致；但 preview 复制了原版 repair-cost 生成算法，存在版本漂移风险。
+
+决策结论：不整体 revert 或重写旧提交；保留 Local 路径、严格 schema、单文件原子写、精确备份、FeatureGate、原版 veto/API 和稀有/未知/混合液体硬排除。在后续独立提交中前向实施 fresh-install 修复、snapshot cache、原版风险等价事务和 per-file 幂等迁移。完整范围见 `Docs/MaintainabilityAudit.zh-CN.md`。
+
+Batch 4 的 40/40 和 Batch 4A 的 38/38 作为历史证据保留，但 Batch 4B 实施后必须以修订后用户可见契约重新建立静态与游戏内证据。
