@@ -29,7 +29,7 @@
 | Batch 0A 临时 P0 封锁 | `implemented`；静态编译通过 | 手写换电池、important-target note 创建和未验证 liquid transfer 已封锁；空 action/空 match 规则 fail closed。预览、Safe Stack 和既有 note 清理保留；仍需游戏内验证。 |
 | Batch 1 配置与默认规则 | `implemented`；静态编译/迁移复核通过，游戏内待验证 | 可变配置已迁到 `DataManager.LocalPath("QudAutopilot")`；严格 schema、immutable snapshot、原子写入、显式 LKG、逐字节备份和按 GameID state 已实现。当前 10 条 `ui_*` 规则及 settings 已在确认后保留到 Local；发布物品 action 模板的个人启用规则为 0。 |
 | Batch 2 总开关与 patch 作用域 | `implemented`；静态编译/反射断言通过，游戏内待验证 | FeatureGate fail closed；CommandEvent 只 patch 两个最深 ref-bool overload；hostile filter 仅覆盖 autoexplore 及其嵌套 vanilla autoget；行为设置统一迁到 settings v2；迁移失败/冲突不写 active target；Protected Storage 活跃实现与 hook 已移除。 |
-| Batch 3 Pickup / Autoget | 待实施 | 保留 vanilla veto，修复 topology、动作预算和退出清理。 |
+| Batch 3 Pickup / Autoget | `implemented`；静态编译/断言通过，游戏内待验证 | Autoget 只在玩家 `AutoexploreObjectEvent` 偏好层增减 `Autoget`，每次重新服从 `CanAutoget`；Nearby/Zone Pickup 改为单步 `OngoingAction`，拓扑、路径预算、退出清理和 carry-limit 均 fail closed。 |
 | Batch 4 电池与液体事务 | 待实施 | 改用原版/已验证事务并证明异常路径守恒。 |
 | Batch 5 Markers / Zone Trade | 待实施 | 移除 display/note 递归，采用可靠 merchant、trainer、ritual 和 quest 信号。 |
 | Batch 6 Wiki / Psychometry | 待实施 | 实现未鉴定信息 toggle，恢复完整原版能力 gate。 |
@@ -45,7 +45,7 @@
 它们需要按永久 ID 重新验证，尤其是：
 
 - 发布规则模板污染已在 Batch 1 清理；当前 Local 仍保留原有 10 条个人规则，fresh-install 游戏内行为待验证。
-- Autoget、Pickup、自动换电池和液体移动存在事务或 veto 风险。
+- Autoget/Pickup 的静态修复已进入 Batch 3；门、墙、飞行、其他 mod veto、敌人/用户中断和能量 trace 仍需 disposable-save 回归。自动换电池和液体移动仍存在事务风险并保持 `safe-paused`。
 - CommandEvent、总开关和 hostile patch 已完成静态收口，但尚未用 vanilla baseline 做游戏内验证。
 - display marker / journal note 存在递归路径。
 - Zone Trade、trainer、ritual 和 quest marker 存在误判。
@@ -81,6 +81,6 @@
 
 ## 下一验收门
 
-1. 提交 Batch 2，并保留当前总开关为 `No`，直到 disposable-save 验证窗口。
-2. 按用户要求在 Batch 2 提交后停止，等待审阅和讨论；Batch 3 不自动开始。
-3. 后续经确认再实施 Batch 3 的 vanilla autoget veto、pickup topology、动作预算与退出清理，并在启动游戏前检查进程与测试存档边界。
+1. 提交并审阅 Batch 3；保持当前总开关为 `No`，直到 disposable-save 验证窗口。
+2. 实施 Batch 4 的 cell/liquid 原版事务与守恒故障注入；在证明前保留两个 mutation `safe-paused` gate。
+3. 任何游戏内验证前先检查现有 Caves of Qud 进程，并明确 disposable save、其他 mod 集合和回滚边界。

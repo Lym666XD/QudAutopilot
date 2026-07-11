@@ -53,8 +53,8 @@
 | `config_migration_preserves_user_data` | 分别准备已知模板、用户修改和 ambiguous 文件；dry-run 正确分类，先备份，未确认文件不移动、不覆盖、不删除。 | 当前用户迁移文件系统证据 pass：14/14 备份 hash、10/10 `ui_*` 规则、settings/profile 与 archive 已复核；游戏启动/幂等重跑仍 `not verified`。 |
 | `master_switch_off` | 关闭总开关，逐项触发命令、Reactive Reload、探索、显示和交易 patch；另在 zone pickup 已运行后关闭总开关，并于下一动作边界确认队列停止和状态清理。结果与未加载 mod 的 vanilla baseline 一致，只允许状态/配置/卸载恢复入口。 | 静态 gate/调用点断言 pass；vanilla gameplay baseline 仍 `not verified`。 |
 | `command_single_dispatch` | 对方向、autoexplore、开容器和菜单命令计数；一个命令只进入一次最深 handler，不重复扫描或执行动作。 | 反射断言 pass：仅两个最深 ref-bool overload；运行时计数仍 `not verified`。 |
-| `autoget_vanilla_veto` | 覆盖 hidden、异相、`NoAutoget`、玩家刚丢下、不可拿取、fungal vision 和模拟其他 mod veto；任何 vanilla `CanAutoget=false` 都不得翻转。 | `not verified` |
-| `pickup_topology` | 覆盖同格、合法相邻、隔墙、关闭/打开门、绕路、目标消失、超重、敌人出现和用户中断；每个回调最多一个耗能动作，退出后清理状态。 | `not verified` |
+| `autoget_vanilla_veto` | 覆盖 hidden、异相、`NoAutoget`、玩家刚丢下、不可拿取、fungal vision 和模拟其他 mod veto；任何 vanilla `CanAutoget=false` 都不得翻转。 | 静态/纯逻辑检查 pass：不存在 `CanAutoget`/全局 `ShouldAutoget` patch，allow 在 fresh capability=false 时不能生成命令；真实对象/其他 mod veto 仍 `not verified`。 |
+| `pickup_topology` | 覆盖同格、合法相邻、隔墙、关闭/打开门、绕路、目标消失、超重、敌人出现和用户中断；每个回调最多一个耗能动作，退出后清理状态。 | 静态编译与动作结构断言 pass；实际 topology、energy trace、敌对/用户中断及 N=100 计数仍 `not verified`。 |
 | `charge_transaction` | 覆盖普通/堆叠 cell、损坏、锈蚀、EMP、socket 变化、事件 veto、能量不足和异常；使用原版事务，失败后 cell、socket、上下文和数量不变。 | `not verified` |
 | `journal_display_reentrancy` | 开关 important note，重复查看显示名、换 zone、清理和重建；不得递归、重复写 note 或留下无法清理记录。 | `not verified` |
 | `zone_trade_merchant_signal` | 使用 vanilla merchant、restocker、modded merchant、Mehmet、watervine farmer、同伴、玩家拥有生物和普通 Commerce 对象；只纳入可靠 merchant 正例。 | `not verified` |
@@ -91,6 +91,22 @@
 - 已知未自动恢复的双重故障：A target 已写、后到 B 已完成内容寻址备份，但进程在 completion marker 写入前崩溃；重跑必须 fail-closed 为 conflict，人工确认 A/B，不能覆盖任一份。后续 applied-snapshot journal 如实施，应新增崩溃点故障注入测试。
 
 这些检查不能替代关闭/重新打开总开关后的实时行为、Trade UI 已注册 handler、现代/经典 inventory 返回行为或其他 AutoAct 类型的游戏内矩阵。
+
+### 4.3 Batch 3 静态证据（2026-07-11）
+
+- Autoget 不再 patch `GameObject.CanAutoget()` 或全局 `ShouldAutoget()`；三个 Harmony 目标均限定在玩家 autoexplore object 决策入口，其中 ref overload 反射确认命中当前 build 的 7 参数最深层方法。
+- deny 只移除 `Autoget`，不覆盖其他 inventory command；allow 只有 fresh `CanAutoget=true` 时才可新增偏好。`PickupPlayerDropped` 只留在玩家主动确认的 Nearby/Zone 路径。
+- autoget rule/modded-object 异常会 fail closed：现有 `Autoget` 被清除，非 Autoget command 及其 `AllowRetry` 原样恢复；action-property 查询异常也不从 postfix 冒出。
+- Nearby 与 Zone Pickup 都进入同一个单步 `OngoingAction`；每个 `Continue()` 只可能调用一次原版 `TakeObject` 或一次 `TryToMove`，且移动显式 `AllowDigging:false`。
+- action 不再写/清全局 `PlayerAvoid`，不再执行 `AutoAct.Action=this`；complete、interrupt、end 共用幂等 `FinalizeOnce`，部分完成传递真实 stack 数。
+- `TakeObject` 事务窗口内发生同步 AutoAct 中断时延迟 finalization；原版返回、直接 holder 和同 blueprint 直接背包数量差在 finally 中先结算，避免合堆/异常后把真实部分完成报告为 0。
+- 目标按引用去重；每个目标最多构造一条缓存路径，诊断预算硬限制 `PathfindCount <= InitialTargetCount`。目标移动、离开缓存路径或 topology 变化时本轮跳过，不在同一 action 无限重算。
+- carry-limit 纯函数使用 `long`；max 不可用、负数、NaN/Infinity、溢出和查询异常全部 fail closed。
+- autoexplore prep 使用不含 player-dropped consent 的独立入口；一旦异步 pickup action 启动，本次 `CmdAutoExplore` 立即消费，不能覆盖刚建立的 AutoAct。手动候选报告与 Zone Loot 逐项标出 `[player-dropped: explicit pickup consent]`。
+- pickup 后自动拆解旧同步批量入口暂时 `safe-paused`，避免在拾取 finalization 中连锁提交多个耗能动作；手动拆解入口保留。旧 pickup 后 Tidy 已退役且保持关闭。
+- 使用当前游戏 Managed 引用的 Roslyn 全 Scripts 编译 exit 0、0 warning；Batch 3 外部反射/纯逻辑断言 40/40 pass；`git diff --check` pass。
+
+仍需 gameplay 证据：同格/合法相邻、墙、关闭门与开门后下一步、绕路、`PathAsBurrower`、飞行物、hidden/phase/fungal/`NoAutoget`、另一个 mod 的 capability veto、目标消失、负重边界、敌人和用户中断、总开关运行中关闭、每回调 energy trace，以及稳定 100 目标场景的路径计数。未启动游戏，因此本节不把两个永久 ID 标为 `verified`。
 
 ## 5. P1 永久回归矩阵
 

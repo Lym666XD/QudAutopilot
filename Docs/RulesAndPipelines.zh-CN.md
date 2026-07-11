@@ -113,9 +113,9 @@
 
 | 模块 | 扫描范围 | 规则 | 执行 |
 |---|---|---|---|
-| 附近拾取 | 当前格和相邻格 | `pickup` | 原版 `TakeObject`；可触发拾取后拆解。 |
-| 区域拾取 | 当前 zone 地上对象 | `pickup` | 运行时 AutoAct，逐步走向目标，不加 beacon part。 |
-| 原版 autoget hook | 原版 autoget 判定对象 | `pickup` | 当前仍待 Batch 3 移除 capability-veto 覆盖；完成前不能视为安全验证。 |
+| 附近拾取 | 当前格和相邻格 | `pickup` | 单步 AutoAct；通过原版可交互 topology 后，每 callback 最多一次 `TakeObject`。 |
+| 区域拾取 | 当前 zone 地上对象 | `pickup` | 单目标/单缓存路径 AutoAct；每 callback 只移动、开门或拾取一次，显式禁用 digging，不加 beacon part。 |
+| 原版 autoget hook | 玩家 autoexplore object 决策 | `pickup` | 只增减 `Autoget` 偏好；fresh `CanAutoget=false` 永远优先，deny 不影响其他命令。 |
 | 自动拆解 | 玩家直接背包 | `disassemble` | 原版 `InventoryActionEvent(..., DisassembleAll)`。 |
 | 出售 | 玩家直接背包 / Trade UI 玩家侧 | `sell` | Trade UI 内设置选择数量，不自动成交。 |
 | 购买 | Trade UI 商人侧 | `buy` | Trade UI 内设置选择数量，不自动成交。 |
@@ -130,6 +130,10 @@
 - 默认不拾取 owned、important、容器内物品、玩家刚丢下物、生物。
 - `OverweightAllowance=0` 表示不超重；`0.1` 表示允许超过最大负重 10%。
 - 液体容器默认可拾取，但仍受 owned/important/超重等过滤。
+- `PickupPlayerDropped` 只放宽玩家主动确认的 Nearby/Zone Pickup，不改变 vanilla autoget 或 autoexplore prep 的 `DroppedByPlayer` veto；允许时每条候选明确标为 `[player-dropped: explicit pickup consent]`。
+- preview 和 action 使用同一个已验证 rules snapshot；执行前只重新验证对象、topology、capability 和负重，不在途中读取新规则扩大候选。
+- max carry 不可用、配置数值非法或查询异常时停止，不能把未知负重当作无限容量。
+- pickup 后自动拆解的旧同步批量链当前 `safe-paused`；手动拆解仍可使用。
 
 ### 拆解
 

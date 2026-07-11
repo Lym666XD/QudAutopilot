@@ -33,8 +33,8 @@
 | 日志/路径/调试 | 已完成 | 外部日志、路径面板、debug dump、重复日志折叠。 |
 | 安全/卸载 | `implemented`，待完整卸载矩阵 | loaded-scope footprint audit、prepare uninstall、无自定义存档类型原则；不能替代物理移除 mod 后的读档测试。 |
 | 规则系统 | 已完成，需要降复杂度 | 高级 JSON + 简化白名单 + profile；玩家可配置但菜单仍偏复杂。 |
-| 自动拾取 | `implemented`，Batch 3 安全修复待做 | 附近/区域拾取与 autoget hook 存在 vanilla veto、拓扑和动作预算审计项；铜线特例已退役。 |
-| 自动拆解 | 已完成，需要继续实测 | 预览/执行、拾取后可选拆解、最高 bit tier、玩家制作物保护、scrap key 归一。 |
+| 自动拾取 | `implemented`，Batch 3 静态验证通过 | Autoget 服从 fresh vanilla capability veto；附近/区域拾取已单步化并限制 topology/path budget。墙门、能量与中断仍待游戏内验证；铜线特例已退役。 |
+| 自动拆解 | `implemented`，需要继续实测 | 手动预览/执行、最高 bit tier、玩家制作物保护、scrap key 归一保留；pickup 后同步批量触发因动作预算暂时 `safe-paused`。 |
 | 自动交易 | 已完成，需要继续实测 | Trade UI 选择卖出/买入、Zone Trade 安全浏览；不自动确认交易。 |
 | 装备维护 | 部分 `implemented` | reload/unload 可用；手写 cell replacement 与自动换 cell 处于 `safe-paused`，等待原版事务验证。 |
 | 液体/Tidy Pack | 部分 `implemented` | Safe Stack 可用；液体 transfer `safe-paused`。手动按钮保留，zone/rest toggle 已有但事件调度待 Batch 8。 |
@@ -48,7 +48,7 @@
 
 ## 近期开发顺序
 
-1. Batch 3：保留 vanilla autoget veto，修复 pickup 拓扑、一回调一动作与中断清理。
+1. 审阅并在 disposable save 验证 Batch 3：vanilla/其他 mod veto、墙门绕路、一次一动作、路径预算与中断清理。
 
 2. Batch 4–6：恢复原版 cell/liquid/Psychometry 事务，重建 marker 信号与 Wiki 披露边界。
 

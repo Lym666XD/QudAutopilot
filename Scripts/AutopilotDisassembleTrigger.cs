@@ -12,22 +12,17 @@ namespace QudAutopilot
                 return;
             }
 
-            if (AutopilotOption.IsSafeMode)
-            {
-                AutopilotSafetyReport safety = AutopilotSafety.Assess(actor);
-                if (!safety.Safe)
-                {
-                    AutopilotLog.Info("Auto-disassemble after " + source + " skipped by safety check: " + safety.Summary);
-                    return;
-                }
-            }
-
-            AutopilotDisassembleReport report = AutopilotDisassemble.Run(actor);
-            AutopilotLog.Info("Auto-disassemble after " + source + ":\n" + report.ToLogText());
-            if (!report.Blocked)
-            {
-                MessageQueue.AddPlayerMessage("Qud Autopilot auto-disassemble after pickup: " + report.Summary);
-            }
+            // A pickup OngoingAction may spend at most one original action in a
+            // scheduler callback.  The legacy trigger synchronously submitted an
+            // unbounded number of DisassembleAll actions from pickup finalization,
+            // so keep this automation fail-closed until it has an independent
+            // single-step scheduler.  Manual preview/run remains available.
+            AutopilotLog.Warn(
+                "Auto-disassemble after " + source
+                + " safe-paused: " + pickedCount
+                + " stack(s) were picked up, but chained bulk actions are disabled.");
+            MessageQueue.AddPlayerMessage(
+                "Qud Autopilot auto-disassemble after pickup is safe-paused; use the manual disassemble command.");
         }
     }
 }

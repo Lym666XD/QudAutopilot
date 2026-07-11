@@ -47,11 +47,11 @@ namespace QudAutopilot
 
             if (action == 0)
             {
-                FetchOne(actor, report.Candidates);
+                FetchOne(actor, report.Candidates, report.Policy);
             }
             else if (action == 1)
             {
-                FetchAll(actor, report.Candidates);
+                FetchAll(actor, report.Candidates, report.Policy);
             }
             else
             {
@@ -103,7 +103,10 @@ namespace QudAutopilot
             }
         }
 
-        private static void FetchOne(GameObject actor, List<AutopilotPickupCandidate> candidates)
+        private static void FetchOne(
+            GameObject actor,
+            List<AutopilotPickupCandidate> candidates,
+            AutopilotPickupPolicy policy)
         {
             List<GameObject> targets = BuildTargetList(candidates);
             if (targets.Count == 0)
@@ -137,12 +140,21 @@ namespace QudAutopilot
                 return;
             }
 
-            AutoAct.Action = new AutopilotPickupAction(actor, new List<GameObject> { target }, AutopilotOption.IsSafeMode);
+            AutoAct.Action = new AutopilotPickupAction(
+                actor,
+                new List<GameObject> { target },
+                AutopilotOption.IsSafeMode,
+                policy,
+                allowMovement: true,
+                source: "zone loot selected pickup");
             AutopilotLog.Info("Zone loot started pickup for selected item: " + AutopilotItemFacts.Describe(target));
             MessageQueue.AddPlayerMessage("Qud Autopilot zone loot: fetching selected item.");
         }
 
-        private static void FetchAll(GameObject actor, List<AutopilotPickupCandidate> candidates)
+        private static void FetchAll(
+            GameObject actor,
+            List<AutopilotPickupCandidate> candidates,
+            AutopilotPickupPolicy policy)
         {
             if (!CanStartPickup(actor))
             {
@@ -156,7 +168,13 @@ namespace QudAutopilot
                 return;
             }
 
-            AutoAct.Action = new AutopilotPickupAction(actor, targets, AutopilotOption.IsSafeMode);
+            AutoAct.Action = new AutopilotPickupAction(
+                actor,
+                targets,
+                AutopilotOption.IsSafeMode,
+                policy,
+                allowMovement: true,
+                source: "zone loot sorted pickup");
             AutopilotLog.Info("Zone loot started sorted pickup for " + targets.Count + " item stack(s).");
             MessageQueue.AddPlayerMessage("Qud Autopilot zone loot: fetching " + targets.Count + " sorted item stack(s).");
         }
@@ -334,6 +352,7 @@ namespace QudAutopilot
                 + " v/w " + GetValuePerWeight(candidate).ToString("0.###")
                 + " bits " + bits
                 + " | " + AutopilotItemFacts.Describe(item)
+                + (candidate.PlayerDropped ? " [player-dropped: explicit pickup consent]" : string.Empty)
                 + " via " + ruleId
                 + " (" + candidate.Reason + ")";
         }

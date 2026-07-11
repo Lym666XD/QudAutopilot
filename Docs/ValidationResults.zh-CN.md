@@ -112,3 +112,34 @@ Crash 边界：正常 TOCTOU 路径已使用确认指纹、immutable snapshot �
 | 反射/纯逻辑测试 | 83/83 pass |
 
 未验证：尚未启动 Caves of Qud；`master_switch_off` vanilla 对照、一次命令运行时计数、非 exploration AutoAct、Trade UI、现代/经典 inventory 返回以及旧 Options 首次迁移均保持 `not verified`。
+
+## Batch 3
+
+状态：实现、静态编译和 27 项反射/纯逻辑断言通过；尚未运行游戏内 autoget/pickup topology 与动作能量回归。
+
+实现边界：
+
+- 删除对 `GameObject.CanAutoget()` 和全局 `ShouldAutoget()` 的 Harmony 修改。规则只在玩家 `AutoexploreObjectEvent.Check`、最深层 `CheckForAdjacent` 和 `GetAdjacentAction` 决策后收紧/补充 `Autoget` 命令。
+- 每次补充偏好前 fresh 调用 `CanAutoget()`；返回 false、抛异常、autoexplore suppression 或配置无效时均不放宽。deny 不删除 `Open` 等其他命令。
+- vanilla autoget 永远拒绝 `DroppedByPlayer`；`PickupPlayerDropped` 仅用于玩家主动运行的 Nearby/Zone Pickup 固定规则 snapshot。
+- Nearby 与 Zone Pickup 共用单步 `OngoingAction`。一次 `Continue()` 最多执行一个原版 `TakeObject(..., EnergyCost:null)` 或一个 `AutoAct.TryToMove(..., AllowDigging:false)`；打开门后不在同一 callback 再移动/拾取。
+- 立即拾取只接受同格或相邻格，并通过本体 `Inventory.GetInteractableObjects` 与 flight reach；执行前重新检查 capability、owned/important/stasis/temporary、allow/deny snapshot、负重和 topology。
+- action 不再使用全局 `PlayerAvoid`，不再把自己赋回 `AutoAct.Action`；目标、路径、door 与状态由 action 自己持有，所有结束路径汇入幂等 finalizer。
+- `TakeObject` 内同步中断会延迟 finalization；事务 finally 先按返回值、直接 holder 或同 blueprint 直接背包数量差结算真实 transfer，再发送一次部分完成 hook。
+- 目标引用去重，一个目标最多一次 pathfind；预算硬限制不超过初始目标数。目标移动或路径失效时 skip，不做无界重算。
+- carry limit 的不可用 max、非法数值、溢出和 API 异常均 fail closed。
+- autoexplore prep 使用禁止 player-dropped 的专用 policy；pickup AutoAct 一旦开始就消费本次 `CmdAutoExplore`，防止 action 被同一命令覆盖。只有玩家主动 Nearby/Zone 路径能使用该 consent，且候选逐项标记。
+- autoget postfix 的 rule/object/property 异常有总 fail-closed 边界；非 Autoget command 和 retry 语义保持不变。
+- pickup finalizer 中旧的同步批量 auto-disassemble 暂时 `safe-paused`；它不能借 after-pickup hook 突破一个 callback 一个耗能原版动作。
+
+静态结果：
+
+| 检查 | 结果 |
+|---|---|
+| Roslyn 全 Scripts 编译 | exit 0，0 warning |
+| Batch 3 反射/纯逻辑断言 | 40/40 pass |
+| 最深 `CheckForAdjacent` Harmony target | 7 参数、前两个 `ref`，反射解析 pass |
+| 禁止全局 Can/Should patch、自我 Resume、PlayerAvoid、允许挖掘 | source/metadata 断言 pass |
+| `git diff --check` | pass |
+
+未验证：当前没有启动 Caves of Qud。墙/门/绕路/飞行/`PathAsBurrower`、真实 vanilla 和其他 mod veto、敌人或用户中断、能量 trace、运行中关闭总开关，以及 100 目标 pathfinding 计数均保持 `not verified`。

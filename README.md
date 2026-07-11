@@ -9,6 +9,7 @@ Current version: `0.1.0`.
 Qud Autopilot consolidates common QoL automation into one menu:
 
 - Rule-driven pickup, zone loot, disassembly, buying, and selling.
+- Pickup/autoget safety hardening is implemented: vanilla capability vetoes stay authoritative and Nearby/Zone Pickup runs one original action per scheduler step. Gameplay topology/energy regression is still pending.
 - Trade UI helpers that select candidates but never confirm the trade.
 - Equipment maintenance: reload, unload, and low/empty cell replacement.
 - Tidy Pack: pure-liquid consolidation plus conservative Safe Stack.
@@ -72,7 +73,7 @@ Release hygiene:
 ## Next Work
 
 1. Verify the completed master-gate and CommandEvent scope hardening in a disposable save.
-2. Preserve vanilla autoget veto and repair pickup topology/action budgets.
+2. Validate the completed autoget/pickup hardening against walls, doors, interruptions, other-mod vetoes, and action-energy traces.
 3. Replace hand-written inventory mutations with verified vanilla transaction paths or keep them safe-paused.
 4. Rebuild marker/wiki/Tidy/Auto-dig behavior under the documented safety decisions.
 5. Complete disposable-save and uninstall regression matrices.

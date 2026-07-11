@@ -95,7 +95,9 @@ JSON 写错时，对应模块会标记 `safe-paused`，不会自动换成更宽�
 - 玩家刚丢下的物品
 - 超重后不允许拾取的物品
 
-`PickupPlayerDropped` 可以放开玩家掉落物，但建议只在明确规则下测试。
+`PickupPlayerDropped` 只会放开玩家主动运行并确认的 Nearby/Zone Pickup；它不会改变原版 autoget 对刚丢下物品的 veto。建议只在精确规则下开启。
+
+Nearby 与 Zone Pickup 都是逐回合动作：每个调度回调最多拿一堆、移动一步或打开一扇门。相邻拾取会先走原版可交互 topology 判定；区域拾取不会自动挖墙，也不会在一次回调里既拾取又移动。敌人出现、总开关关闭、配置失效或玩家取消时会结束并清理本次路径状态。
 
 ### 自动拆解
 
@@ -114,6 +116,8 @@ JSON 写错时，对应模块会标记 `safe-paused`，不会自动换成更宽�
 - 最高 bit tier 超过限制的物品
 
 `MaxHighestBitTier` 是最重要的拆解保护。
+
+`Auto-disassemble after pickup` 的旧同步批量链当前 `safe-paused`：它会提示玩家改用手动 `Run disassembly`，不会从 pickup 的结束回调连续提交多次耗能动作。手动拆解功能仍保留；后续只有在独立单步调度器完成后才会恢复这个自动触发。
 
 ### 自动交易
 
@@ -204,6 +208,8 @@ Protected Storage 已退役。运行时 hook、active state path 和新文件创
 - 远处非追击的额外感官 hostile 不打断 autoexplore。
 - 显示 autoexplore stop reason。
 - autoexplore 前可做轻量 reload/pickup/inventory hint。
+
+若 prep 找到附近拾取候选，它会先启动逐回合 pickup 并消费当前这次 `CmdAutoExplore`；拾取结束后需要玩家再次启动 autoexplore。这个自动 prep 路径永远不采用 `PickupPlayerDropped` consent，不会自动捡回玩家故意丢下的物品。
 
 auto-dig 当前安全暂停：
 

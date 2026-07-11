@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using HarmonyLib;
 using XRL;
 using XRL.Core;
 using XRL.World;
+using XRL.World.Capabilities;
 using XRL.World.Parts;
 using XRL.World.Parts.Skill;
 
@@ -16,6 +18,7 @@ namespace QudAutopilot
         private static List<AutopilotItemRule> _cachedRules;
         private static List<AutopilotItemRule> _cachedDenyRules;
         private static bool _rulesConfigValid;
+        private static DateTime _lastDecisionWarningAt = DateTime.MinValue;
 
         public static bool ShouldAutogetByRules(GameObject item)
         {
@@ -30,6 +33,22 @@ namespace QudAutopilot
             {
                 return false;
             }
+
+            // Rules express preference only.  Vanilla and other-mod capability
+            // vetoes remain authoritative at the final decision boundary.
+            try
+            {
+                if (item == null || !item.CanAutoget())
+                {
+                    return false;
+                }
+            }
+            catch (Exception exception)
+            {
+                AutopilotLog.Debug("Could not confirm vanilla CanAutoget capability: " + exception.Message);
+                return false;
+            }
+
             GetRules();
             if (!_rulesConfigValid)
             {
@@ -217,7 +236,9 @@ namespace QudAutopilot
                 reason = "not takeable";
                 return false;
             }
-            if (AutopilotItemFacts.WasDroppedByPlayer(item) && !AutopilotAutomationSettings.Current.Pickup.PickupPlayerDropped)
+            // PickupPlayerDropped applies only to the explicit Nearby/Zone
+            // confirmation path, never to vanilla autoget.
+            if (AutopilotItemFacts.WasDroppedByPlayer(item))
             {
                 reason = "dropped by player";
                 return false;
@@ -283,48 +304,244 @@ namespace QudAutopilot
                 return false;
             }
         }
-    }
 
-    [HarmonyPatch(typeof(GameObject), nameof(GameObject.ShouldAutoget), new Type[] { })]
-    public static class AutopilotShouldAutogetPatch
-    {
-        public static bool Prefix(GameObject __instance, ref bool __result)
+        internal static string ApplyAutogetPreference(
+            string originalCommand,
+            bool denied,
+            bool vanillaCapability,
+            bool allowedByRules)
         {
-            if (AutopilotAutoget.IsDeniedByRules(__instance))
+            if (!string.IsNullOrEmpty(originalCommand) && !originalCommand.EqualsNoCase("Autoget"))
             {
-                __result = false;
+                return originalCommand;
+            }
+            if (denied)
+            {
+                return null;
+            }
+            if (!string.IsNullOrEmpty(originalCommand))
+            {
+                return vanillaCapability ? originalCommand : null;
+            }
+            return vanillaCapability && allowedByRules ? "Autoget" : null;
+        }
+
+        internal static bool TryAdjustAutoexploreCommand(
+            GameObject actor,
+            GameObject item,
+            ref string command,
+            ref bool allowRetry)
+        {
+            string originalCommand = command;
+            bool originalAllowRetry = allowRetry;
+            try
+            {
+                return TryAdjustAutoexploreCommandCore(actor, item, ref command, ref allowRetry);
+            }
+            catch (Exception exception)
+            {
+                WarnDecisionFailure("Autoget rule decision failed closed: " + exception.Message);
+                bool preserveOtherCommand = !string.IsNullOrEmpty(originalCommand)
+                    && !originalCommand.EqualsNoCase("Autoget");
+                string safeCommand = preserveOtherCommand
+                    ? originalCommand
+                    : null;
+                bool safeAllowRetry = preserveOtherCommand && originalAllowRetry;
+                bool changed = !string.Equals(safeCommand, command, StringComparison.Ordinal)
+                    || safeAllowRetry != allowRetry;
+                command = safeCommand;
+                allowRetry = safeAllowRetry;
+                return changed;
+            }
+        }
+
+        private static bool TryAdjustAutoexploreCommandCore(
+            GameObject actor,
+            GameObject item,
+            ref string command,
+            ref bool allowRetry)
+        {
+            try
+            {
+                if (item == null || AutoAct.AutoexploreSuppressed(item))
+                {
+                    return false;
+                }
+            }
+            catch (Exception exception)
+            {
+                throw new InvalidOperationException("could not read autoexplore suppression", exception);
+            }
+
+            if (!AutopilotFeatureGate.CanRun(
+                    AutopilotFeature.Autoget,
+                    actor,
+                    AutopilotOption.IsPickupModule && AutopilotOption.IsHookAutoget))
+            {
                 return false;
             }
+
+            bool denied = IsDeniedByRules(item);
+            bool capability = false;
+            bool allowed = false;
+            if (!denied)
+            {
+                allowed = ShouldAutogetByRules(item);
+                try
+                {
+                    // This is deliberately the last capability read before the
+                    // command decision, so a late vanilla/other-mod veto wins.
+                    capability = item != null && item.CanAutoget();
+                }
+                catch (Exception exception)
+                {
+                    AutopilotLog.Debug("Could not confirm autoget capability: " + exception.Message);
+                }
+            }
+
+            string adjusted = ApplyAutogetPreference(command, denied, capability, allowed);
+            if (string.Equals(adjusted, command, StringComparison.Ordinal))
+            {
+                return false;
+            }
+            command = adjusted;
+            allowRetry = false;
             return true;
         }
 
-        public static void Postfix(GameObject __instance, ref bool __result)
+        internal static bool TryEvaluateAutoexploreCommand(
+            GameObject item,
+            string command,
+            bool allowRetry,
+            out bool ready)
         {
-            if (!__result && AutopilotAutoget.ShouldAutogetByRules(__instance))
+            ready = false;
+            if (string.IsNullOrEmpty(command))
             {
-                __result = true;
+                return true;
+            }
+            if (allowRetry)
+            {
+                ready = true;
+                return true;
+            }
+            try
+            {
+                ready = AutoAct.GetAutoexploreActionProperty(item, command) <= 0;
+                return true;
+            }
+            catch (Exception exception)
+            {
+                WarnDecisionFailure("Could not evaluate autoexplore command budget: " + exception.Message);
+                return false;
+            }
+        }
+
+        private static void WarnDecisionFailure(string message)
+        {
+            DateTime now = DateTime.UtcNow;
+            if ((now - _lastDecisionWarningAt).TotalSeconds < 10.0)
+            {
+                return;
+            }
+            _lastDecisionWarningAt = now;
+            try
+            {
+                AutopilotLog.Warn(message);
+            }
+            catch
+            {
             }
         }
     }
 
-    [HarmonyPatch(typeof(GameObject), nameof(GameObject.CanAutoget))]
-    public static class AutopilotCanAutogetPatch
+    [HarmonyPatch(typeof(AutoexploreObjectEvent), nameof(AutoexploreObjectEvent.Check), new Type[]
     {
-        public static bool Prefix(GameObject __instance, ref bool __result)
+        typeof(GameObject), typeof(GameObject), typeof(string), typeof(OngoingAction)
+    })]
+    public static class AutopilotAutoexploreObjectCheckPatch
+    {
+        public static void Postfix(GameObject Actor, GameObject Object, ref bool __result)
         {
-            if (AutopilotAutoget.IsDeniedByRules(__instance))
+            string command = AutoexploreObjectEvent.Instance.Command;
+            bool allowRetry = AutoexploreObjectEvent.Instance.AllowRetry;
+            if (!AutopilotAutoget.TryAdjustAutoexploreCommand(Actor, Object, ref command, ref allowRetry))
             {
-                __result = false;
-                return false;
+                return;
             }
-            return true;
+
+            bool ready;
+            if (!AutopilotAutoget.TryEvaluateAutoexploreCommand(Object, command, allowRetry, out ready))
+            {
+                command = null;
+                allowRetry = false;
+            }
+            AutoexploreObjectEvent.Instance.Command = command;
+            AutoexploreObjectEvent.Instance.AllowRetry = allowRetry;
+            __result = ready && command != null;
+        }
+    }
+
+    [HarmonyPatch]
+    public static class AutopilotAutoexploreObjectCheckForAdjacentPatch
+    {
+        public static MethodBase TargetMethod()
+        {
+            return AccessTools.Method(
+                typeof(AutoexploreObjectEvent),
+                nameof(AutoexploreObjectEvent.CheckForAdjacent),
+                new Type[]
+                {
+                    typeof(string).MakeByRefType(),
+                    typeof(bool).MakeByRefType(),
+                    typeof(GameObject),
+                    typeof(GameObject),
+                    typeof(string),
+                    typeof(OngoingAction),
+                    typeof(bool)
+                });
         }
 
-        public static void Postfix(GameObject __instance, ref bool __result)
+        public static void Postfix(
+            ref string Command,
+            ref bool AllowRetry,
+            GameObject Actor,
+            GameObject Object,
+            ref bool __result)
         {
-            if (!__result && AutopilotAutoget.ShouldAutogetByRules(__instance))
+            if (AutopilotAutoget.TryAdjustAutoexploreCommand(Actor, Object, ref Command, ref AllowRetry))
             {
-                __result = true;
+                bool ready;
+                if (!AutopilotAutoget.TryEvaluateAutoexploreCommand(Object, Command, AllowRetry, out ready))
+                {
+                    Command = null;
+                    AllowRetry = false;
+                }
+                __result = ready && Command != null;
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(AutoexploreObjectEvent), nameof(AutoexploreObjectEvent.GetAdjacentAction), new Type[]
+    {
+        typeof(GameObject), typeof(GameObject), typeof(string), typeof(OngoingAction)
+    })]
+    public static class AutopilotAutoexploreObjectGetAdjacentActionPatch
+    {
+        public static void Postfix(GameObject Actor, GameObject Object, ref string __result)
+        {
+            bool allowRetry = false;
+            // Preserve an original command even when vanilla returned null only
+            // because that command's retry/property budget is exhausted.
+            string command = AutoexploreObjectEvent.Instance.Command;
+            if (AutopilotAutoget.TryAdjustAutoexploreCommand(Actor, Object, ref command, ref allowRetry))
+            {
+                bool ready;
+                if (!AutopilotAutoget.TryEvaluateAutoexploreCommand(Object, command, allowRetry, out ready))
+                {
+                    command = null;
+                }
+                __result = ready ? command : null;
             }
         }
     }

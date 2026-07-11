@@ -31,7 +31,13 @@ namespace QudAutopilot
 
                 if (AutopilotOption.IsAutoexplorePrepPickup && AutopilotOption.IsPickupModule)
                 {
-                    didAnything = TryPickup(actor) || didAnything;
+                    if (TryPickup(actor))
+                    {
+                        // Pickup now owns AutoAct as a multi-turn action.  Do not
+                        // let the same CmdAutoExplore overwrite/orphan it.
+                        cancelAutoexplore = true;
+                        return true;
+                    }
                 }
 
                 if (AutopilotOption.IsAutoexplorePrepInventoryHint && AutopilotOption.IsInventoryAdvisorModule)
@@ -68,17 +74,33 @@ namespace QudAutopilot
 
         private static bool TryPickup(GameObject actor)
         {
-            AutopilotPickupReport report = AutopilotPickup.Run(actor);
+            AutopilotPickupReport report = AutopilotPickup.RunForAutoexplorePrep(actor);
             if (report.Blocked)
             {
                 AutopilotLog.Debug("Autoexplore prep pickup skipped: " + report.BlockReason);
                 return false;
             }
 
-            if (report.PickedUp > 0)
+            if (report.AutoActStarted)
             {
-                AutopilotLog.Info("Autoexplore prep pickup:\n" + report.ToLogText());
-                MessageQueue.AddPlayerMessage("Qud Autopilot autoexplore prep: picked up " + report.PickedUp + " nearby item stack(s).");
+                try
+                {
+                    AutopilotLog.Info("Autoexplore prep pickup:\n" + report.ToLogText());
+                    MessageQueue.AddPlayerMessage(
+                        "Qud Autopilot autoexplore prep: picking up nearby items first; start autoexplore again when it finishes.");
+                }
+                catch (Exception exception)
+                {
+                    // Notification failure must never let the same command
+                    // overwrite the pickup action that already owns AutoAct.
+                    try
+                    {
+                        AutopilotLog.Warn("Autoexplore prep pickup notification failed: " + exception.Message);
+                    }
+                    catch
+                    {
+                    }
+                }
                 return true;
             }
 

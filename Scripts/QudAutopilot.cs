@@ -612,12 +612,12 @@ namespace QudAutopilot
             AutopilotDisassembleAutomationSettings settings = AutopilotAutomationSettings.Current.Disassemble;
             int choice = Popup.PickOption(
                 Title: "Qud Autopilot: Disassembly",
-                Intro: "Simple rules use blueprint, bits, tier, and optional max highest bit tier.",
+                Intro: "Simple rules use blueprint, bits, tier, and optional max highest bit tier. Pickup chaining is currently safe-paused; use manual Run.",
                 Options: new string[]
                 {
                     "Edit disassembly whitelist",
                     "Toggle disassemble player-crafted items: " + (settings.DisassemblePlayerCrafted ? "Yes" : "No"),
-                    "Toggle auto-disassemble after pickup: " + (settings.AutoDisassembleAfterPickup ? "Yes" : "No"),
+                    "Toggle auto-disassemble after pickup (safe-paused): " + (settings.AutoDisassembleAfterPickup ? "Yes" : "No"),
                     "Toggle scrap-key normalization: " + (settings.NormalizeScrapToggleKeys ? "Yes" : "No"),
                     "Preview disassembly",
                     "Run disassembly",

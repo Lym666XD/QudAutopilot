@@ -1212,7 +1212,7 @@ namespace QudAutopilot
 
     internal static class AutopilotCarryLimits
     {
-        public static bool CanAddWeight(GameObject actor, int itemWeight, double allowance, int plannedAdditionalWeight, out string reason)
+        public static bool CanAddWeight(GameObject actor, int itemWeight, double allowance, long plannedAdditionalWeight, out string reason)
         {
             reason = string.Empty;
             if (actor == null)
@@ -1225,27 +1225,61 @@ namespace QudAutopilot
             {
                 int current = actor.GetCarriedWeight();
                 int max = actor.GetMaxCarriedWeight();
-                if (max <= 0)
-                {
-                    return true;
-                }
-
-                double allowed = max * (1.0 + Math.Max(0.0, allowance));
-                int final = current + Math.Max(0, plannedAdditionalWeight) + Math.Max(0, itemWeight);
-                if (final <= allowed)
-                {
-                    return true;
-                }
-
-                reason = "would exceed carried weight allowance: " + final + " > " + allowed.ToString("0.###", CultureInfo.InvariantCulture)
-                    + " (current " + current + ", max " + max + ", allowance " + allowance.ToString("0.###", CultureInfo.InvariantCulture) + ")";
-                return false;
+                return EvaluateCarry(current, max, itemWeight, allowance, plannedAdditionalWeight, out reason);
             }
             catch (Exception exception)
             {
                 AutopilotLog.Debug("Could not check carry weight: " + exception.Message);
+                reason = "carry weight query failed: " + exception.Message;
+                return false;
+            }
+        }
+
+        internal static bool EvaluateCarry(
+            long current,
+            long max,
+            long itemWeight,
+            double allowance,
+            long plannedAdditionalWeight,
+            out string reason)
+        {
+            reason = string.Empty;
+            if (current < 0 || max <= 0 || itemWeight < 0 || plannedAdditionalWeight < 0)
+            {
+                reason = "invalid carry-weight input";
+                return false;
+            }
+            if (double.IsNaN(allowance) || double.IsInfinity(allowance) || allowance < 0.0)
+            {
+                reason = "invalid carry-weight allowance";
+                return false;
+            }
+
+            long final;
+            try
+            {
+                final = checked(current + plannedAdditionalWeight + itemWeight);
+            }
+            catch (OverflowException)
+            {
+                reason = "carry-weight calculation overflow";
+                return false;
+            }
+
+            double allowed = max * (1.0 + allowance);
+            if (double.IsNaN(allowed) || double.IsInfinity(allowed) || allowed < 0.0)
+            {
+                reason = "invalid calculated carry-weight limit";
+                return false;
+            }
+            if (final <= allowed)
+            {
                 return true;
             }
+
+            reason = "would exceed carried weight allowance: " + final + " > " + allowed.ToString("0.###", CultureInfo.InvariantCulture)
+                + " (current " + current + ", max " + max + ", allowance " + allowance.ToString("0.###", CultureInfo.InvariantCulture) + ")";
+            return false;
         }
 
         public static string Describe(GameObject actor, double allowance)

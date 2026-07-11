@@ -24,9 +24,9 @@
 | 领域 | Workshop 对标 | 我们当前状态 | 还差什么 |
 |---|---|---|---|
 | 统一入口 | `Caves of Quick Menu`、`QudUX` | 已实现 `QudAutopilot_OpenMenu`，多数功能收进分组菜单。 | 继续减少独立 keybind，只保留真正高频动作。 |
-| 自动拾取 | `QudUX`、`Autoget Anything`、`Pick That Up!`、`Autoget Blacklist`、`M32's QoL` | 已有附近/区域拾取和原版 autoget hook；铜线特例已退役。 | Batch 3 必须先保留 vanilla veto，并修复拓扑、动作预算与中断清理。 |
+| 自动拾取 | `QudUX`、`Autoget Anything`、`Pick That Up!`、`Autoget Blacklist`、`M32's QoL` | Batch 3 已让 autoget 服从 vanilla veto，并把 Nearby/Zone Pickup 单步化；铜线特例已退役。 | 墙门、飞行、其他 mod veto、能量与中断矩阵仍待游戏内验证。 |
 | 区域战利品 | `Zone Loot List` | 已实现当前 zone 候选浏览、排序、选择后运行时 AutoAct 拾取。 | 继续实测可达性和 owned/container 边界。 |
-| 自动拆解 | `Auto Disassemble Rifles`、`Sundries`、`Recoverable Item Mod Bits` | 已实现预览/执行、拾取后可选拆解、最高 bit tier 保护、scrap key 归一。 | 规则 UI 还需更直观；继续实测玩家制作物/高阶 bit 保护。 |
+| 自动拆解 | `Auto Disassemble Rifles`、`Sundries`、`Recoverable Item Mod Bits` | 手动预览/执行、最高 bit tier 保护、scrap key 归一保留；pickup 后批量链暂时 `safe-paused`。 | 规则 UI 还需更直观；自动触发恢复前需要独立单步调度器。 |
 | 自动出售/购买 | `M32's QoL`、`Shopping List`、`Zone Loot List` | 已实现 Trade UI 选择出售/购买候选、Zone Trade 安全浏览，不自动确认交易。 | 需要更多 Trade UI 实测；保留水量目前主要是提示和人工确认。 |
 | 液体整理 | `Manage Liquids`、`Consolidate Liquids`、`Fluid Storage`、`M32's QoL` | Preview 与 Safe Stack 保留；液体 mutation 当前 `safe-paused`。 | 不做混合液体合并；事务守恒通过后，单一默认关闭 toggle 控制 zone/rest 触发。 |
 | 装备维护 | `Automatically Reload`、`M32's QoL` | reload/unload 保留；自动 cell replacement 当前 `safe-paused`。 | 改用原版事务并做故障守恒测试；不做 ammo recovery。 |
