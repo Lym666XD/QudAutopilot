@@ -21,7 +21,7 @@
 
 基线 build、commit、文件清单和 SHA-256 记录在 `Docs/ValidationBaseline.zh-CN.md`。该记录只证明审计起点，不证明任何功能通过。
 
-当前重构矩阵尚未执行，因此下表所有项目初始证据状态均为 `not verified`。旧 `test_matrix.json` 中的 `save_uninstall`、`trade_ui_vendor_junk` 等 ID 作为历史保留，但不满足新矩阵。
+Batch 0 冻结时重构矩阵尚未执行，因此下表所有项目的初始证据状态都是 `not verified`。当前进度以证据列及 4.16/4.17 的真实加载与 runtime hotfix 记录为准；旧 `test_matrix.json` 中的 `save_uninstall`、`trade_ui_vendor_junk` 等 ID 只作历史保留，不满足新矩阵。
 
 ## 3. 每次代码批次的基础检查
 
@@ -53,7 +53,7 @@
 | `config_migration_preserves_user_data` | 分别准备当前 packaged template、用户修改 legacy、有效/无效 Local target、无/损坏 completion marker、invalid JSON、单文件 backup/target/report 故障与来源漂移。有效 Local 永远优先；无效 Local 原字节保留并只封锁自身；target 缺失时才逐文件备份/迁移；一个文件失败不封锁无关模块；不移动、覆盖或删除未确认字节。Ambiguous approval 只能覆盖同时验证来源与精确备份、且已持久化 v2 JSON/Markdown 审阅证据的集合。 | Batch 4B-3 隔离 harness **72/72 pass**：覆盖 Local 权威/原字节保留、无效 Local + ambiguous legacy 组合、Analyze→Apply Local 消失竞态、逐文件故障隔离、无 global preflight/首错停批、marker 仅诊断、v1 证据不变、v2 审阅证据持久化/读回与 `BackupVerified` approval 子集。真实 bootstrap、权限和菜单审批仍 `not verified`。 |
 | `master_switch_off` | 关闭总开关，逐项触发命令、Reactive Reload、探索、显示和交易 patch；另在 zone pickup 已运行后关闭总开关，并于下一动作边界确认队列停止和状态清理。结果与未加载 mod 的 vanilla baseline 一致，只允许状态/配置/卸载恢复入口。 | 静态 gate/调用点断言 pass；vanilla gameplay baseline 仍 `not verified`。 |
 | `command_single_dispatch` | 对方向、autoexplore、开容器和菜单命令计数；一个命令只进入一次最深 handler，不重复扫描或执行动作。 | 反射断言 pass：仅两个最深 ref-bool overload；运行时计数仍 `not verified`。 |
-| `autoget_vanilla_veto` | 覆盖 hidden、异相、`NoAutoget`、玩家刚丢下、不可拿取、fungal vision 和模拟其他 mod veto；任何 vanilla `CanAutoget=false` 都不得翻转。 | 静态/纯逻辑检查 pass：不存在 `CanAutoget`/全局 `ShouldAutoget` patch，allow 在 fresh capability=false 时不能生成命令；真实对象/其他 mod veto 仍 `not verified`。 |
+| `autoget_vanilla_veto` | 覆盖 hidden、异相、`NoAutoget`、玩家刚丢下、不可拿取、fungal vision 和模拟其他 mod veto；任何 vanilla `CanAutoget=false` 都不得翻转。普通 Check、adjacent、AutogetOnly/GetAdjacentAction 三路径不得再生成 `CheckForAdjacent_Patch`、`ParameterInfo.GetTypeInfoCount` 或 RunSegment 异常循环。 | 不存在 `CanAutoget`/全局 `ShouldAutoget` 或三个 Autoexplore 决策方法 patch；新 item-event boundary harness **30/30 pass**，allow 在 fresh capability=false 时不能生成命令。修复后真实三路径/其他 mod veto 仍 `not verified`。 |
 | `pickup_topology` | 覆盖同格、合法相邻、隔墙、关闭/打开门、绕路、目标消失、超重、敌人出现和用户中断；每个回调最多一个耗能动作，退出后清理状态。 | 静态编译与动作结构断言 pass；实际 topology、energy trace、敌对/用户中断及 N=100 计数仍 `not verified`。 |
 | `charge_transaction` | 覆盖普通/堆叠 cell、损坏、锈蚀、EMP、socket 变化、`CanBeSlotted`/replace/remove veto、能量不足和异常。Auto Charge 每回合最多一个；手动 Run 可逐项处理候选，每项只提交一次原版 Replace Cell。以最小最终 socket、返回值、能量和事件 trace 结算；原版 partial 可保留，首错停批，不重试或手写修复。 | Batch 4B-2 Charge harness 33/33 pass：静态确认 stack `Count` 逐单位规划、手动逐项、Auto 每回合一个、普通 stale 跳过、请求级错误/原版 false/异常/最小结果失败首错停批，且没有手写 socket/cell/能量操作。真实对象、事件、能量和 partial trace 仍 `not verified`。 |
 | `safe_stack_transaction` | 准备普通同类堆叠、`AllowInventoryStack` veto、`SameAs` 边界、异常和第三方 mod 监听。每个 source 最多一次原版 `CheckStack`；同一 Run 只建立一次 settings/safety snapshot，不在原版扫描前多轮 O(n²) `SameAs` 扫描。每次调用后核对必要单位守恒；异常立即停批，不手写 Count 或回滚原版 partial state。 | Batch 4B-2 已静态确认线性 blueprint bucket、无手写 `SameAs` 预分组、live-peer gate、每 source 单一 `CheckStack` call site、单位守恒/stack reduction 与 possible-partial 报告；全 Scripts 编译通过。真实 veto、异常、原版目标选择与 N 组实测仍 `not verified`。 |
@@ -99,11 +99,11 @@
 
 这些检查不能替代关闭/重新打开总开关后的实时行为、Trade UI 已注册 handler、现代/经典 inventory 返回行为或其他 AutoAct 类型的游戏内矩阵。
 
-### 4.3 Batch 3 静态证据（2026-07-11）
+### 4.3 Batch 3 静态证据（2026-07-11；2026-07-12 hotfix 更新）
 
-- Autoget 不再 patch `GameObject.CanAutoget()` 或全局 `ShouldAutoget()`；三个 Harmony 目标均限定在玩家 autoexplore object 决策入口，其中 ref overload 反射确认命中当前 build 的 7 参数最深层方法。
+- Autoget 不再 patch `GameObject.CanAutoget()`、全局 `ShouldAutoget()`，也不 patch `AutoexploreObjectEvent.Check`/`CheckForAdjacent`/`GetAdjacentAction`。单一 Harmony 目标是无 by-ref 的 `GameObject.HandleEvent(AutoexploreObjectEvent)`；只在 `__instance == E.Item` 且 actor/item 不同的 item return 后调整事件字段，不接收 `__result`。
 - deny 只移除 `Autoget`，不覆盖其他 inventory command；allow 只有 fresh `CanAutoget=true` 时才可新增偏好。`PickupPlayerDropped` 只留在玩家主动确认的 Nearby/Zone 路径。
-- autoget rule/modded-object 异常会 fail closed：现有 `Autoget` 被清除，非 Autoget command 及其 `AllowRetry` 原样恢复；action-property 查询异常也不从 postfix 冒出。
+- autoget rule/modded-object 异常由局部值决策后一次性提交；false 或未捕获异常不修改事件且不向原版冒出，thread-static guard 在 finally 解锁。action-property budget 只由 item return 后的原版路径评估，不再由 mod 重复查询。
 - Nearby 与 Zone Pickup 都进入同一个单步 `OngoingAction`；每个 `Continue()` 只可能调用一次原版 `TakeObject` 或一次 `TryToMove`，且移动显式 `AllowDigging:false`。
 - action 不再写/清全局 `PlayerAvoid`，不再执行 `AutoAct.Action=this`；complete、interrupt、end 共用幂等 `FinalizeOnce`，部分完成传递真实 stack 数。
 - `TakeObject` 事务窗口内发生同步 AutoAct 中断时延迟 finalization；原版返回、直接 holder 和同 blueprint 直接背包数量差在 finally 中先结算，避免合堆/异常后把真实部分完成报告为 0。
@@ -111,9 +111,9 @@
 - carry-limit 纯函数使用 `long`；max 不可用、负数、NaN/Infinity、溢出和查询异常全部 fail closed。
 - autoexplore prep 使用不含 player-dropped consent 的独立入口；一旦异步 pickup action 启动，本次 `CmdAutoExplore` 立即消费，不能覆盖刚建立的 AutoAct。手动候选报告与 Zone Loot 逐项标出 `[player-dropped: explicit pickup consent]`。
 - pickup 后自动拆解旧同步批量入口暂时 `safe-paused`，避免在拾取 finalization 中连锁提交多个耗能动作；手动拆解入口保留。旧 pickup 后 Tidy 已退役且保持关闭。
-- 使用当前游戏 Managed 引用的 Roslyn 全 Scripts 编译 exit 0、0 warning；Batch 3 外部反射/纯逻辑断言 40/40 pass；`git diff --check` pass。
+- 2026-07-11 的旧方法级 patch 曾通过 40/40 反射/纯逻辑断言，但其中 ref-target 结论已被真实运行否定。当前 66-script hotfix 使用游戏 Managed 引用编译 exit 0、0 warning；专用 item-event harness 30/30，`git diff --check` pass。
 
-仍需 gameplay 证据：同格/合法相邻、墙、关闭门与开门后下一步、绕路、`PathAsBurrower`、飞行物、hidden/phase/fungal/`NoAutoget`、另一个 mod 的 capability veto、目标消失、负重边界、敌人和用户中断、总开关运行中关闭、每回调 energy trace，以及稳定 100 目标场景的路径计数。未启动游戏，因此本节不把两个永久 ID 标为 `verified`。
+仍需 gameplay 证据：同格/合法相邻、墙、关闭门与开门后下一步、绕路、`PathAsBurrower`、飞行物、hidden/phase/fungal/`NoAutoget`、另一个 mod 的 capability veto、目标消失、负重边界、敌人和用户中断、总开关运行中关闭、每回调 energy trace，以及稳定 100 目标场景的路径计数。旧 65-script build 已做 smoke 启动，但当前 66-script hotfix 尚未实机复测，因此本节不把两个永久 ID 标为 `verified`。
 
 ### 4.4 Batch 4 静态证据（2026-07-11）
 
@@ -248,9 +248,16 @@ Batch 4 的 40/40 与 Batch 4A 的 38/38 仍是对当时实现的真实历史证
 ### 4.16 main 游戏加载边界（2026-07-12）
 
 - 首次启动日志已复现失败：manifest 未声明 `Directories` 时记录 `Loading path: /`、`Compiling 106 files...`、`Failure :(`。265 个编译错误全部来自 `Tools/**/obj`：105 个 `CS8652` global-using 错误与 160 个 `CS0579` 重复 assembly attribute；前一份日志还记录 tracked harness `Program.cs` 的 `CS0101`。生产 `Scripts/` 没有出现在错误列表。
-- `main` 已 fast-forward 到 Batch 8A 顶端并在 manifest 中精确声明 `Scripts`、`XML` 两个加载根。静态枚举为 65 个生产 `.cs`、两个 XML；Tools 中数量会随 harness 构建变化的 tracked/ignored `.cs` 全部位于加载根之外。JSON 精确结构、两份 XML、`git diff --check` 均通过。
-- 65 个 `Scripts/*.cs` 使用当前游戏 Managed 引用 warnings-as-errors 编译 exit 0。回归结果：4B-0 50/50、4B-1 66/66、4B-2 Charge 33/33、Liquid 37/37、Stack/Unload 34/34、4B-3 72/72、Batch 5 50/50、Batch 6 66/66、Batch 7 56/56、Batch 8 59/59、Batch 8A 53/53。
-- 下一次重启的最小通过条件：`build_log.txt` 对 Qud Autopilot 只显示 `Loading path: Scripts` 与 `Loading path: XML`，编译 65 个文件且 `Success :)`；`Player.log` 不再有 Qud Autopilot `MODERROR`，Harmony patches 成功，主菜单命令/Options 可见。只有取得这些日志与 UI 证据后才标记真实 mod load `verified`。
+- manifest 精确声明 `Scripts`、`XML` 两个加载根，Tools 中数量会随 harness 构建变化的 tracked/ignored `.cs` 全部位于加载根之外。真实日志已确认 `Loading path: Scripts`、`Loading path: XML`、旧 65-file build `Success :)`、Harmony `Success :)`、defined symbol 和最终 load order；菜单/bootstrap、存档及一次 Tidy 也成功，故目录/编译/Harmony 边界现在 `verified`。
+- 当前 hotfix 新增一个生产 patch 文件，静态枚举为 66 个 `.cs` 与两个 XML。全部 Scripts 对当前 Managed 引用 warnings-as-errors 编译 exit 0；Batch 3 autoget 30/30，加上 4B-0 50/50、4B-1 66/66、4B-2 Charge 33/33、Liquid 37/37、Stack/Unload 34/34、4B-3 72/72、Batch 5 50/50、Batch 6 66/66、Batch 7 56/56、Batch 8 59/59、Batch 8A 53/53。
+- 下一次重启应编译 66 个文件，并继续要求 compile/Harmony success、无 Qud Autopilot `MODERROR`。`Commands.xml` 两个 default bind 已改成原版使用的 self-closing element；还要确认不再出现 `Unexpected EndElement for keyboardBind`。
+
+### 4.17 Autoexplore by-ref wrapper 卡死 hotfix（2026-07-12）
+
+- 真实失败现场：保存和 zone-triggered Tidy 完整结束后，旧 `AutoexploreObjectEvent.CheckForAdjacent_Patch1` 进入 `ParameterInfo.GetTypeInfoCount` 的 `PlatformNotSupportedException`。同一 `RunSegment` 异常共 6,188 次、约 4.3 万行，日志增至 7.09 MB；退出后的 ThreadAbort/NullReference 是结果，不是起因。
+- 当前生产源码完全删除 `Check`、双 by-ref `CheckForAdjacent`、`GetAdjacentAction` 三个方法级 Postfix和 `TryEvaluateAutoexploreCommand`。逆向确认三条原版路径都按 actor event→item event→读取 `Command/AllowRetry`→原版 action-property 判断，因此新 hook 只 patch `GameObject.HandleEvent(AutoexploreObjectEvent)`，exact item return 后调整局部值，不接收或修改 `__result`。
+- `Tools/Batch3AutogetHarness` **30/30 pass**：覆盖 null/actor/same-object/nested-child 负例、exact item 单次调用、成功原子提交、false/throw 不提交、异常不外逸、finally 解锁、thread-local 重入，以及源码/XML 边界。Cecil 复核编译产物 Postfix 只有 `GameObject`、`AutoexploreObjectEvent` 两个 value 参数。
+- 实机通过条件：玩家重新启用 mod 后，分别触发普通 autoexplore、相邻物品选择、AutogetOnly scan/GetAdjacentAction、换区后继续探索；至少运行 100 turns。`Player.log` 不得出现 `CheckForAdjacent_Patch`、`GetTypeInfoCount`、`PlatformNotSupportedException` 或 RunSegment 重复异常，原版/规则 allow、deny、其他非-Autoget command 与 fresh `CanAutoget=false` 行为保持正确。
 
 ## 5. P1 永久回归矩阵
 

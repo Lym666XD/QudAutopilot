@@ -34,7 +34,7 @@
 | Psychometry/烹饪 | `Sundries`、`QudUX` | Batch 6 只从原版 ability command 触发：预飞/首次确认后恰一次原版 Activate，再规划并仅在集合变化时二次确认；没有独立 Preview/Run 旁路。 | 隔离/源码边界 harness 66/66；真实 ability/RD、Sundries 共存和 recipe 存档仍待验证。 |
 | 本地信息/Wiki | `Let Me Wiki That For You`、`Show Weapon, Item Stats`、`Highlight unread` | Batch 6 已建立 Local Wiki 总开关 + 默认关闭 spoiler toggle；action/handler/final renderer 三层重验，Structured Preview 与 nested object 同步脱敏或显式 `[SPOILER]`。 | 隔离/源码边界 harness 66/66；现代/经典 inventory 返回与其他 Wiki action 共存仍待实测。 |
 | 重要目标/位置 | `You Spot a Legendary!`、`Automatic Player Location Note`、`Parasang Region` | 已实现运行时 importance markers、可选 journal note、当前位置 note、parasang 3x3 标记。 | Journal note 继续默认关闭；增强 `[quest]`、`[trainer]`、`[restocks]` 信号。 |
-| 自动探索 | `Autoexplore+` | 已实现远处非追击感官敌人不打断、停止原因日志、探索前轻量准备。 | 继续加 stop reason 和测试材料。 |
+| 自动探索 | `Autoexplore+` | 已实现远处非追击感官敌人不打断、停止原因日志、探索前轻量准备；旧方法级 Harmony wrapper 的 Rosetta 卡死已前向替换为单一 item-event return hook。 | hotfix harness 30/30；真实 autoexplore、停止原因与 Autoexplore+ 共存仍待复测。 |
 | 自动挖掘 | `Auto Digging Tool` (`3602041641`) | Batch 8A 已实现窄范围手动 bump assistance：第一次只走原版 `AutoEquip`，下一次 bump 完整 vanilla 挖掘；不影响 autoexplore、不自动换回。 | 53/53 隔离/IL/源码边界通过；真实装备/能量/墙/Drill 和 Workshop 共存仍待验证。 |
 | 日志降噪 | `You Pass by.. Nothing!`、`Sundries` | Batch 7 已删除全局 Terse/无效 liquid patch；外部 log dedup 与两个独立 default-off vanilla filter 分离。只隐藏 routine exact `Watervine`（无 seen/important/Brain），blocked path 按同 GameID/zone/player/blocker/text 的 3-turn 显示窗口折叠。 | Batch 7 harness 56/56、全 Scripts 编译通过；真实 UI、`3395456880` 共存和长时性能仍待验证。 |
 | 自动战斗 | `Automated fight and movement` | 暂缓。 | Milestone 9 暂不做。 |

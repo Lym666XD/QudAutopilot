@@ -72,7 +72,7 @@ Settings 按完整文件 generation 缓存：一次动作只使用一份已经�
 
 如果同时启用 Workshop `3395456880`（`You Pass by.. Nothing!`），它自己的 `Hide 'You pass by ..' messages` 选项默认为 Yes，会通过全局 `Terse` 隐藏整类 pass-by 消息。要单独测试 Qud Autopilot 的精确 Watervine 过滤，必须先关闭该 Workshop 选项。
 
-Batch 7 隔离/源码边界 harness 为 56/56，全 Scripts 编译通过。尚未启动游戏；真实 UI/gameplay、Workshop 共存、长时日志体积/性能仍为 `not verified`。
+Batch 7 隔离/源码边界 harness 为 56/56，全 Scripts 编译通过。后来的真实 smoke session 未覆盖这些过滤器；真实 UI/gameplay、Workshop 共存、长时日志体积/性能仍为 `not verified`。
 
 ## 规则怎么用
 
@@ -203,7 +203,7 @@ Batch 4B-2 已删除 liquid 字段级 rollback/process-lock，并完成 Charge�
 - 敌对检查、标记为 threat/hostile 的中断，或休息中玩家成功承受正数伤害，会取消本次 rest reason；不会在战斗后补跑。普通手动取消不被误判为威胁。
 - Zone/rest 回调只排队，不在换区或 AutoAct setter 内修改背包。下一个 PlayerTurn 先消费 pending，再最多尝试一次；zone 与 rest 同时到来时合并成一次。只有 playable 且 AutoAct 已空闲的边界才运行；若该 PlayerTurn 仍有其他 AutoAct，事件会被消费并跳过，不等待空闲后补跑。开关关闭、非 playable 上下文、settings/safety gate 拒绝或异常后也都不会延迟重试。
 
-旧的 `Auto tidy after Qud Autopilot pickup` 已从运行时移除，pickup 和 autoexplore prep 不会触发 Tidy。v1 raw 字段仅为严格迁移保留，旧 true 不会开启新 toggle。Batch 8 隔离/源码边界 harness 为 59/59，全 Scripts 手动编译通过；游戏未启动，真实换区、休息 UI、中断顺序和 inventory 结果仍是 `not verified`。
+旧的 `Auto tidy after Qud Autopilot pickup` 已从运行时移除，pickup 和 autoexplore prep 不会触发 Tidy。v1 raw 字段仅为严格迁移保留，旧 true 不会开启新 toggle。Batch 8 隔离/源码边界 harness 为 59/59，全 Scripts 手动编译通过；一次真实 zone-triggered Tidy smoke 已完成，但换区矩阵、休息 UI、中断顺序和 inventory 结果仍是 `not verified`。
 
 ### 本地 XML / Wiki
 
@@ -288,11 +288,13 @@ auto-dig 只辅助玩家的手动方向移动，流程是“两次 bump”：
 
 第一次 `AutoEquip` 一旦开始，无论原版返回 false、其他 mod 中途 veto、抛异常，或提示/日志本身失败，当前 bump 都不会继续攻击墙；这样不会在同一玩家输入中同时装备和攻击。Qud Autopilot 不会自动换回原武器，玩家需要自行装备。
 
-该功能不会接管 AutoMove、Confused movement、AutoAct、autoexplore 或 `CmdAttackNearest`。Qud Autopilot 自身不 patch `PathAsBurrower`，不添加/移除 `Digging` part、ability、effect 或自定义 Drill，也不让背包工具进行 contextual attack；成功装备后，工具的原版 `EquippedEvent` 仍可像玩家手动装备时一样管理 vanilla `Digging`。当前实现已通过 Batch 8A 53/53 隔离/IL/源码边界检查和全 Scripts 编译，但尚未启动游戏验证；装备槽、不可卸/诅咒装备、敌对墙确认、能量/Drill 与其他 mod 行为仍为 `not verified`。
+该功能不会接管 AutoMove、Confused movement、AutoAct、autoexplore 或 `CmdAttackNearest`。Qud Autopilot 自身不 patch `PathAsBurrower`，不添加/移除 `Digging` part、ability、effect 或自定义 Drill，也不让背包工具进行 contextual attack；成功装备后，工具的原版 `EquippedEvent` 仍可像玩家手动装备时一样管理 vanilla `Digging`。当前实现已通过 Batch 8A 53/53 隔离/IL/源码边界检查和全 Scripts 编译，但后来的真实 smoke session 未覆盖 Auto-dig；装备槽、不可卸/诅咒装备、敌对墙确认、能量/Drill 与其他 mod 行为仍为 `not verified`。
 
 ## macOS / Harmony
 
 Apple Silicon 原生启动如果出现 `mprotect returned EACCES`，Harmony patch 可能失效。测试本 mod 时优先用 Rosetta/x86_64 启动，并确认 `Player.log` 没有 `MODERROR [Qud Autopilot]`。
+
+2026-07-12 的旧 build 曾在 Rosetta 下因双 by-ref `AutoexploreObjectEvent.CheckForAdjacent` Harmony wrapper 反复抛出 `PlatformNotSupportedException`，调用栈包含 `ParameterInfo.GetTypeInfoCount` 和 `CheckForAdjacent_Patch`，最终卡住游戏。当前 hotfix 已删除该 wrapper 和另外两个重复方法级 patch，改为一个无 by-ref 的 item-event return hook；静态编译和 30/30 专用回归通过，但仍需真实 autoexplore 复测。若上述错误指纹再次连续出现，请立即退出、在 Mod Manager 禁用 Qud Autopilot，并保留 `Player.log`。
 
 无图形 batch 启动只能检查 mod 加载，不能替代实际进游戏测试。
 

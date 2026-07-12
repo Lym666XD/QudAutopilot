@@ -6,7 +6,7 @@
 
 ## 环境
 
-- 实施分支：`refactor/safety-hardening`
+- 历史实施分支：`refactor/safety-hardening`；当前游戏测试分支：`main`
 - 审计基线游戏 API：Caves of Qud `2.0.211.50`
 - 当前编译目标：Caves of Qud `2.0.214.66`，`Assembly-CSharp.dll` SHA-256 `e1b44f36566b03811d138c30e8e20175b6463e2f6f8c2be30069688ed8dd651d`
 - Unity：`6000.0.77f1`
@@ -118,11 +118,11 @@ Crash 边界：正常 TOCTOU 路径已使用确认指纹、immutable snapshot �
 
 ## Batch 3
 
-状态：实现、静态编译和 27 项反射/纯逻辑断言通过；尚未运行游戏内 autoget/pickup topology 与动作能量回归。
+状态：实现；旧方法级 patch 已在真实游戏复现卡死并替换。当前 hotfix harness 30/30、全 Scripts 编译通过，修复后 gameplay 待验证。
 
 实现边界：
 
-- 删除对 `GameObject.CanAutoget()` 和全局 `ShouldAutoget()` 的 Harmony 修改。规则只在玩家 `AutoexploreObjectEvent.Check`、最深层 `CheckForAdjacent` 和 `GetAdjacentAction` 决策后收紧/补充 `Autoget` 命令。
+- 删除对 `GameObject.CanAutoget()`、全局 `ShouldAutoget()` 以及三个 `AutoexploreObjectEvent` 决策方法的 Harmony 修改。规则只在 `GameObject.HandleEvent(AutoexploreObjectEvent)` exact item return 后收紧/补充 `Autoget` 命令；Postfix 无 by-ref 参数且不接触原版返回值。
 - 每次补充偏好前 fresh 调用 `CanAutoget()`；返回 false、抛异常、autoexplore suppression 或配置无效时均不放宽。deny 不删除 `Open` 等其他命令。
 - vanilla autoget 永远拒绝 `DroppedByPlayer`；`PickupPlayerDropped` 仅用于玩家主动运行的 Nearby/Zone Pickup 固定规则 snapshot。
 - Nearby 与 Zone Pickup 共用单步 `OngoingAction`。一次 `Continue()` 最多执行一个原版 `TakeObject(..., EnergyCost:null)` 或一个 `AutoAct.TryToMove(..., AllowDigging:false)`；打开门后不在同一 callback 再移动/拾取。
@@ -132,7 +132,7 @@ Crash 边界：正常 TOCTOU 路径已使用确认指纹、immutable snapshot �
 - 目标引用去重，一个目标最多一次 pathfind；预算硬限制不超过初始目标数。目标移动或路径失效时 skip，不做无界重算。
 - carry limit 的不可用 max、非法数值、溢出和 API 异常均 fail closed。
 - autoexplore prep 使用禁止 player-dropped 的专用 policy；pickup AutoAct 一旦开始就消费本次 `CmdAutoExplore`，防止 action 被同一命令覆盖。只有玩家主动 Nearby/Zone 路径能使用该 consent，且候选逐项标记。
-- autoget postfix 的 rule/object/property 异常有总 fail-closed 边界；非 Autoget command 和 retry 语义保持不变。
+- item-event postfix 用局部值计算并在 true 时一次性提交；false/throw 保持事件字段，异常不外逸，thread-static reentry guard 由 finally 解锁。非 Autoget command 和 retry 语义保持不变，action-property budget 只由原版评估。
 - pickup finalizer 中旧的同步批量 auto-disassemble 暂时 `safe-paused`；它不能借 after-pickup hook 突破一个 callback 一个耗能原版动作。
 
 静态结果：
@@ -140,12 +140,13 @@ Crash 边界：正常 TOCTOU 路径已使用确认指纹、immutable snapshot �
 | 检查 | 结果 |
 |---|---|
 | Roslyn 全 Scripts 编译 | exit 0，0 warning |
-| Batch 3 反射/纯逻辑断言 | 40/40 pass |
-| 最深 `CheckForAdjacent` Harmony target | 7 参数、前两个 `ref`，反射解析 pass |
+| Batch 3 历史反射/纯逻辑断言 | 40/40 pass（旧 ref target 结论已由实机否定） |
+| Batch 3 item-event hotfix harness | **30/30 pass** |
+| Autoexplore Harmony target | `GameObject.HandleEvent(AutoexploreObjectEvent)`；两 value 参数、无 `__result` |
 | 禁止全局 Can/Should patch、自我 Resume、PlayerAvoid、允许挖掘 | source/metadata 断言 pass |
 | `git diff --check` | pass |
 
-未验证：当前没有启动 Caves of Qud。墙/门/绕路/飞行/`PathAsBurrower`、真实 vanilla 和其他 mod veto、敌人或用户中断、能量 trace、运行中关闭总开关，以及 100 目标 pathfinding 计数均保持 `not verified`。
+未验证：旧 65-script build 已完成真实 smoke 启动，但当前 66-script hotfix 尚未复测。墙/门/绕路/飞行/`PathAsBurrower`、真实 vanilla 和其他 mod veto、敌人或用户中断、能量 trace、运行中关闭总开关，以及 100 目标 pathfinding 计数均保持 `not verified`。
 
 ## Batch 4（历史实现，事务细节已由 4B-2 取代）
 
@@ -503,9 +504,9 @@ Patch 与作用域：
 
 ## main Mod Load Boundary
 
-状态：2026-07-12 完成静态修复，真实重启待验证。
+状态：目录/编译/Harmony 真实验证通过；随后发现的 Autoexplore runtime blocker 已静态修复，待二次实机验证。
 
 - 失败现场：Qud Autopilot manifest 使用默认根目录加载，游戏编译 106 个 `.cs` 后失败。日志内 265 个错误全部来自 `Tools/**/obj`，另一次启动还证明 tracked harness `Program.cs` 会产生重复类型；`.gitignore` 不能限制游戏 loader。
-- 修复：本地 `main` fast-forward 到 Batch 8A 顶端；manifest 的 `Directories` 精确限定为 `Scripts`、`XML`。当前加载根包含 65 个生产 C# 与两份 XML，不包含 Tools 中数量会随 harness 构建变化的 tracked/ignored C# 文件。
-- 静态证据：manifest JSON 精确结构、两份 XML、diff check 均通过；65 个生产脚本针对当前 Managed 程序集 warnings-as-errors 编译 exit 0；4B-0 至 Batch 8A 的 11 个 harness 全部回归通过。
-- 尚缺证据：没有由 Codex 启动或重启游戏。下一次真实加载必须记录两个 expected loading paths、65-file compile success、无 Qud Autopilot MODERROR、Harmony success，以及主菜单/Options 可见性。
+- 第一轮真实证据：manifest 的 `Directories` 精确限定 `Scripts`、`XML` 后，日志确认旧 65-file compile、DLL 生成、Harmony、defined symbol、final load order、菜单/bootstrap、保存和 Tidy 全部成功；Tools 未进入编译。
+- Runtime blocker：随后旧双 by-ref `CheckForAdjacent` wrapper 造成 6,188 次 `PlatformNotSupportedException` 并卡死。该方法级 patch 与两个重复入口已经删除，换成无 by-ref 的 item-event return hook。
+- 当前静态证据：新增 patch 后 66 个生产脚本 warnings-as-errors 编译 exit 0；Batch 3 hotfix harness 30/30，全部旧 harness 回归通过；Commands 两个 bind 改为 self-closing XML。尚缺修复后的 66-file real load、autoexplore 100-turn 与无异常日志证据。

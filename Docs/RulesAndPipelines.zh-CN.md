@@ -118,7 +118,7 @@
 |---|---|---|---|
 | 附近拾取 | 当前格和相邻格 | `pickup` | 单步 AutoAct；通过原版可交互 topology 后，每 callback 最多一次 `TakeObject`。 |
 | 区域拾取 | 当前 zone 地上对象 | `pickup` | 单目标/单缓存路径 AutoAct；每 callback 只移动、开门或拾取一次，显式禁用 digging，不加 beacon part。 |
-| 原版 autoget hook | 玩家 autoexplore object 决策 | `pickup` | 只增减 `Autoget` 偏好；fresh `CanAutoget=false` 永远优先，deny 不影响其他命令。 |
+| 原版 autoget hook | 玩家 autoexplore object 的 item-event return 边界 | `pickup` | 单一无 by-ref Postfix 只增减事件中的 `Autoget` 偏好且不改原版事件返回值；fresh `CanAutoget=false` 永远优先，deny 不影响其他命令。 |
 | 自动拆解 | 玩家直接背包 | `disassemble` | 原版 `InventoryActionEvent(..., DisassembleAll)`。 |
 | 出售 | 玩家直接背包 / Trade UI 玩家侧 | `sell` | Trade UI 内设置选择数量，不自动成交。 |
 | 购买 | Trade UI 商人侧 | `buy` | Trade UI 内设置选择数量，不自动成交。 |
@@ -142,6 +142,7 @@
 - `OverweightAllowance=0` 表示不超重；`0.1` 表示允许超过最大负重 10%。
 - 液体容器默认可拾取，但仍受 owned/important/超重等过滤。
 - `PickupPlayerDropped` 只放宽玩家主动确认的 Nearby/Zone Pickup，不改变 vanilla autoget 或 autoexplore prep 的 `DroppedByPlayer` veto；允许时每条候选明确标为 `[player-dropped: explicit pickup consent]`。
+- `AutoexploreObjectEvent.Check`、`CheckForAdjacent` 与 `GetAdjacentAction` 均由原版按 actor→item→读取 `Command/AllowRetry` 的顺序执行。Qud Autopilot 只在 `GameObject.HandleEvent(AutoexploreObjectEvent)` 的 exact item return 后提交本地规则结果，不再 patch 三个决策方法，也不构造 `ref/out` Harmony target。
 - preview 和 action 使用同一个已验证 rules snapshot；执行前只重新验证对象、topology、capability 和负重，不在途中读取新规则扩大候选。
 - max carry 不可用、配置数值非法或查询异常时停止，不能把未知负重当作无限容量。
 - pickup 后自动拆解的旧同步批量链当前 `safe-paused`；手动拆解仍可使用。
@@ -176,7 +177,7 @@
 - Rest 会话仅识别 exact AutoAct setting `r`、`r+`、`z`；玩家必须在会话内完成至少一次 `GameObject.PassTurn`。正常结束或此后手动取消都会入队；非玩家 PassTurn、会话前 PassTurn、普通 Wait/Wait N/Make Camp 都不算。全局 PassTurn postfix 先在 lock 外排除 NPC 和非 rest 流量。
 - `AutoAct.CheckHostileInterrupt`、两个明确 threat/hostile `AutoAct.Interrupt` overload，以及休息中玩家成功 `ProcessTakeDamage` 且 `Damage.Amount > 0`，会删除 rest reason。零伤害、失败的伤害事务、他人受伤与普通/手动 Interrupt 不误删。若同时有独立 zone reason，威胁只移除 rest reason。
 - Zone/rest reason 在进程内合并；下一 `XRLCore.PlayerTurn` 在任何可失败自动化调用前清除 pending，最多尝试一次。只在 playable 且 `AutoAct.Setting` 为空时提交；如果该消费边界 AutoAct 忙，当次直接跳过。非 playable 上下文、busy AutoAct、settings/safety gate、异常或无实际变化都不会进入之后回合重试。静态状态绑定 live `XRLGame` 引用 + vanilla GameID，任一变化都整体重置；不写存档或外部 cooldown/state 文件。
-- Batch 8 harness 59/59 覆盖上述状态机与源码边界，全 Scripts 手动 C# 9 warnings-as-errors 编译通过；所有旧 harness 回归通过。没有启动游戏；真实 Harmony 调用顺序、zone/rest UI、中断、inventory 事务和长时热路径仍 `not verified`。
+- Batch 8 harness 59/59 覆盖上述状态机与源码边界，全 Scripts 手动 C# 9 warnings-as-errors 编译通过；所有旧 harness 回归通过。后来完成过一次 zone-triggered Tidy smoke，但真实 Harmony 调用顺序、完整 zone/rest UI、中断、inventory 事务和长时热路径仍 `not verified`。
 
 ### 手动 bump Auto-dig
 
@@ -187,7 +188,7 @@
 - 第一次 bump 调用 `actor.AutoEquip(tool, Forced:false, ForceHeld:true, Silent:false)`。从调用开始便无条件截断该次 Move：返回 true 时由原版 `Equip Item` 动作消耗能量并提示再次 bump；返回 false、异常、failure reporter、Info/player message/Debug 任一异常也不在同一输入中继续移动或攻击。它不手写装备槽、不恢复原武器，也不补偿原版或其他 mod 已形成的 partial equipment state。
 - 下一次 bump 时，合法的 vanilla 装备已经提供原版 `Digging`，wrapper 直接让步，完整执行 `GameObject.Move -> Combat.AttackObject -> BeginAttack -> PerformMeleeAttack/Drill`。墙的伤害许可、敌对后果、能量、电池、EMP、损坏、HitsRequired 和 penetration 都只由这条唯一 vanilla 链决定。
 - Contextual attack spike 证明：当前没有办法在不改变对象结构/装备关系的前提下指定背包中的 unequipped tool，同时保证完整原版 BeginAttack/Combat/Drill 选择与事件链。`autoDiggingContextExperimental` 保持默认 false，生产 Auto-dig 不读取它，也没有 thread-static token、自定义 part/effect/ability 或 `PathAsBurrower` patch。
-- Batch 8A harness 53/53 覆盖 IL 数量/替换边界、资格矩阵、原版事务委托和所有截断路径；全 Scripts 对当前游戏程序集编译通过。没有启动 Caves of Qud；真实槽位/不可卸装备、动作能量、墙/门/creature、Drill/EMP/电池、敌对确认、其他 mod Harmony 顺序与卸载仍 `not verified`。
+- Batch 8A harness 53/53 覆盖 IL 数量/替换边界、资格矩阵、原版事务委托和所有截断路径；全 Scripts 对当前游戏程序集编译通过。后来的真实 smoke session 未覆盖 Auto-dig；真实槽位/不可卸装备、动作能量、墙/门/creature、Drill/EMP/电池、敌对确认、其他 mod Harmony 顺序与卸载仍 `not verified`。
 
 ### Local Wiki / Structured Preview 披露边界
 

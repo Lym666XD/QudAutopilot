@@ -1,10 +1,11 @@
 # Qud Autopilot 安全修复与重构方案
 
 - 更新日期：2026-07-12
-- 文档状态：实施中；Batch 0–7 已完成静态/隔离实现；Batch 5 harness 50/50、Batch 6 harness 66/66、Batch 7 harness 56/56，Batch 4B 各 harness 保持通过；未启动游戏，所有真实 UI/gameplay/save/卸载证据仍需受控回归
+- 文档状态：实施中；Batch 0–8A 已完成静态/隔离实现，旧 65-script build 已完成真实加载/Harmony/menu/save 与一次 zone-triggered Tidy smoke。当前 66-script Autoexplore hotfix 编译及 30/30 专用 harness 通过，修复后的真实探索、完整 gameplay/save/卸载矩阵仍需受控回归
 - 基线提交：`90058f8 Simplify QudAutopilot documentation`
-- 方案分支：`audit/safety-refactor-plan`
-- 实施分支：`refactor/safety-hardening`
+- 历史方案分支：`audit/safety-refactor-plan`
+- 历史实施分支：`refactor/safety-hardening`
+- 当前游戏测试分支：`main`
 
 ## 1. 文档目的
 
@@ -64,7 +65,7 @@ Qud Autopilot 的总体方向可以保留：运行时主要通过 Harmony、外�
 
 完整证据、保留/删除边界和四个独立实施门见 `Docs/MaintainabilityAudit.zh-CN.md`。不整体 revert 或重写旧 commit；以 `9e65136` 为回滚锚点，在后续独立小提交中前向简化。
 
-当前进度：4B-1 已把 settings 私有发布代/编辑深拷贝、来源 SHA 冲突、显式 reload、path+kind repository cache、按需目录、并发 logger 和显式 request-scoped `SafetyContext` 落地。4B-2 已按独立提交瘦身 Liquid、Charge、Safe Stack、Unload，并保留原版事务、首错停批与 partial 报告。4B-3 已将 legacy config 改为逐文件幂等迁移，移除 Legacy Options runtime gate，并把 settings v1/v2→v3 压缩为精确原字节备份、来源 SHA 重验、纯转换与正常 validated atomic writer。上述结论来自隔离/静态 harness 与全量编译；没有启动 Caves of Qud，不能据此标记 gameplay `verified`。
+当前进度：4B-1 已把 settings 私有发布代/编辑深拷贝、来源 SHA 冲突、显式 reload、path+kind repository cache、按需目录、并发 logger 和显式 request-scoped `SafetyContext` 落地。4B-2 已按独立提交瘦身 Liquid、Charge、Safe Stack、Unload，并保留原版事务、首错停批与 partial 报告。4B-3 已将 legacy config 改为逐文件幂等迁移，移除 Legacy Options runtime gate，并把 settings v1/v2→v3 压缩为精确原字节备份、来源 SHA 重验、纯转换与正常 validated atomic writer。Batch 5–8A 的隔离 harness 及全量编译保持通过；真实 smoke 已验证 loader/Harmony/menu/save 和一次 zone-triggered Tidy，但没有覆盖各批次的完整 gameplay 矩阵。当前 66-script Autoexplore hotfix 仍不得标记为 gameplay `verified`。
 
 ## 3. 不可妥协的设计约束
 
@@ -737,7 +738,7 @@ Rest 语义：
 - pending 是进程内临时状态，不写入存档或外部 cooldown 文件。
 - 手动和 zone/rest 自动入口均复用修订后 Batch 4B 事务。任何 false/异常/后置不符都已在调用前清除 pending，标记 `possible-partial` 并停止本次 liquid 批次，不在战斗后或下一边界补跑。
 
-实施证据：`Tools/Batch8Harness` 59/59，全 Scripts 使用当前游戏 Managed 引用手动 C# 9 warnings-as-errors 编译通过，全部旧 harness 回归通过。游戏没有启动，因此真实 Harmony 调用顺序、zone/rest/伤害中断、busy AutoAct 和 inventory 结果仍 `not verified`。
+实施证据：`Tools/Batch8Harness` 59/59，全 Scripts 使用当前游戏 Managed 引用手动 C# 9 warnings-as-errors 编译通过，全部旧 harness 回归通过。后来完成过一次 zone-triggered Tidy smoke，但真实 Harmony 调用顺序、完整 zone/rest/伤害中断、busy AutoAct 和 inventory 结果仍 `not verified`。
 
 验收：
 
@@ -769,7 +770,7 @@ Rest 语义：
 - 第一次 bump 不调用 `OkayToDamage`；敌对/财产许可只在第二次 vanilla 攻击链检查一次。AutoEquip 开始后的任何结果都不落回同一次 Move，也不做退款式回滚或重试。
 - 不接受 Add/Require Digging part、ability/effect、PathAsBurrower patch、手写 TakeDamage/Drill 公式、临时修改 Drill 字段，或同一回调 equip + attack + restore。
 
-实施证据：`Tools/Batch8AHarness` 53/53，全 Scripts 对当前游戏程序集编译通过。游戏没有启动，因此真实装备槽、不可卸/诅咒装备、动作能量、墙/Drill/EMP/电池、敌对后果、其他 mod 和卸载仍 `not verified`。
+实施证据：`Tools/Batch8AHarness` 53/53，全 Scripts 对当前游戏程序集编译通过。后来的真实 smoke session 未覆盖 Auto-dig，因此真实装备槽、不可卸/诅咒装备、动作能量、墙/Drill/EMP/电池、敌对后果、其他 mod 和卸载仍 `not verified`。
 
 ### 8.4 液体整理事务
 
@@ -1043,7 +1044,7 @@ Rest 语义：
 
 ### Batch 9：卸载与发布候选
 
-- 状态：`in progress`。`main` 已收纳 Batch 0–8A；manifest 只声明 `Scripts`/`XML` 加载根，修复游戏递归编译 Tools harness/obj 导致整包无法加载的 P0。65 个生产脚本编译及全部既有 harness 已通过，真实游戏重启日志仍待验证。
+- 状态：`in progress`。`main` 已收纳 Batch 0–8A；manifest 的 `Scripts`/`XML` 加载根已由真实 65-file compile/Harmony/menu/save 验证。该会话暴露的双 by-ref Autoexplore wrapper 卡死已前向替换为单一 item-event return hook；当前 66 个生产脚本编译、Batch 3 hotfix harness 30/30 及全部既有 harness 已通过，修复后的真实 autoexplore 待验证。
 - `Directories` 只约束游戏 loader，不约束 Workshop uploader；正式发布必须从 staging/preflight 仅打包运行资产，不能把 `Tools` 或本地 `bin/obj` 当作可发布内容。
 - 扩展有限 footprint scan 并修正文档措辞。
 - 执行三类卸载存档矩阵。
