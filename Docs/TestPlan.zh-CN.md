@@ -63,7 +63,7 @@
 | `hostile_scope` | 分别运行 autoexplore、butcher、harvest 和其他 AutoAct；忽略远敌只在真实探索上下文生效，返回值与 hostile 引用一致。 | exploration gate、ref result 和阈值纯逻辑断言 pass；实际 AutoAct 矩阵仍 `not verified`。 |
 | `invalid_config_fail_closed` | 覆盖空 match、null match、缺 action、错误 action、坏 JSON、旧 schema、未知字段和越界值；受影响破坏性动作拒绝执行并指出 rule ID/原因。 | 纯逻辑/反射检查 pass；真实动作入口仍 `not verified`。 |
 | `invalid_settings_profile_liquids` | 分别损坏 settings、profile、liquids；不得静默回落到更宽松默认值，允许只读诊断和恢复 last-known-good。 | schema 与 fail-closed 调用方静态检查 pass；游戏内故障注入仍 `not verified`。 |
-| `liquid_transaction` | 只用 `water`、`blood`、`oil`、`honey`、`cider`、`acid` 六种纯液体；其他 ID 不进入 group、preview 或事务。调用方不预先 `Split`，每笔只有一次原版 `MixWith(... Amount, UseTempSplit:false)`。成功时核对必要 volume/composition 守恒；veto/false/异常/后置不符时首错停批并报告 `possible-partial`，不重写原版内部字段、不手写回滚、不进程锁死。 | Batch 4 旧 snapshot/rollback 实现的静态/IL 断言 pass；4B-1 静态确认 Liquids/Tidy/transfer 复用一份显式 SafetyContext。4B-2 原版风险等价事务与真实容器/partial 矩阵待验证。 |
+| `liquid_transaction` | 只用 `water`、`blood`、`oil`、`honey`、`cider`、`acid` 六种纯液体；其他 ID 不进入 group、preview 或事务。调用方不预先 `Split`，每笔只有一次原版 `MixWith(... Amount, UseTempSplit:false)`。成功时核对必要 volume/composition 守恒；veto/false/异常/后置不符时首错停批并报告 `possible-partial`，不重写原版内部字段、不手写回滚、不进程锁死。 | Batch 4B-2 Liquid harness 37/37 pass：静态确认六 ID + 原版 registry definition 双重边界、一次 collection veto/一次 `MixWith`、无 caller split/snapshot/rollback/process lock、报告保留已完成项，且 Tidy 的 Safe Stack 独立运行并排除所有液体对象。真实容器、事件与 partial 矩阵仍 `not verified`。 |
 | `bulk_vendor_services` | 现代 TradeScreen 分别测试背包、装备、二层可见容器、hidden/natural/植入物排除、商人侧选择、broken/rusted/too-complex、未鉴定充能、socket/capacitor、Count>1 堆叠、水恰好/不足、对象换 holder/销毁、逐项异常与界面退出。确认取消零修改；执行报告完成/跳过/失败/实际支付/可能半提交；移除 mod 后只保留原版结果。 | Batch 4A 全量编译与静态断言 pass；游戏内矩阵仍 `not verified`。 |
 | `uninstall_default` | 默认设置存档：启用时保存，禁用和物理移除后依次加载、行动、换 zone、保存、重载并回访旧 zone。 | `not verified` |
 | `uninstall_notes_legacy` | 测试 notes 已启用后清理的存档，以及含旧 CommandListener/旧 Dig 风险的迁移存档；移除后可读可存，notes 和意外 Dig ability 已核查。 | `not verified` |
@@ -116,7 +116,7 @@
 - 使用 Caves of Qud `2.0.211.50` Managed 引用编译全部 `Scripts/*.cs`：exit 0、0 warning。
 - 新 Batch 4 harness 对编译产物 IL、源码和发布 liquid 模板执行 40/40 断言：Charge 恰有一个原版 inventory-action call site；Safe Stack 恰有一个 `CheckStack` call site；Unload 恰有一个 ammo inventory action 和一个 cell removal 子事务；liquid 恰有一个 `MixWith` 且没有 caller-side `Split`。
 - Charge/AutoCharge 中没有 `SetCell`、`RemoveOne`、`RemoveFromContext` 或额外 `UseEnergy`；Safe Stack 没有直接 `StackCount`/`Obliterate`；Unload 没有 `SetAmmo`、`SetCell`、`ReceiveObject` 或额外 `CheckStack`。
-- liquid 发布模板的 include/reserve 恰为六个 common ID，`excludeLiquids` 为空；`other` 不能扩大 runtime hard allowlist。Tidy Pack 在 liquid step blocked 后不继续 Safe Stack。
+- liquid 发布模板的 include/reserve 恰为六个 common ID，`excludeLiquids` 为空；`other` 不能扩大 runtime hard allowlist。Tidy Pack 的 Safe Stack 排除所有液体对象，因此 liquid step blocked 后仍独立运行和报告。
 - 永久 Test Matrix 已加入 `safe_stack_transaction` 与 `unload_transaction`，当前共 26 个大小写不敏感唯一 ID；P0/P1 名称数组与 17 项 P0 分界同步。
 - `git diff --check` 通过；没有启动 Caves of Qud。因此所有 runtime veto、事件、能量、第三方 mod、原版 partial failure 和故障注入结果仍为 `not verified`。
 
@@ -171,6 +171,9 @@ Batch 4 的 40/40 与 Batch 4A 的 38/38 仍是对当时实现的真实历史证
 - 每个尝试仅提交一次原版 Replace Cell action。普通候选失效跳过；actor/context 错误、最终检查异常、原版 false/异常或最小 socket 结果不符会停止后续候选，不重试、不拆 stack、不写 socket、不额外耗能。
 - 最小结果只要求原 target/socket 仍有效、socket 中不是旧 cell、且新 cell 对 live socket 兼容；不要求第三方 handler 保持精确 blueprint、charge、Count 或 object context 形状。
 - `Tools/Batch4B2ChargeHarness` **33/33 pass**；全 Scripts C# 9 warnings-as-errors 编译通过。没有启动游戏，真实 veto、事件、能量、stack identity 与 partial failure 仍 `not verified`。
+- Liquid collection 只接受六种 common ID 且当前 registry definition 必须来自原版 assembly；同名 mod replacement、其他 ID、混合/稀有液体在 group/preview 前排除。每笔恰有一次显式 collection veto 和一次原版 `MixWith`，无 caller-side `Split`、字段 snapshot/restore、手写 rollback 或进程锁。
+- Liquid veto/false/异常/live drift/postcondition mismatch 首错停批并保留已完成计数；Tidy 随后独立运行 Safe Stack，因为 Safe Stack 硬排除所有带 `LiquidVolume` 的对象。
+- `Tools/Batch4B2LiquidHarness` **37/37 pass**。静态证据不覆盖真实 liquid handler、事件、声音或原版 partial failure，仍需 disposable save。
 
 ## 5. P1 永久回归矩阵
 
@@ -193,7 +196,7 @@ Batch 0A 的历史封锁仍要保留回归，避免后续恢复旧危险实现�
 
 - 自动换电池不得进入旧手写 replacement；当前应进入 Batch 4 的单次原版 action，而不是继续显示固定 `safe-paused`。
 - important-target note 自动写入被封锁，note 清理仍可用。
-- liquid 不得恢复 caller-side 预拆分。Batch 4 当前代码的 rollback-failure process lock 仍应如实工作，直到 Batch 4B 以 `possible-partial` + 首错停批正式取代；新实现不得重新引入字段级 rollback/process-lock。
+- liquid 不得恢复 caller-side 预拆分、字段级 rollback 或 process lock。Batch 4B-2 已改为 `possible-partial` + 首错停批，后续回归应防止这些旧机制重新进入源码。
 - enabled 但缺精确 action 或有效 match 的规则被拒绝；规则文件本身不被删除或重写。
 - 真正被封锁的路径使用 `safe-paused`；已恢复的原版动作/子事务路径报告真实结果或 `possible-partial`，不得伪装为强原子成功。
 

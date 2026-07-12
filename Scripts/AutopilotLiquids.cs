@@ -41,6 +41,7 @@ namespace QudAutopilot
         public int ExecutionPolicySkips;
         public int UnsupportedLiquidsIgnored;
         public int PreviewOnlyCandidates;
+        public bool PossiblePartial;
         public readonly List<string> GroupSummaries = new List<string>();
         public readonly List<string> Transfers = new List<string>();
         public readonly List<AutopilotSkipSample> Skips = new List<AutopilotSkipSample>();
@@ -56,6 +57,10 @@ namespace QudAutopilot
                 if (Executed)
                 {
                     string completed = "completed " + CompletedTransfers + " transfer(s), " + CompletedDrams + " dram(s).";
+                    if (PossiblePartial)
+                    {
+                        completed += " possible-partial; inspect the containers before retrying.";
+                    }
                     return ExecutionPolicySkips > 0
                         ? completed + " Skipped " + ExecutionPolicySkips + " preview-only group/container candidate(s)."
                         : completed;
@@ -82,6 +87,8 @@ namespace QudAutopilot
             builder.AppendLine("Execution policy skips: " + ExecutionPolicySkips);
             builder.AppendLine("Unsupported/rare liquids ignored: " + UnsupportedLiquidsIgnored);
             builder.AppendLine("Preview-only candidates: " + PreviewOnlyCandidates);
+            builder.AppendLine("Possible partial result: " + PossiblePartial);
+            builder.AppendLine("Risk model: vanilla-risk-equivalent; each transfer calls MixWith once and never rewrites liquid fields or rolls back native results.");
             if (Blocked)
             {
                 builder.AppendLine("Blocked: " + BlockReason);
@@ -129,19 +136,6 @@ namespace QudAutopilot
 
     internal static class AutopilotLiquids
     {
-        internal const string TransferSafetyPauseReason = "safe-paused: a liquid transaction could not be rolled back; restart the game before attempting another liquid transfer";
-
-        // Process-local fail stop. This is intentionally never persisted into a
-        // save. A failed rollback means that we can no longer prove conservation,
-        // so every later transfer in this process must remain disabled.
-        private static bool _liquidTransactionsLocked;
-        private static string _liquidTransactionLockReason;
-
-        internal static bool IsExecutionSafePaused
-        {
-            get { return _liquidTransactionsLocked; }
-        }
-
         private sealed class ReferenceGameObjectComparer : IEqualityComparer<GameObject>
         {
             public static readonly ReferenceGameObjectComparer Instance = new ReferenceGameObjectComparer();
@@ -203,30 +197,37 @@ namespace QudAutopilot
 
         private static AutopilotLiquidReport BuildReportNoThrow(AutopilotSafetyContext context)
         {
+            AutopilotLiquidReport report = new AutopilotLiquidReport
+            {
+                Executed = context != null && context.Execute
+            };
             try
             {
-                return BuildReport(context);
+                return BuildReport(context, report);
             }
             catch (Exception exception)
             {
-                AutopilotLog.Error("Liquid consolidation failed closed", exception);
-                return new AutopilotLiquidReport
+                report.Blocked = true;
+                report.PossiblePartial = report.PossiblePartial
+                    || (report.Executed && report.CompletedTransfers > 0);
+                report.BlockReason = "liquid consolidation failed closed after "
+                    + report.CompletedTransfers + " completed transfer(s): " + exception.Message;
+                try
                 {
-                    Executed = context != null && context.Execute,
-                    Blocked = true,
-                    BlockReason = "liquid consolidation failed closed: " + exception.Message
-                };
+                    AutopilotLog.Error("Liquid consolidation stopped; completed vanilla transfers were retained", exception);
+                }
+                catch
+                {
+                }
+                return report;
             }
         }
 
-        private static AutopilotLiquidReport BuildReport(AutopilotSafetyContext context)
+        private static AutopilotLiquidReport BuildReport(
+            AutopilotSafetyContext context,
+            AutopilotLiquidReport report)
         {
-            bool execute = context != null && context.Execute;
             GameObject actor = context == null ? null : context.Actor;
-            AutopilotLiquidReport report = new AutopilotLiquidReport
-            {
-                Executed = execute
-            };
 
             if (context == null)
             {
@@ -239,15 +240,6 @@ namespace QudAutopilot
             {
                 report.Blocked = true;
                 report.BlockReason = context.BlockReason;
-                return report;
-            }
-
-            if (execute && _liquidTransactionsLocked)
-            {
-                report.Blocked = true;
-                report.BlockReason = TransferSafetyPauseReason
-                    + (string.IsNullOrEmpty(_liquidTransactionLockReason) ? string.Empty : ": " + _liquidTransactionLockReason);
-                AutopilotLog.Warn("Liquid execution " + report.BlockReason + ". Liquid preview remains available; other Tidy modules report their own safety state.");
                 return report;
             }
 
@@ -377,6 +369,25 @@ namespace QudAutopilot
         {
             report.ContainersScanned++;
 
+            string currentLiquidId = string.Empty;
+            if (volume != null && volume.Volume > 0)
+            {
+                if (!TryGetSupportedPureLiquidId(volume, out currentLiquidId))
+                {
+                    // Product boundary: rare, unknown, and mixed liquids never
+                    // enter collection, grouping, preview, or transaction code.
+                    report.UnsupportedLiquidsIgnored++;
+                    return;
+                }
+            }
+            else if (volume != null
+                && volume.ComponentLiquids != null
+                && volume.ComponentLiquids.Count > 0)
+            {
+                report.UnsupportedLiquidsIgnored++;
+                return;
+            }
+
             string skipReason;
             if (!IsSafeLiquidContainer(actor, item, volume, config, out skipReason))
             {
@@ -386,14 +397,6 @@ namespace QudAutopilot
 
             if (!seen.Add(item))
             {
-                return;
-            }
-
-            string currentLiquidId = volume.Volume > 0 ? GetLiquidId(volume) : string.Empty;
-            if (volume.Volume > 0 && !IsSupportedCommonLiquid(currentLiquidId))
-            {
-                // Product boundary: rare/unknown liquids never enter the planner.
-                report.UnsupportedLiquidsIgnored++;
                 return;
             }
 
@@ -433,10 +436,10 @@ namespace QudAutopilot
                     continue;
                 }
 
-                string liquidId = GetLiquidId(container.Volume);
-                if (string.IsNullOrEmpty(liquidId))
+                string liquidId = container.CurrentLiquidId;
+                if (!IsSupportedCommonLiquid(liquidId))
                 {
-                    AddSkip(report, container.Item, "could not identify liquid");
+                    report.UnsupportedLiquidsIgnored++;
                     continue;
                 }
                 if (!IsLiquidIncluded(liquidId, config))
@@ -514,22 +517,12 @@ namespace QudAutopilot
             string executionBlockReason;
             if (!IsExecutionSafeLiquid(group.LiquidId, out executionBlockReason))
             {
-                if (execute)
-                {
-                    report.ExecutionPolicySkips++;
-                }
-                else
-                {
-                    report.PreviewOnlyCandidates++;
-                }
+                report.UnsupportedLiquidsIgnored++;
                 for (int i = 0; i < group.Containers.Count; i++)
                 {
-                    AddSkip(report, group.Containers[i].Item, "preview-only liquid: " + executionBlockReason);
+                    AddSkip(report, group.Containers[i].Item, "unsupported liquid removed before planning: " + executionBlockReason);
                 }
-                if (execute)
-                {
-                    return;
-                }
+                return;
             }
 
             List<LiquidContainer> containers = new List<LiquidContainer>();
@@ -679,16 +672,8 @@ namespace QudAutopilot
             string liquidId,
             AutopilotLiquidReport report)
         {
-            if (_liquidTransactionsLocked)
-            {
-                AddSkip(report, source == null ? null : source.Item, TransferSafetyPauseReason);
-                report.Blocked = true;
-                report.BlockReason = TransferSafetyPauseReason;
-                return false;
-            }
-
             string failure;
-            bool rollbackFailed;
+            bool possiblePartial;
             bool transferred = AutopilotLiquidTransaction.TryTransfer(
                 context,
                 source == null ? null : source.Item,
@@ -701,12 +686,12 @@ namespace QudAutopilot
                 amount,
                 liquidId,
                 out failure,
-                out rollbackFailed);
+                out possiblePartial);
             if (transferred)
             {
                 return true;
             }
-            return StopAfterTransferFailure(report, source, failure, rollbackFailed);
+            return StopAfterTransferFailure(report, source, failure, possiblePartial);
         }
 
         private static int GetTargetSpace(LiquidContainer target, LiquidContainer reserveContainer, int reserve, bool execute)
@@ -913,7 +898,12 @@ namespace QudAutopilot
             }
             if (volume.Volume > 0)
             {
-                string liquidId = GetLiquidId(volume);
+                string liquidId;
+                if (!TryGetSupportedPureLiquidId(volume, out liquidId))
+                {
+                    reason = "unsupported or mixed liquid";
+                    return false;
+                }
                 if (IsExcluded(liquidId, config))
                 {
                     reason = "excluded liquid " + liquidId;
@@ -942,7 +932,10 @@ namespace QudAutopilot
 
             try
             {
-                return container.Item.IsSafeContainerForLiquid(liquidId) && LiquidVolume.IsGameObjectSafeContainerForLiquid(container.Item, liquidId);
+                BaseLiquid definition = LiquidVolume.GetLiquid(liquidId);
+                return definition != null
+                    && definition.GetType().Assembly == typeof(LiquidVolume).Assembly
+                    && definition.SafeContainer(container.Item);
             }
             catch
             {
@@ -950,23 +943,27 @@ namespace QudAutopilot
             }
         }
 
-        private static string GetLiquidId(LiquidVolume volume)
+        private static bool TryGetSupportedPureLiquidId(LiquidVolume volume, out string liquidId)
         {
+            liquidId = string.Empty;
             try
             {
                 if (volume == null || volume.Volume <= 0 || volume.ComponentLiquids == null || volume.ComponentLiquids.Count != 1)
                 {
-                    return string.Empty;
+                    return false;
                 }
                 foreach (KeyValuePair<string, int> component in volume.ComponentLiquids)
                 {
-                    return component.Value == 1000 ? component.Key ?? string.Empty : string.Empty;
+                    liquidId = component.Value == 1000 ? component.Key ?? string.Empty : string.Empty;
+                    return IsSupportedCommonLiquid(liquidId)
+                        && IsRegisteredVanillaLiquid(liquidId);
                 }
-                return string.Empty;
+                return false;
             }
             catch
             {
-                return string.Empty;
+                liquidId = string.Empty;
+                return false;
             }
         }
 
@@ -979,6 +976,24 @@ namespace QudAutopilot
                     || liquidId.EqualsNoCase("honey")
                     || liquidId.EqualsNoCase("cider")
                     || liquidId.EqualsNoCase("acid"));
+        }
+
+        private static bool IsRegisteredVanillaLiquid(string liquidId)
+        {
+            try
+            {
+                if (!IsSupportedCommonLiquid(liquidId) || !LiquidVolume.isValidLiquid(liquidId))
+                {
+                    return false;
+                }
+                BaseLiquid definition = LiquidVolume.GetLiquid(liquidId);
+                return definition != null
+                    && definition.GetType().Assembly == typeof(LiquidVolume).Assembly;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private static string GetLiquidCategory(string liquidId)
@@ -1050,21 +1065,6 @@ namespace QudAutopilot
                     reason = "mod-provided or unknown liquid " + liquidId;
                     return false;
                 }
-                if (definition.Temperature != 25)
-                {
-                    reason = "thermally reactive liquid " + liquidId + " (" + definition.Temperature + ")";
-                    return false;
-                }
-
-                Type liquidType = definition.GetType();
-                bool overridesMixing = liquidType.GetMethod("MixingWith").DeclaringType != typeof(BaseLiquid);
-                bool overridesMixed = liquidType.GetMethod("MixedWith").DeclaringType != typeof(BaseLiquid);
-                bool overridesFill = liquidType.GetMethod("FillingContainer").DeclaringType != typeof(BaseLiquid);
-                if (overridesMixing || overridesMixed || (overridesFill && !(definition is LiquidAcid)))
-                {
-                    reason = "liquid has reactive transfer callbacks: " + liquidId;
-                    return false;
-                }
             }
             catch (Exception exception)
             {
@@ -1079,27 +1079,27 @@ namespace QudAutopilot
             AutopilotLiquidReport report,
             LiquidContainer source,
             string failure,
-            bool rollbackFailed)
+            bool possiblePartial)
         {
             if (string.IsNullOrEmpty(failure))
             {
                 failure = "liquid transaction failed without a diagnostic";
             }
 
-            if (rollbackFailed)
+            report.PossiblePartial = report.PossiblePartial || possiblePartial;
+            if (possiblePartial)
             {
-                _liquidTransactionsLocked = true;
-                _liquidTransactionLockReason = failure;
-                report.BlockReason = TransferSafetyPauseReason + ": " + failure;
-                AutopilotLog.Error("CRITICAL liquid conservation failure; all liquid transfers are process-locked: " + failure);
+                report.BlockReason = failure.StartsWith("possible-partial:", StringComparison.OrdinalIgnoreCase)
+                    ? failure
+                    : "possible-partial: " + failure;
             }
             else
             {
                 report.BlockReason = "liquid transaction stopped before later transfers: " + failure;
-                AutopilotLog.Warn(report.BlockReason);
             }
 
             report.Blocked = true;
+            AutopilotLog.Warn(report.BlockReason + "; no rollback was attempted and later liquid transfers were stopped");
             AddSkip(report, source == null ? null : source.Item, report.BlockReason);
             return false;
         }

@@ -73,7 +73,7 @@
 
 目标语义：保留六种 common pure liquid、玩家直接持有、容量/密封/important/兼容性检查和一次原版 `MixWith`；false/异常/简单守恒失败时标记 `possible-partial` 并停批，不手写回滚，不进程锁死。
 
-实施状态：Batch 4B-1 已让顶层 Liquids/Tidy 请求显式传递同一 `SafetyContext`，消除同一同步 request 内重复 hostile scan；字段 snapshot/restore、rollback 和 process lock 仍在，只有 4B-2 才会替换事务语义。
+实施状态：Batch 4B-2 Liquid 子步已完成。`AutopilotLiquidTransaction` 不再保存/恢复字段，也没有 fault adapter 或进程锁；每笔在一次明确的 `AllowLiquidCollectionEvent` 后只调用一次 `MixWith(... Amount, UseTempSplit:false)`，随后观察必要 volume/composition。false、异常、veto、live drift 或结果不符均首错停批并报告 `possible-partial`，已完成的原版结果保留。collection 与 transaction 两层都要求六种 common ID 当前仍由原版 assembly 注册；同名 mod replacement、其他 ID、混合液体和稀有液体不进入 preview。Tidy 无论 liquid 是否 blocked 都独立运行排除所有 `LiquidVolume` 对象的 Safe Stack。静态 harness 37/37 通过，真实容器/事件仍待游戏内验证。
 
 ### M-06 Charge / Safe Stack / Unload 重复 guard 与功能退缩（P1）
 

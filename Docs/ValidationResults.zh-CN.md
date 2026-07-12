@@ -287,4 +287,6 @@ Request snapshot：
 
 Charge 子步已完成：手动 Charge 逐项处理规划候选，Auto Charge 每回合最多提交一个原版 Replace Cell action；每个候选只尝试一次，普通 stale 可跳过，请求级错误或原版 false/异常/最小 socket 结果失败会首错停批。报告保留已完成数与 `possible-partial`，不重试、不手写拆 stack/socket/cell/能量，也不再要求 blueprint、charge、Count 与 context 精确同形。
 
-证据：`Tools/Batch4B2ChargeHarness` 33/33 pass；全 Scripts C# 9 warnings-as-errors 编译通过；Batch 4B-0 50/50 与 4B-1 66/66 回归通过。未启动 Caves of Qud，真实对象、事件、能量、veto、其他 mod handler 和 partial failure 尚未验证。Liquid、Safe Stack 与 Unload 子步仍在实施。
+Liquid/Tidy 子步已完成：collection 只接受六种 common ID 且当前 registry definition 必须属于原版 assembly；同名 mod replacement、其他 ID、混合与稀有液体均不进入 preview。每笔只有一次显式 `AllowLiquidCollectionEvent` 和一次原版 `MixWith(... Amount, UseTempSplit:false)`，无 caller split、字段 snapshot/restore、手写 rollback、fault adapter 或 process lock。失败首错停批并保留已完成计数；Tidy 的 Safe Stack 因排除所有液体对象而独立运行。
+
+证据：Charge harness 33/33、Liquid harness 37/37、全 Scripts C# 9 warnings-as-errors 编译、Batch 4B-0 50/50 与 4B-1 66/66 回归均通过。未启动 Caves of Qud，真实对象、事件、能量、veto、其他 mod handler 和 partial failure 尚未验证。Safe Stack 与 Unload 子步仍在实施。

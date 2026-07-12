@@ -125,11 +125,11 @@
 | Zone Trade | 当前 zone 商人直接库存 | `buy`/浏览过滤 | 选择商人后打开原版 Trade UI。 |
 | 空交易入口过滤 | 玩家与非队友商人的对话交易能力 | settings v3 toggle | 只把原版 `CanTrade=true` 且商人没有任何逐项 `ValidForTrade` 物品的结果收紧为 false；异常 fail-open。 |
 | 商人批量服务 | 现代 TradeScreen；玩家可见持有树 | settings v3 toggles + 原版能力/价格 | 先 preview/总价确认，再逐项提交原版维修或充能；可部分完成。 |
-| Charge | 玩家直接背包和装备中的单件 socket 目标；replacement 来自直接背包 | `charge` | 每次 Run 最多提交一个原版 Replace Cell action；stack `Count` 只用于规划，最终按 socket 与剩余 Count 结算。 |
+| Charge | 玩家直接背包和装备中的单件 socket 目标；replacement 来自直接背包 | `charge` | 手动 Run 逐项处理规划候选；Auto Charge 每回合最多一个原版 Replace Cell action。stack `Count` 只作为候选容量，最终按最小 socket 结果结算。 |
 | Unload | 玩家直接背包和规则明确允许的装备 | `unload` | 每次 Run 最多一个动作；ammo 走原版 inventory action，cell 走原版 `AttemptRemoveCell` 子事务。 |
-| 液体整理 | 玩家直接背包和装备 | `liquids.json` | 只为六种 common 纯液体建立 transfer；每笔一次原版 `MixWith`，失败首错停批，回滚失败后进程锁定。 |
+| 液体整理 | 玩家直接背包和装备 | `liquids.json` | 只为当前由原版注册的六种 common 纯液体建立 transfer；每笔一次原版 `MixWith`，失败报告 possible-partial 并首错停批，无字段回滚或进程锁。 |
 | Safe Stack | 玩家直接背包 | 无 | 每个重新验证的 source 最多一次原版 `CheckStack`；逐次核对总单位和 stack reduction。 |
-| Tidy Pack | 玩家直接背包和装备 | liquids + safe stack | 先执行受限 common-liquid 事务；liquid step blocked 时本次不继续 Safe Stack，否则再运行原版 restacking。 |
+| Tidy Pack | 玩家直接背包和装备 | liquids + safe stack | 先执行受限 common-liquid 事务；随后独立运行排除所有液体对象的原版 restacking，两步分别报告。 |
 
 ## 关键边界
 
@@ -165,17 +165,17 @@
 
 - 只处理 `water`、`blood`、`oil`、`honey`、`cider`、`acid` 六种纯液体，不混合不同液体。其他 liquid ID 在建组和 transfer preview 前统一忽略；配置不能扩展这个 hard allowlist。
 - 调用方不预先 `Split`；每笔只调用一次原版 `LiquidVolume.MixWith(... Amount, UseTempSplit:false)`。source 只允许普通原版液体容器；target 允许普通容器或经过限制的 liquid-fueled cell，socketed cell 和带自定义/功能性 liquid handler 的对象不执行。
-- 每笔记录并核验 volume、composition、对象数、上下文、part/effect 和容器物理状态。失败停止整个 liquid 批次并恢复 snapshot；若无法证明恢复成功，本进程后续 liquid transfer 进入 `safe-paused`，需要重启游戏。
-- Safe Stack 排除 data disk、未识别 artifact、液体容器、普通容器、有 cell 的物品；它不直接改 Count，只调用原版 `CheckStack`。本体 `CheckStack` 自身仍可能 partial/non-conserving，mod 只检测后停批并报告，不手写回滚。liquid step 已 blocked 时本次 Tidy 不继续 stack。
+- 每笔在原版 collection veto 后重验必要 live state，并核验 volume/composition 结果。false、异常、veto、state drift 或后置不符时停止整个 liquid 批次、报告 `possible-partial` 并保留原版状态；不恢复字段、不手写逆事务、不锁死后续运行。
+- Safe Stack 排除 data disk、未识别 artifact、液体容器、普通容器、有 cell 的物品；它不直接改 Count，只调用原版 `CheckStack`。本体 `CheckStack` 自身仍可能 partial/non-conserving，mod 只检测后停批并报告，不手写回滚。因为液体对象已硬排除，liquid step blocked 后本次 Tidy 仍可独立运行 Safe Stack。
 - 旧拾取后自动触发已退役；手动按钮与默认关闭的 zone/rest toggle 从 v2 起存在、现由 settings v3 保留。事件调度将在 Batch 8 实现，当前 toggle 不会自行运行整理。
 
 ### 临时 `safe-paused`
 
 - Charge 的旧手写 cell replacement 已删除；当前执行单次原版 Replace Cell，不再固定 `safe-paused`。本体自身的 partial-failure 是公开限制，mod 只按最终 socket 报告并停止。
 - Important-target note preview/index/cleanup 保留；新 note 创建不可执行。
-- Liquid 只在某笔事务无法恢复后进入进程内 `safe-paused`；正常 common-liquid 路径可执行。Auto-dig 和 pickup 后同步批量拆解仍各自保持暂停。
+- Liquid 不再维护进程内恢复锁；正常 common-liquid 路径可执行，失败只停止当前批次并报告。Auto-dig 和 pickup 后同步批量拆解仍各自保持暂停。
 
-> 维护性说明：上述 liquid snapshot/rollback/process-lock 和 liquid-blocked 后跳过 Safe Stack 是 `9e65136` 当前源码行为。Batch 4B 计划改为原版风险等价的单次 `MixWith` + `possible-partial` + 首错停批，并让排除液体容器的 Safe Stack 独立报告；该变更尚未实施，详见 `Docs/MaintainabilityAudit.zh-CN.md`。
+> 维护性说明：`9e65136` 的 liquid snapshot/rollback/process-lock 已由 Batch 4B-2 前向替换为原版风险等价的单次 `MixWith` + `possible-partial` + 首错停批；Safe Stack 独立报告。详见 `Docs/MaintainabilityAudit.zh-CN.md`。
 - enabled 规则必须有唯一非空 ID、精确已知 action 和至少一个有效 item match constraint，否则整份规则配置 fail closed 并记录文件/规则位置。
 
 ### Charge / Unload 原版边界

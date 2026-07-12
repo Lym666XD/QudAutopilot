@@ -48,10 +48,11 @@ namespace QudAutopilot
         private static void Run(AutopilotSafetyContext context, string reason, bool showMessage)
         {
             AutopilotLiquidReport liquid = AutopilotLiquids.Run(context);
-            AutopilotSafeStackReport stack = liquid.Blocked ? null : AutopilotSafeStack.Run(context);
-            string stackSummary = stack == null
-                ? "skipped because the liquid step blocked"
-                : stack.Summary;
+            // Safe Stack excludes every LiquidVolume candidate, so it can report
+            // independently even when the liquid batch stops. Both children
+            // still share the same request-scoped settings/safety snapshot.
+            AutopilotSafeStackReport stack = AutopilotSafeStack.Run(context);
+            string stackSummary = stack.Summary;
 
             StringBuilder builder = new StringBuilder();
             builder.AppendLine("Tidy pack run");
@@ -60,10 +61,7 @@ namespace QudAutopilot
             builder.AppendLine("Safe stack summary: " + stackSummary);
             builder.AppendLine();
             builder.AppendLine(liquid.ToLogText());
-            if (stack != null)
-            {
-                builder.AppendLine(stack.ToLogText());
-            }
+            builder.AppendLine(stack.ToLogText());
             AutopilotLog.Info(builder.ToString());
 
             if (showMessage)

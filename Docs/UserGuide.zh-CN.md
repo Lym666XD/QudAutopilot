@@ -158,7 +158,7 @@ Batch 4A 的上述源码路径已实现，但价格、余额不足、异常中�
 
 - 空枪射击可触发反应式 reload。
 - Charge preview 仍会列出缺失/空/临界低电量设备和候选 cell。
-- `Run charge maintenance once` 与后台自动换 cell 已改为每次最多提交一个原版 Replace Cell action；不会由 mod 预拆 cell stack、直接写 socket 或额外消耗能量。只有最终 socket 确实装入所选 cell 才计为完成。
+- `Run charge maintenance once` 会按一次规划逐项提交；后台 Auto Charge 仍每回合最多一个原版 Replace Cell action。mod 不预拆 cell stack、不直接写 socket，也不额外消耗能量；最终 socket 必须装入有效、兼容且不是旧 cell 的 replacement 才计为完成。
 - 原版本体的 replacement 不是强原子事务：极端 veto/异常可能已经拆下旧 cell 却没有装入新 cell。遇到这种情况，Qud Autopilot 会停止并写明最终状态，不自动重试或手写复原。
 - 低电量阈值和“更换后至少增加多少百分点”可在 Equipment maintenance 菜单设置，范围 0–100%。
 - `Unload all` 只处理规则允许的 ammo/cell，默认跳过装备；为遵守一次一动作，每次点击最多卸载一个 ammo stack 或一个 cell，需要时可再次运行。
@@ -169,14 +169,14 @@ Batch 4A 的上述源码路径已实现，但价格、余额不足、异常中�
 `Run Tidy Pack once` 当前：
 
 1. 只整理 `water`、`blood`、`oil`、`honey`、`cider`、`acid` 六种纯液体；其他液体完全跳过，不出现在 transfer 计划中。
-2. 每笔 common-liquid transfer 只提交一次原版 `MixWith`，并检查体积、组成、对象数和容器上下文。普通容器可作 source/target；受限 liquid-fueled cell 只作 target，socketed 或功能性/自定义 liquid 对象不执行。
-3. 液体步骤成功或没有动作后，再对保守候选调用原版 Safe Stack。若液体事务 blocked，本次不会继续 stack；若回滚失败，后续 liquid transfer 在重启游戏前保持 `safe-paused`。
+2. 每笔 common-liquid transfer 只提交一次原版 `MixWith`，并观察必要体积、组成、持有关系和容器资格。普通原版容器可作 source/target；受限 liquid-fueled cell 只作 target，socketed 或功能性/自定义 liquid 对象不执行。
+3. 液体失败会首错停批并报告可能半提交，不手写恢复或锁死后续运行。Safe Stack 完全排除液体对象，因此仍会独立运行并单独报告。
 
 液体 preview 仍可使用，并会标明仅预览/仅目标的容器。Safe Stack 会跳过 data disk、未识别 artifact、液体容器、普通容器、有 cell 的物品；它不直接改 stack Count。
 
 上述 Batch 4 路径已通过编译和 40/40 静态/IL 断言，但尚未在游戏内完成 veto、事件、能量、原版 partial-failure 与 liquid fault-injection 矩阵；当前状态是 `implemented`，不是 gameplay `verified`。
 
-维护性复审已把当前 liquid 字段级 rollback/process-lock、重复 settings/safety 扫描和“Unload 每次只处理一个”列入 Batch 4B 前向简化。在源码真正修改前，本节上述文字仍描述当前实际行为；计划边界见 `Docs/MaintainabilityAudit.zh-CN.md`。
+Batch 4B-2 已删除 liquid 字段级 rollback/process-lock，并完成 Charge 逐项语义；Safe Stack/Unload 的剩余瘦身状态见 `Docs/MaintainabilityAudit.zh-CN.md`。
 
 旧的 `Auto tidy after Qud Autopilot pickup` 已退役。手动按钮保留，默认关闭的 `Auto tidy after zone change or rest` toggle 从 v2 起存在、现由 settings v3 保留；Batch 8 的 zone/rest 事件调度尚未实现，因此当前不会自动触发，也不会误用旧 pickup 值开启它。
 
