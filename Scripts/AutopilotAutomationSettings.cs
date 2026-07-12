@@ -86,9 +86,6 @@ namespace QudAutopilot
     internal sealed class AutopilotTidyAutomationSettings
     {
         public bool AutoTidyAfterZoneOrRest { get; set; } = false;
-
-        [JsonIgnore]
-        public bool AutoTidyAfterPickup { get; set; } = false;
     }
 
     internal sealed class AutopilotInfoAutomationSettings
@@ -482,8 +479,12 @@ namespace QudAutopilot
         public static void ToggleAutoTidyAfterZoneOrRest()
         {
             AutopilotAutomationSettingsFile settings = CreateEditableCopy();
-            settings.Tidy.AutoTidyAfterZoneOrRest = !settings.Tidy.AutoTidyAfterZoneOrRest;
-            Save(settings);
+            bool enabled = !settings.Tidy.AutoTidyAfterZoneOrRest;
+            settings.Tidy.AutoTidyAfterZoneOrRest = enabled;
+            if (Save(settings))
+            {
+                AutopilotTidyScheduler.OnAutoToggleChanged(enabled);
+            }
         }
 
         public static void ToggleHookVanillaAutoget()

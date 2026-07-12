@@ -66,6 +66,10 @@ Mass Psychometry 也不添加 Qud Autopilot object、part、effect、ability 或
 
 Batch 7 的 Watervine/blocked-path 过滤只改变运行时是否向原版 message queue 发出某条文本，不写物品/NPC/zone/存档属性。Blocked-path 的上一条 GameID/zone/text/turn 与 player/blocker 对象弱引用只存在于当前进程，不序列化；关闭总开关/子开关会清窗口，移除 mod 后 patch 与缓存一起消失。Watervine 判定只读 blueprint、runtime `SeenMessage`、原版 importance 和 `Brain`，不修改它们。
 
+Batch 8 的 zone/rest Tidy scheduler 只把上一 playable ZoneID、rest 会话与 pending reason 保存在当前进程的静态内存中，并按 live game 引用 + vanilla GameID 切换清空。它不添加 Qud Autopilot object、part、effect、ability、property、game system 或外部 pending/cooldown 文件；物理移除 mod 或退出进程后，未消费事件直接消失。默认关闭的自动 toggle 位于存档外 `automation_settings.json`，保留它不会让没有 mod 的存档依赖自定义类型。已经执行的 Tidy 只留下 Batch 4B 原版形态液体/堆叠结果，其卸载语义与手动 Tidy 相同。Busy AutoAct、非 playable 上下文或 safety/settings 拒绝会消费并跳过，不会在禁用/重新启用 mod 后补跑。
+
+Batch 8 当前只有 59/59 隔离/源码边界、全 Scripts 编译与旧 harness 回归证据。游戏没有启动；禁用 toggle、禁用 mod、物理移除 mod、保存/重载与回访旧 zone 的真实卸载矩阵仍 `not verified`。
+
 外部 log dedup 只写 `Local/QudAutopilot/logs/QudAutopilot.log` 与可选 `Player.log` mirror，这些不是存档数据。禁用/卸载 mod 不会删除外部日志；如不再需要，可在完成读档回归后按上文手动删除 Local 目录。Batch 7 只有 56/56 隔离/源码边界与全 Scripts 编译证据；真实禁用/物理移除、Workshop 共存和长时运行仍未验证。
 
 如果你手动打开过 `Record important target journal notes`，它会写原版 map note。卸载前建议：

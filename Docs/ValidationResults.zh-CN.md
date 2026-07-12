@@ -439,3 +439,35 @@ External logger：
 | Batch 7 总计 | **56/56 pass** |
 
 Workshop `3395456880` 自己默认启用的 pass-by 选项会通过全局 `Terse` 隐藏整类消息；单独测试 Qud Autopilot exact-Watervine 路径前需先关闭该选项。尚缺真实 pass-by/blocked/collision/world-map UI、Workshop 单独/共存、`Player.log` patch 加载证据，以及长时日志体积、分配和帧时基线。
+
+## Batch 8 Zone/Rest Tidy Scheduler
+
+状态：2026-07-12 完成隔离/源码边界实现；`Tools/Batch8Harness` 59/59，全部 `Scripts/*.cs` 对当前 Caves of Qud Managed 引用以 C# 9 warnings-as-errors 手动编译通过，全部旧 harness 回归通过。未启动 Caves of Qud，不标记 gameplay 或卸载 `verified`。
+
+用户与迁移边界：
+
+- `Run Tidy Pack once` 手动入口继续存在且不读自动 toggle。单一 `AutoTidyAfterZoneOrRest` 设置默认 false，同时控制 zone/rest 入队与消费。
+- Pickup finalization 不再引用 Tidy，生产 settings/router 不再有 `AutoTidyAfterPickup` 运行时符号。Repository 仍严格接受 v1 raw `autoTidyAfterPickup` 迁移输入，但 v1 无论旧值如何都将新 toggle 设为 false。
+- Toggle 在事件入队、rest 开始/结束、PlayerTurn 消费与 request snapshot 复查；保存成功的 toggle-off 主动清 pending 和当前 rest 资格。关闭期间的事件不会在重新开启后回放。
+
+Zone/rest 与中断：
+
+- Zone callback 只比较 `ZoneManager.SetActiveZone(Zone)` 前后的 playable ZoneID。初次 load/setup、同 ZoneID 对象重建、world map 本身与 local→world→同 local 不触发；local ID 变化或 world→不同上一 local ID 可排队。Callback 本身不修改 inventory。
+- Rest 仅识别 AutoAct `r`、`r+`、`z`，并要求该会话内玩家至少一次 `PassTurn`。正常完成或此后手动取消都会排队；普通 Wait/Wait N/Make Camp、NPC PassTurn 或会话前 PassTurn 不计入。
+- `CheckHostileInterrupt=true`、两个明确 threat/hostile Interrupt overload，以及休息中玩家成功 `ProcessTakeDamage` 且正数 `Damage.Amount`，会删除 rest reason。普通/手动 Interrupt、零伤害、失败伤害事务或他人受伤不误删。独立 zone reason 在 rest 取消后仍保留。
+
+消费与 footprint：
+
+- Zone/rest reason 可合并成一次请求。下一 `XRLCore.PlayerTurn` 在任何 Tidy 调用前清 pending，只在 playable zone 且 `AutoAct.Setting` 空闲时尝试一次。若 AutoAct 忙、当前 zone 不 playable、settings/safety gate 拒绝或发生异常，当次被消费并跳过，之后不补跑。
+- Scheduler 只保存静态进程状态，绑定 live `XRLGame` 引用 + vanilla GameID；换引用或 GameID 整体重置。它不添加 object/part/effect/ability/property/object ID，不写外部 cooldown/pending 文件。
+
+| 隔离检查 | 结果 |
+|---|---|
+| playable ZoneID baseline/world/rebuild/travel、game/GameID reset | pass |
+| `r`/`r+`/`z` + player PassTurn、manual cancel、Wait/NPC 负例 | pass |
+| hostile/threat/positive-damage cancellation、zone/rest reason merge | pass |
+| toggle queue/consume/off cleanup、non-playable/busy AutoAct no-retry | pass |
+| manual/pickup/migration/process-only source boundaries | pass |
+| Batch 8 总计 | **59/59 pass** |
+
+尚缺真实 local 换区/上下楼/传送/world map/读档，三种 Rest 与手动取消，敌人/伤害/燃烧/持续伤害中断，busy AutoAct 调度顺序，真实 liquid/stack 结果、热路径开销，以及禁用/物理卸载后读档证据。

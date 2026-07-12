@@ -160,6 +160,14 @@ Batch 4B 是一个伞形验收名称，不得压成一个大提交。
 - Watervine 除 exact blueprint 外，还要求无 runtime `SeenMessage`、原版 `IsImportant()==false`、无 `Brain`；异常 fail-open。Blocked-path 用 GameID/zone/player/blocker/text 和从最后显示行起算的 3-turn 窗口，对象引用在 process-only cache 中使用 `WeakReference`，避免为降噪强持有旧存档对象。IL 失配原样 fail-open，thread context 用 finalizer 恢复。
 - External logger 不再为 exact duplicate 先构造复合 suppression key。连续同 level/message 在 timestamp formatting、临时 `List`、Recent/file/Unity 前增计数并返回；只在后续不同行需要可观察 summary 时做这些工作。`[ThreadStatic]` 只防同线程递归，共享状态仍由单一 `Gate` 保护，没有为少分配牺牲并发顺序。
 
+### Batch 8 Tidy 调度前向收口
+
+- 状态：`implemented`；Batch 8 harness 59/59、全 Scripts C# 9 warnings-as-errors 编译与所有旧 harness 回归通过。没有启动游戏，不把状态机断言当作 gameplay/性能证据。
+- 删除 pickup-finalization Tidy 调用与 `AutoTidyAfterPickup` 运行时别名，不再每个 pickup 批次启动 Liquids + Safe Stack。手动入口保持独立，仅新增一个默认关闭的 zone/rest toggle；v1 raw pickup 字段只作迁移输入且不开启新设置。
+- Zone 只在真实 playable ZoneID 变化时排队，Rest 只在 `r`/`r+`/`z` 会话内玩家真实 `PassTurn` 后排队。对全局高频 `GameObject.PassTurn` postfix 先在 lock 外过滤 NPC 和非 rest 流量，避免将调度锁加到所有对象回合上。
+- 中断没有将所有无参 `AutoAct.Interrupt()` 粗暴归类为威胁；只监听明确 hostile/threat 路径和成功正伤害，从而保留“运行一回合后手动取消也算休息后”的产品语义。
+- Pending 为小型 process-only 状态机，按 live game 引用 + GameID 重置。PlayerTurn 在任何 Tidy 调用前清 pending；非 playable、busy AutoAct、settings/safety gate 或异常都一次性跳过，不需要 cooldown、retry queue、外部 state 或持久对象。
+
 ## 非目标
 
 - 不回到 mod 安装目录作为可变配置源。
@@ -171,5 +179,5 @@ Batch 4B 是一个伞形验收名称，不得压成一个大提交。
 ## 建议验收顺序
 
 1. M-01/M-04 已在 Batch 4B-0 完成；M-02/request snapshot 已在 4B-1 完成；liquid、Charge、Safe Stack、Unload 已在 4B-2 完成静态验证；M-03 已在 4B-3 完成隔离验证。
-2. Batch 5 marker/Zone Trade/observation/journal、Batch 6 Wiki/Psychometry 和 Batch 7 精确消息/外部 logger 已完成静态收口；下一个实施批次是 Batch 8 zone/rest Tidy 调度。
-3. 按 `TestPlan.zh-CN.md` 运行 config migration、settings/request snapshot、Batch 5–7 disposable-save、Sundries/Workshop `3395456880` 共存、长时性能与卸载矩阵；静态 harness 不替代 gameplay 证据。
+2. Batch 5 marker/Zone Trade/observation/journal、Batch 6 Wiki/Psychometry、Batch 7 精确消息/外部 logger 和 Batch 8 zone/rest Tidy 调度已完成静态收口；下一实施批次是 Batch 8A Auto-dig 原版回退。
+3. 按 `TestPlan.zh-CN.md` 运行 config migration、settings/request snapshot、Batch 5–8 disposable-save、Sundries/Workshop `3395456880` 共存、长时性能与卸载矩阵；静态 harness 不替代 gameplay 证据。

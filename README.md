@@ -13,7 +13,7 @@ Qud Autopilot consolidates common QoL automation into one menu:
 - Trade UI helpers that select candidates but never confirm the trade, plus an optional empty-trade-conversation filter.
 - Optional modern-TradeScreen `Repair all` / `Recharge all`: preview first, then follow the same vanilla eligibility, payment, event, charge, and stack chains sequentially. Hidden inventory, natural body objects, implanted cybernetics, and rare liquids are outside its scope.
 - Equipment maintenance: reload, one vanilla cell-replacement action per trigger, and rule-filtered ammo/cell unload.
-- Tidy Pack: six common pure liquids only, using one vanilla `MixWith` per transfer plus conservative vanilla `CheckStack` restacking. Unsupported liquids are ignored.
+- Tidy Pack: six common pure liquids only, using one vanilla `MixWith` per transfer plus conservative vanilla `CheckStack` restacking. Unsupported liquids are ignored. The manual action remains available; one default-off setting can schedule a single run after a real playable-zone change or an eligible rest session.
 - Local blueprint/XML item panel and item action, with a master switch and a default-off unidentified-item spoiler switch. Action creation, command handling, and final rendering each revalidate disclosure; Structured Preview and nested objects follow the same policy.
 - Importance markers for unread books, unlearned data disks, low cells, merchants, legendary/ritual NPCs, quest/trainer/restock signals.
 - Optional journal notes for important targets and current location.
@@ -39,6 +39,8 @@ Batch 5 markers, Zone Trade, and journal observation are implemented and pass 50
 Batch 6 Local Wiki/Psychometry is implemented and passes 66/66 isolated/source-boundary assertions. Unidentified disclosure is fail-closed unless the explicit spoiler switch is on, and Mass Psychometry is reachable only through the player's vanilla ability command. Modern/classic inventory return behavior, real Reality Distortion and ability behavior, Sundries coexistence, recipe save persistence, and uninstall behavior remain unverified in game.
 
 Batch 7 message filtering/logger work is implemented and passes 56/56 isolated/source-boundary assertions, with all production scripts compiling against the current game assemblies. It removes global `Terse` toggling and the ineffective liquid patch, hides only exact ordinary Watervine objects without runtime seen/important/creature signals, patches the unique ordinary ground-blocked message call, keeps its process cache weak, and returns from exact external-log duplicates before formatting/allocation/file work. Caves of Qud was not launched; real UI/gameplay, Workshop coexistence, and long-session performance remain unverified.
+
+Batch 8 zone/rest Tidy scheduling is implemented and passes 59/59 isolated/source-boundary assertions, with all production scripts compiling against the current game assemblies. Its one menu toggle remains default-off and does not affect the manual action. Real playable ZoneID changes and `r`/`r+`/`z` sessions with at least one player `PassTurn` can enqueue one process-only request; manual rest cancellation counts, while hostile/threat interrupts and successful positive player damage remove the rest reason. Pending work is consumed once at the next player turn before automation and is never retried; a busy AutoAct boundary consumes and skips it instead of replaying it later. Caves of Qud was not launched, so real zone transitions, rest UI, interruption ordering, inventory results, and uninstall behavior remain unverified.
 
 ## Design Rule
 
@@ -94,7 +96,6 @@ Release hygiene:
 
 ## Next Work
 
-1. Implement the Batch 8 zone/rest Tidy trigger while preserving the manual action and default-off toggle.
-2. Validate the completed Batch 5–7 marker, journal, Wiki, Psychometry, message-filter, Workshop-coexistence, and performance paths in disposable saves alongside the existing configuration, pickup, inventory, and trade matrices.
-3. Implement the Batch 8A vanilla auto-equip/next-bump Auto-dig fallback.
-4. Complete disposable-save and physical-uninstall regression matrices before release-candidate status.
+1. Validate the completed Batch 5–8 marker, journal, Wiki, Psychometry, message-filter, Tidy, Workshop-coexistence, and performance paths in disposable saves alongside the existing configuration, pickup, inventory, and trade matrices.
+2. Implement the Batch 8A vanilla auto-equip/next-bump Auto-dig fallback.
+3. Complete disposable-save and physical-uninstall regression matrices before release-candidate status.

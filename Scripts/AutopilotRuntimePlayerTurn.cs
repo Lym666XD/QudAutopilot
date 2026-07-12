@@ -9,6 +9,7 @@ namespace QudAutopilot
     internal static class AutopilotRuntimePlayerTurnPatch
     {
         private static string _lastFailure;
+        private static string _lastTidyFailure;
 
         [HarmonyPrefix]
         [HarmonyPriority(Priority.First)]
@@ -28,6 +29,19 @@ namespace QudAutopilot
                 AutopilotRuntimeFailureBoundary.ReportOnce(
                     ref _lastFailure,
                     "Reactive player-turn preparation",
+                    exception);
+            }
+
+            try
+            {
+                AutopilotTidyScheduler.OnPlayerTurn(The.Player);
+                _lastTidyFailure = null;
+            }
+            catch (Exception exception)
+            {
+                AutopilotRuntimeFailureBoundary.ReportOnce(
+                    ref _lastTidyFailure,
+                    "Scheduled Tidy player-turn consumption",
                     exception);
             }
         }

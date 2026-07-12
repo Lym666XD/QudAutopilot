@@ -129,7 +129,7 @@
 | Unload | 玩家直接背包和规则明确允许的装备 | `unload` | 固定候选快照后逐项执行；ammo 走原版 inventory action，cell 走原版 `AttemptRemoveCell` 子事务。普通 stale 跳过，首错停批。 |
 | 液体整理 | 玩家直接背包和装备 | `liquids.json` | 只为当前由原版注册的六种 common 纯液体建立 transfer；每笔一次原版 `MixWith`，失败报告 possible-partial 并首错停批，无字段回滚或进程锁。 |
 | Safe Stack | 玩家直接背包 | 无 | 每个重新验证的 source 最多一次原版 `CheckStack`；逐次核对总单位和 stack reduction。 |
-| Tidy Pack | 玩家直接背包和装备 | liquids + safe stack | 先执行受限 common-liquid 事务；随后独立运行排除所有液体对象的原版 restacking，两步分别报告。 |
+| Tidy Pack | 玩家直接背包和装备 | liquids + safe stack | 手动入口始终可用；默认关闭的单一 toggle 可由真实 playable ZoneID 变化或有效 `r`/`r+`/`z` 休息排队。下一 PlayerTurn 单次消费后，先执行受限 common-liquid 事务，再独立运行排除所有液体对象的原版 restacking。 |
 | Local Wiki / Structured Preview | 当前 action target、picker target 或 preview target | 总开关 + 默认关闭的未鉴定 spoiler toggle | action creation、handler 和 final renderer 三层重验；未鉴定 root 和 nested object 脱敏，显式授权时标记 `[SPOILER]`。 |
 | Mass Psychometry | 玩家可见的直接背包 | actor-specific 原版 action + epistemic/Sifrah/复杂度/exact recipe 语义 | 只从原版 ability command 进入；预飞 N→首次确认→恰一次原版 Activate→重新规划→集合变化才二次确认→逐项重验并提交原版 recipe state。 |
 
@@ -169,7 +169,13 @@
 - 调用方不预先 `Split`；每笔只调用一次原版 `LiquidVolume.MixWith(... Amount, UseTempSplit:false)`。source 只允许普通原版液体容器；target 允许普通容器或经过限制的 liquid-fueled cell，socketed cell 和带自定义/功能性 liquid handler 的对象不执行。
 - 每笔在原版 collection veto 后重验必要 live state，并核验 volume/composition 结果。false、异常、veto、state drift 或后置不符时停止整个 liquid 批次、报告 `possible-partial` 并保留原版状态；不恢复字段、不手写逆事务、不锁死后续运行。
 - Safe Stack 排除 data disk、未识别 artifact、液体容器、普通容器、有 cell 的物品；它不直接改 Count，只调用原版 `CheckStack`。本体 `CheckStack` 自身仍可能 partial/non-conserving，mod 只检测后停批并报告，不手写回滚。因为液体对象已硬排除，liquid step blocked 后本次 Tidy 仍可独立运行 Safe Stack。
-- 旧拾取后自动触发已退役；手动按钮与默认关闭的 zone/rest toggle 从 v2 起存在、现由 settings v3 保留。事件调度将在 Batch 8 实现，当前 toggle 不会自行运行整理。
+- 旧拾取后自动触发已退役；pickup finalization 不再引用 Tidy，`AutoTidyAfterPickup` 运行时符号已删除。v1 raw `autoTidyAfterPickup` 只作严格 schema/迁移输入，旧 true 明确迁移为新 toggle false。
+- 手动 `Run Tidy Pack once` 不读自动 toggle。自动调度只读一个默认关闭的 settings v3 `AutoTidyAfterZoneOrRest`，在事件入队、rest 会话起止、toggle-off 清理、PlayerTurn 消费和 Tidy request snapshot 复查。关闭期间发生的事件不能在重新开启后重放。
+- Zone 信号来自 `ZoneManager.SetActiveZone(Zone)` 的前/后 Zone，只比较 playable `ZoneID`。第一个 live player turn 之前只建立基线；同 ID object rebuild/re-activation 不触发，world map 不是 playable trigger，但 world map 回到与上一 local ID 不同的 zone 可入队。Zone postfix 只写进程内 pending，不在换区栈中修改 inventory。
+- Rest 会话仅识别 exact AutoAct setting `r`、`r+`、`z`；玩家必须在会话内完成至少一次 `GameObject.PassTurn`。正常结束或此后手动取消都会入队；非玩家 PassTurn、会话前 PassTurn、普通 Wait/Wait N/Make Camp 都不算。全局 PassTurn postfix 先在 lock 外排除 NPC 和非 rest 流量。
+- `AutoAct.CheckHostileInterrupt`、两个明确 threat/hostile `AutoAct.Interrupt` overload，以及休息中玩家成功 `ProcessTakeDamage` 且 `Damage.Amount > 0`，会删除 rest reason。零伤害、失败的伤害事务、他人受伤与普通/手动 Interrupt 不误删。若同时有独立 zone reason，威胁只移除 rest reason。
+- Zone/rest reason 在进程内合并；下一 `XRLCore.PlayerTurn` 在任何可失败自动化调用前清除 pending，最多尝试一次。只在 playable 且 `AutoAct.Setting` 为空时提交；如果该消费边界 AutoAct 忙，当次直接跳过。非 playable 上下文、busy AutoAct、settings/safety gate、异常或无实际变化都不会进入之后回合重试。静态状态绑定 live `XRLGame` 引用 + vanilla GameID，任一变化都整体重置；不写存档或外部 cooldown/state 文件。
+- Batch 8 harness 59/59 覆盖上述状态机与源码边界，全 Scripts 手动 C# 9 warnings-as-errors 编译通过；所有旧 harness 回归通过。没有启动游戏；真实 Harmony 调用顺序、zone/rest UI、中断、inventory 事务和长时热路径仍 `not verified`。
 
 ### Local Wiki / Structured Preview 披露边界
 

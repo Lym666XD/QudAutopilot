@@ -43,7 +43,7 @@
 | 自动拆解 | `implemented`，需要继续实测 | 手动预览/执行、最高 bit tier、玩家制作物保护、scrap key 归一保留；pickup 后同步批量触发因动作预算暂时 `safe-paused`。 |
 | 自动交易/商人服务 | `implemented`，Batch 4A 静态验证通过、游戏内待验证 | Trade UI 选择卖出/买入、Zone Trade 安全浏览且不自动确认 `Offer`；可选空交易入口过滤与现代 TradeScreen 批量维修/充能默认关闭，按原版链逐项提交。 |
 | 装备维护 | `implemented`；4B-2 Charge/Unload 完成，游戏内待验证 | reload 保留；Charge 手动逐项、Auto 每回合一个，采用最小 socket 观察和首错停批。Unload 固定候选快照后逐项调用原版 ammo/cell 事务，普通 stale 跳过，失败保留此前结果并报告 partial。 |
-| 液体/Tidy Pack | `implemented`；4B-2 Liquid/Tidy 完成，游戏内待验证 | 只处理当前由原版注册的六种 common 纯液体；每笔一次 `MixWith`，无字段 rollback/process lock，失败首错停批。Safe Stack 排除所有液体对象并独立报告。手动按钮保留，zone/rest 调度待 Batch 8。 |
+| 液体/Tidy Pack | Batch 8 `implemented`；59/59 隔离证据，游戏内待验证 | 只处理当前由原版注册的六种 common 纯液体；每笔一次 `MixWith`，Safe Stack 独立报告。手动按钮保留；单一默认关闭 toggle 已接入真实 playable zone 变化与经过玩家 `PassTurn` 的 `r`/`r+`/`z` 休息，威胁中断不补跑；消费时 AutoAct 忙也一次性跳过。 |
 | 本地信息/Wiki | Batch 6 `implemented`，游戏内待验证 | 总开关 + 默认关闭 spoiler toggle；共享 disclosure gate 覆盖 action、handler、final renderer、Structured Preview 与 nested object，脱敏或显式 `[SPOILER]`；item action 不新增持久属性。 |
 | Importance markers | Batch 5 `implemented`，游戏内待验证 | 纯 display 使用共享可靠 vanilla signals；merchant/restocks/ritual/trainer/active quest/quest-giver 已去除名称与宽泛 part 猜测。 |
 | Journal note | Batch 5 `implemented`；默认关闭，游戏内待验证 | important-target observation 已移出 display；两类 vanilla note 都有自动 toggle、手动入口、跨 GameID transient reset 与 prefix cleanup。 |
@@ -54,11 +54,9 @@
 
 ## 近期开发顺序
 
-1. Batch 8：按已确认策略在真实 zone change 与至少运行一回合的 `r`/`r+`/`z` 休息后排队 Tidy；敌对打断清 pending。
+1. 在 disposable save 验证 Batch 3–8，新增 Tidy 的本地换区/上下楼/传送/world map 往返、三种 Rest、手动取消、威胁中断和无重放矩阵；同时继续 Wiki、Psychometry、Watervine/blocked-path 与 Workshop 共存验证。
 
-2. 在 disposable save 验证 Batch 3–7，特别是 Wiki modern/classic/context、Psychometry/RD/Sundries/save、Watervine/blocked-path 真实 UI 与 Workshop `3395456880` 共存；补做长时日志体积/性能 trace。
-
-3. Batch 8A：优先用原版自动装备工具；第一次 bump 只装备，下一次 bump 再由 vanilla 挖掘，不安全的 contextual attack 保持关闭。
+2. Batch 8A：优先用原版自动装备工具；第一次 bump 只装备，下一次 bump 再由 vanilla 挖掘，不安全的 contextual attack 保持关闭。
 
 ## 暂不做
 

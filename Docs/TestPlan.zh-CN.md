@@ -224,6 +224,16 @@ Batch 4 的 40/40 与 Batch 4A 的 38/38 仍是对当时实现的真实历史证
 - External logger 仍只折叠符合资格的 exact 连续 short Info/Debug；Warn/Error/exception/force/多行/过长行不折叠。Exact duplicate 在 timestamp `FormatLine`、composite-key/临时 `List`、Recent/file/Unity 写入前返回，下一不同行按 Unity、Recent 和 file 一致顺序先 flush summary 再写新行。`Clear`/`StartSession`、cross-level、reentrant 和并发 writer 也在隔离 harness 覆盖。
 - 仍需实机：分别在两个 filter off/on 下穿过普通 Watervine 与 Gnawed/Chiliad/Bloody 变体；持续撞同/不同 blocker、换 zone/切档/碰撞/world map；检查 `Player.log` 无 transpiler 失败。Workshop `3395456880` 单独/共存时，测试 Qud Autopilot 精确 pass-by 过滤前必须关闭该 mod 默认开启的全局 pass-by 选项。另记录长时日志体积、分配/帧时与并发顺序。上述 UI/gameplay/Workshop/性能证据均为 `not verified`。
 
+### 4.14 Batch 8 zone/rest Tidy 隔离证据（2026-07-12）
+
+- `Tools/Batch8Harness` **59/59 pass**；全部 `Scripts/*.cs` 已使用当前 Caves of Qud Managed 引用以 C# 9 warnings-as-errors 手动编译通过，全部旧 harness 也完成回归通过。没有启动 Caves of Qud，所以本节不标 gameplay `verified`。
+- Zone 状态机覆盖：首次 playable 观察/首个 live PlayerTurn 只建基线；同对象、同 ZoneID 重建、进入 world map、local→world→同 local 均不触发；local→local 及 world→与上一 local ID 不同的 zone 只排队一次。换 game 引用、换 GameID 或原对象内 GameID 改变均清 process-only state。
+- Rest 状态机覆盖 exact `r`/`r+`/`z`、`r`→`r+` 同会话，以及 Wait/Wait N/ongoing/null 负例。只有会话内的玩家 `PassTurn` 会建立资格；NPC PassTurn、会话前 PassTurn 或未过一回合的取消不触发。至少一回合后的正常完成或手动取消均在下一 PlayerTurn 请求一次。
+- 中断覆盖 explicit threat cancellation、`IsThreat` Interrupt、object/hostile Interrupt、`CheckHostileInterrupt=true`，以及玩家成功 `ProcessTakeDamage` 且 `Damage.Amount > 0`；普通/手动 Interrupt、non-threat object、hostile check false、零伤害、失败伤害事务和他人受伤不误删。威胁只删 rest reason，不删同时存在的独立 zone reason；zone + rest 正常合并为一次 Tidy request。
+- Toggle 覆盖事件入队、rest 开始/结束和 PlayerTurn 消费三个时点。关闭时事件不入队；休息开始时关闭或休息期间/结束时关闭均不能重新开启后回放；保存成功的 toggle-off 还会主动清既有 pending。非 playable 或 busy AutoAct 消费也是一次性放弃，不会回到 local zone/等到 AutoAct 空闲后补跑。
+- 源码边界确认手动入口不依赖自动 toggle，pickup/pickup-entry 不再引用 Tidy，生产 settings/router 不再暴露 `AutoTidyAfterPickup`，但 repository 仍严格验证 v1 raw `autoTidyAfterPickup` 且 v1 迁移将新 toggle 置 false。PassTurn postfix 在加锁前跳过 NPC/非 rest 流量；pending 在任何 Tidy 调用前清除；scheduler 不添加 part/effect/ability/property/object ID。
+- 实机仍需：在 toggle off/on 两组下覆盖本地换区、上下楼、传送、world map 往返、读档/切档/同 zone 重建；三种 Rest 正常结束与手动取消；敌人出现、实际受伤/燃烧/持续伤害、普通 Wait/Make Camp；zone/rest 同时 pending、在入队后关开关、busy AutoAct 边界必须跳过且空闲后不补跑、settings/safety 拒绝及 Tidy partial-failure。记录每个逻辑事件的 Tidy/log 次数、背包结果、回合消耗和 `Player.log` patch 载入状态。
+
 ## 5. P1 永久回归矩阵
 
 | 测试 ID | 最小场景与通过条件 | 当前证据 |
@@ -235,7 +245,7 @@ Batch 4 的 40/40 与 Batch 4A 的 38/38 仍是对当时实现的真实历史证
 | `marker_signal_matrix` | merchant、restocks、trainer、ritual、active quest、quest-giver 分别准备正负例；没有可靠信号时不猜测，显示路径不写对象状态，且任何 preview/scan/display 不得通过惰性 `GameObject.ID` getter 分配对象 ID。Trainer override 与 quest step key 必须 raw/exact，不 trim、不把 missing 当 unfinished。 | Batch 5 harness **50/50**：覆盖 ID、merchant/restocker/ritual、trainer preload/property/NoSell/xTag/WaterRitualRecord/faction-alt、quest giver state、真实 active step/missing/raw key 与 display/Zone Trade/observation source gates。真实对象和 gameplay 矩阵仍 `not verified`。 |
 | `footprint_loaded_scope` | 检查 blueprint、递归库存、journal 前缀、当前 zone 和 loaded systems；报告明确列出 unloaded zone 等未覆盖范围。 | `not verified` |
 | `protected_storage_retired` | 旧 true 状态被安全关闭，运行时不再创建新文件或 hook 行为；需要的兼容清理入口仍可用。 | 静态检查 pass：活跃实现/路径/hook 已移除，v2 不含该设置；旧存档/配置游戏内回归仍 `not verified`。 |
-| `tidy_event_trigger` | 手动按钮始终存在；默认关闭 toggle；真实换区及 `r`/`r+`/`z` 完成或手动取消后各触发一次；普通 Wait/Make Camp/读档/同 zone 不触发；敌对打断清 pending。 | `not verified` |
+| `tidy_event_trigger` | 手动按钮始终存在且不受默认关闭 toggle 影响；真实 playable ZoneID 改变及至少经过玩家一次 PassTurn 的 `r`/`r+`/`z` 完成/手动取消后各最多触发一次。普通 Wait/Make Camp/读档/同 ID/world-map 本身不触发；威胁/hostile/成功正伤害删 rest reason；关闭期间、非 playable 或 busy AutoAct 消费、settings/safety 拒绝与异常不延迟补跑；切换 live game 引用或 GameID 清全部进程状态。 | Batch 8 harness **59/59 pass** 覆盖状态机/源码边界，全 Scripts 手动编译通过且旧 harness 回归通过；真实 zone/rest/Harmony 顺序/inventory/卸载仍 `not verified`。 |
 | `autodig_vanilla_fallback` | 背包工具通过原版装备事务处理：第一次 bump 只装备并只耗一次动作，下一次 bump 走完整 vanilla Digging/Drill/Combat；不自动换回武器。 | `not verified` |
 | `autodig_context_spike` | 仅在实验 gate 开启时测试 readiness、charge、EMP、损坏、能量、异常清理、装备槽和卸载；若无法满足则状态为 `deferred` 或回退，不用伪造 pass。 | `not verified` |
 

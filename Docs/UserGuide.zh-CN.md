@@ -184,7 +184,7 @@ Batch 4A 的上述源码路径已实现，但价格、余额不足、异常中�
 
 ### Tidy Pack
 
-`Run Tidy Pack once` 当前：
+`Run Tidy Pack once` 手动按钮始终保留，不受自动开关影响。每次运行：
 
 1. 只整理 `water`、`blood`、`oil`、`honey`、`cider`、`acid` 六种纯液体；其他液体完全跳过，不出现在 transfer 计划中。
 2. 每笔 common-liquid transfer 只提交一次原版 `MixWith`，并观察必要体积、组成、持有关系和容器资格。普通原版容器可作 source/target；受限 liquid-fueled cell 只作 target，socketed 或功能性/自定义 liquid 对象不执行。
@@ -196,7 +196,14 @@ Batch 4A 的上述源码路径已实现，但价格、余额不足、异常中�
 
 Batch 4B-2 已删除 liquid 字段级 rollback/process-lock，并完成 Charge、Safe Stack、Unload 的原版风险等价逐项语义；真实游戏事件与半提交矩阵仍待验证，详见 `Docs/MaintainabilityAudit.zh-CN.md`。
 
-旧的 `Auto tidy after Qud Autopilot pickup` 已退役。手动按钮保留，默认关闭的 `Auto tidy after zone change or rest` toggle 从 v2 起存在、现由 settings v3 保留；Batch 8 的 zone/rest 事件调度尚未实现，因此当前不会自动触发，也不会误用旧 pickup 值开启它。
+`Auto tidy after zone change or rest` 是一个同时控制两种自动事件的 toggle，默认关闭：
+
+- Zone：只有初次进入游戏后的真实 playable ZoneID 改变才排队。读档建立初始基线、同 ZoneID 重建/重新激活、进入 world map 本身都不触发；从 world map 回到与上一个本地 ZoneID 不同的区域可触发，回到同 ID 不触发。
+- Rest：只认 AutoAct `r`（自身痊愈）、`r+`（队伍痊愈）、`z`（到早晨）。必须在该休息会话中至少观察到玩家一次 `PassTurn`；之后正常结束或手动取消都算“休息后”。普通 Wait、Wait N 和 Make Camp 不算。
+- 敌对检查、标记为 threat/hostile 的中断，或休息中玩家成功承受正数伤害，会取消本次 rest reason；不会在战斗后补跑。普通手动取消不被误判为威胁。
+- Zone/rest 回调只排队，不在换区或 AutoAct setter 内修改背包。下一个 PlayerTurn 先消费 pending，再最多尝试一次；zone 与 rest 同时到来时合并成一次。只有 playable 且 AutoAct 已空闲的边界才运行；若该 PlayerTurn 仍有其他 AutoAct，事件会被消费并跳过，不等待空闲后补跑。开关关闭、非 playable 上下文、settings/safety gate 拒绝或异常后也都不会延迟重试。
+
+旧的 `Auto tidy after Qud Autopilot pickup` 已从运行时移除，pickup 和 autoexplore prep 不会触发 Tidy。v1 raw 字段仅为严格迁移保留，旧 true 不会开启新 toggle。Batch 8 隔离/源码边界 harness 为 59/59，全 Scripts 手动编译通过；游戏未启动，真实换区、休息 UI、中断顺序和 inventory 结果仍是 `not verified`。
 
 ### 本地 XML / Wiki
 

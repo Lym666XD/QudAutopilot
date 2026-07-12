@@ -161,6 +161,13 @@ namespace UnityEngine
 
 namespace QudAutopilot
 {
+    internal static class AutopilotTidyScheduler
+    {
+        public static void OnAutoToggleChanged(bool enabled)
+        {
+        }
+    }
+
     internal static class AutopilotConfigMigration
     {
         public static bool CanInitializeDefault(string path)

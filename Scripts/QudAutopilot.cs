@@ -190,7 +190,6 @@ namespace QudAutopilot
         public static int AutoexploreIgnoreDistantHostileRange => AutopilotAutomationSettings.Current.Explore.AutoexploreIgnoreDistantHostileRange;
         public static bool IsAutoChargeMaintenance => IsEnabled && AutopilotAutomationSettings.Current.Equipment.AutoChargeMaintenance;
         public static bool IsReactiveCellReplacement => IsEnabled && AutopilotAutomationSettings.Current.Equipment.ReactiveCellReplacement;
-        public static bool IsAutoTidyAfterPickup => false;
         public static bool IsAutoTidyAfterZoneOrRest => IsEnabled && AutopilotAutomationSettings.Current.Tidy.AutoTidyAfterZoneOrRest;
 
         private static int GetIntOption(string id, int defaultValue)

@@ -623,10 +623,10 @@ namespace QudAutopilot
                 }
 
                 // Each notification is emitted at most once and carries the real
-                // partial count.  The disassembly trigger is independently
-                // safe-paused until it has its own single-step action scheduler.
+                // partial count. The disassembly trigger is independently
+                // safe-paused. Tidy no longer runs from pickup finalization; its
+                // optional scheduler owns only real zone/rest completion signals.
                 AutopilotDisassembleTrigger.TryRunAfterPickup(Actor, Source, picked);
-                AutopilotTidyPack.TryRunAfterPickup(Actor, Source, picked);
             }
             catch (Exception exception)
             {

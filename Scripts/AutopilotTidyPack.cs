@@ -21,28 +21,27 @@ namespace QudAutopilot
             Run(context, "manual menu", showMessage: true);
         }
 
-        public static void TryRunAfterPickup(GameObject actor, string source, int pickedUp)
+        public static void TryRunScheduled(GameObject actor, string reason)
         {
-            if (pickedUp <= 0)
-            {
-                return;
-            }
-
             AutopilotSafetyContext context = AutopilotSafetyContext.Capture(
                 actor,
                 AutopilotFeature.TidyPack,
                 execute: true,
-                settingsFeatureEnabled: settings => settings.Tidy.AutoTidyAfterPickup);
+                settingsFeatureEnabled: settings =>
+                    settings.Tidy.AutoTidyAfterZoneOrRest);
             if (context.Blocked)
             {
-                if (context.Safety != null && !context.Safety.Safe)
-                {
-                    AutopilotLog.Info("Auto tidy pack after " + source + " skipped by safety mode: " + context.BlockReason);
-                }
+                AutopilotLog.Info(
+                    "Scheduled tidy pack skipped without retry ("
+                    + (reason ?? "unknown reason")
+                    + "): " + context.BlockReason);
                 return;
             }
 
-            Run(context, source + " picked up " + pickedUp + " item stack(s)", showMessage: AutopilotOption.IsVerbose);
+            Run(
+                context,
+                reason ?? "scheduled zone/rest trigger",
+                showMessage: AutopilotOption.IsVerbose);
         }
 
         private static void Run(AutopilotSafetyContext context, string reason, bool showMessage)

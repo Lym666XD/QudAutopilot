@@ -706,7 +706,7 @@ QudAutopilot/state/<GameID>/...
 
 ### 8.2 Tidy Pack 自动触发
 
-审计起点实现每个 nearby/zone pickup 批次结束都可能立即运行 Liquids + Safe Stack；autoexplore prep 也会间接触发 pickup，因此频率过高。当前 `IsAutoTidyAfterPickup` 已固定为 false，Batch 8 只恢复已确认的 zone/rest 调度。
+审计起点实现每个 nearby/zone pickup 批次结束都可能立即运行 Liquids + Safe Stack；autoexplore prep 也会间接触发 pickup，因此频率过高。Batch 8 已完成前向替换：pickup-finalization Tidy 调用和 `IsAutoTidyAfterPickup` 运行时符号已删除，只实施已确认的 zone/rest 调度；v1 raw 字段仅为严格迁移保留。
 
 已确认交互：
 
@@ -731,11 +731,13 @@ Rest 语义：
 
 调度与安全：
 
-- zone/rest hook 只排队；下一次玩家有效、AutoAct 空闲且安全的 player-turn boundary 最多尝试一次。
+- zone/rest hook 只排队；下一次 player-turn boundary 先消费 pending。只当玩家处于 playable zone 且 AutoAct 空闲时才最多尝试一次；如果该边界 AutoAct 忙，当次直接跳过且不延迟补跑。
 - 同一边界内的多个 reason 合并为一次。
 - preflight 无变化、配置无效或上下文不安全时清除本次 pending，不持续重试。
 - pending 是进程内临时状态，不写入存档或外部 cooldown 文件。
-- Batch 4 后，手动入口可运行受限 common-liquid transfer；未来 zone/rest 自动入口复用修订后 Batch 4B 事务。任何 false/异常/后置不符都清除 pending、标记 `possible-partial` 并停止本次 liquid 批次，不在战斗后或下一边界补跑。
+- 手动和 zone/rest 自动入口均复用修订后 Batch 4B 事务。任何 false/异常/后置不符都已在调用前清除 pending，标记 `possible-partial` 并停止本次 liquid 批次，不在战斗后或下一边界补跑。
+
+实施证据：`Tools/Batch8Harness` 59/59，全 Scripts 使用当前游戏 Managed 引用手动 C# 9 warnings-as-errors 编译通过，全部旧 harness 回归通过。游戏没有启动，因此真实 Harmony 调用顺序、zone/rest/伤害中断、busy AutoAct 和 inventory 结果仍 `not verified`。
 
 验收：
 
@@ -1024,11 +1026,11 @@ Rest 语义：
 
 ### Batch 8：Tidy 事件触发
 
-- 永久保留手动按钮，增加默认关闭的 zone/rest 自动 toggle。
-- 废弃 pickup 后自动触发，不把旧 true 值迁移为新开关 true。
-- 使用真实 zone ID 变化和 `r`/`r+`/`z` 会话结束排队，下一安全 player-turn boundary 单次消费。
-- 合并同时发生的 reason；unsafe、无变化和敌对打断都清除本次 pending，不延迟补跑。
-- 液体事务必须先通过 P0-10；手动和自动触发分别测试。
+- 状态：`implemented`；Batch 8 harness 59/59、全 Scripts 编译与旧 harness 回归通过，真实 gameplay 待验证。
+- 永久保留手动按钮，默认关闭的单一 zone/rest 自动 toggle 已接入；废弃 pickup 后自动触发，不把旧 true 值迁移为新开关 true。
+- 使用真实 playable ZoneID 变化和经过玩家 `PassTurn` 的 `r`/`r+`/`z` 会话结束排队；会话后手动取消算完成，威胁/hostile/成功正伤害移除 rest reason。
+- 下一 PlayerTurn 在调用前单次消费；合并同时 reason。非 playable、busy AutoAct、settings/safety gate、异常和敌对打断均不延迟补跑。
+- 调度状态只在进程内，绑定 live game 引用 + vanilla GameID，不写存档/外部 state。手动和自动触发仍需分别实机验证液体/堆叠事务。
 
 ### Batch 8A：Auto-dig API spike 与稳定回退
 
@@ -1068,6 +1070,7 @@ Rest 语义：
 - 休息至少经过一回合后，正常完成或手动取消都算“休息后”。
 - 敌对打断时跳过并清 pending，不在战斗后补跑。
 - 不再使用 pickup 后触发或每天一次策略。
+- 下一 PlayerTurn 如果仍有 busy AutoAct，当次消费并跳过，不保留到后续空闲边界。
 
 ### D-02 Auto-dig 产品范围与回退
 

@@ -37,7 +37,7 @@
 | Batch 5 Markers / Zone Trade | `implemented`；5.1–5.4 静态收口，游戏内待验证 | 只读路径无惰性 `GameObject.ID`；可靠 vanilla signals、纯 display、Zone Trade、PlayerTurn observation、默认关闭的 vanilla notes 与跨 GameID transient/cache 已通过 Batch 5 harness 50/50 和全 Scripts 编译。未启动 gameplay。 |
 | Batch 6 Wiki / Psychometry | `implemented`；66/66 隔离/源码边界通过，游戏内待验证 | Local Wiki 总开关与默认关闭 spoiler toggle 在 action/handler/final renderer 三层重验，Structured Preview/nested objects 脱敏或显式 `[SPOILER]`；Mass Psychometry 只从玩家原版 ability 入口触发，首次确认后恰调用一次 `Activate` gate。 |
 | Batch 7 日志与性能 | `implemented`；56/56 隔离/源码边界通过，游戏内待验证 | 外部 log dedup 与两个独立 default-off vanilla filter 拆开；routine `Watervine`（exact + 无 seen/important/Brain）、3-turn same-context blocked-path 和 duplicate hot path 已收口，全 Scripts 编译通过。 |
-| Batch 8 Tidy | 待实施 | 保留手动按钮；默认关闭 toggle 控制 zone change 与休息结束触发。 |
+| Batch 8 Tidy | `implemented`；59/59 隔离/源码边界通过，游戏内待验证 | 保留手动按钮；一个默认关闭 toggle 控制真实 playable ZoneID 变化与经过玩家 `PassTurn` 的 `r`/`r+`/`z` 休息。威胁/hostile/成功正伤害只取消 rest reason，pending 在下一 PlayerTurn 单次消费且不重试；busy AutoAct 边界消费后直接跳过。 |
 | Batch 8A Auto-dig | `deferred`（当前实现） | 先验证原版自动装备、下一次 bump 挖掘的稳定回退；实验 contextual attack 默认关闭。 |
 | Batch 9 卸载与 RC | 待实施 | 三类存档完成禁用/物理移除矩阵；所有 P0/P1 有证据或公开限制。 |
 
@@ -67,6 +67,9 @@
 - Mass Psychometry 已删除独立 Preview/Run command 旁路，只在玩家主动激活原版能力、owner/actor/settings 全部匹配时接管。流程为预飞真实候选 `N`→首次确认→恰一次 `Psychometry.Activate(first)` 保留 confused、ability availability/cooldown 与 Reality Distortion veto→重新规划→只在 identity/key 集合变化时二次确认；纯枚举顺序变化不会多弹确认。候选使用 visible direct inventory、actor-specific vanilla action、epistemic status 2、Sifrah/complexity、exact ActiveBlueprint/recipe/known 语义；sample 成功并再次重验后才提交 vanilla learned/known recipe state。Batch 6 harness 66/66；真实 ability、UI、Sundries 共存和 recipe 存档仍 `not verified`。
 - Batch 7 已删除原有全局 `Player.Messages.Terse` 切换和无效 `LiquidVolume.ProcessContact` patch。两个新 Options 独立且默认关闭：Watervine 过滤只在 `Physics.SkipInPassingBy` 对 blueprint exact `Watervine`、无 runtime `SeenMessage`、非原版 important、无 Brain 的对象返回 skip，Gnawed/Chiliad/Bloody 等变体保留，异常 fail-open；blocked-path transpiler 只替换普通地面 “The way is blocked by ...” 唯一调用。
 - Blocked-path 只折叠同 GameID/zone/player/blocker/exact text 且距离最后实际显示行不超过 3 turns 的重复；不同 blocker 对象等上下文不折叠。Process-only blocker/player cache 使用弱引用，不强持有旧存档对象。IL 锚点/opcode 缺失/歧义时返回原指令 fail-open，thread-local 上下文由 Harmony finalizer 恢复。外部 log dedup 保持独立，exact duplicate 在 timestamp format、key/List 分配和 file append 前返回。Batch 7 harness 56/56、全 Scripts 编译通过；真实 UI/gameplay、Workshop 共存和长时性能仍 `not verified`。
+- Batch 8 已将旧 pickup-finalization Tidy 调用与 `AutoTidyAfterPickup` 运行时符号删除；仅保留 v1 raw `autoTidyAfterPickup` 字段的严格读取/迁移边界，且旧 true 永不开启新 zone/rest toggle。手动入口不受自动开关影响。
+- Zone 信号来自 `ZoneManager.SetActiveZone(Zone)` 前后的 playable ZoneID；初次装载、同 ID 重建与 world map 本身不触发，world map 返回不同本地 ID 可触发。Rest 只认 `r`/`r+`/`z`，必须在会话内观察到玩家一次 `PassTurn`；正常结束和此后手动取消都排队，敌对/威胁中断与成功正伤害会移除 rest reason。
+- Zone/rest reason 可合并为一次请求。Pending 在下一 `XRLCore.PlayerTurn` 调用 Tidy 前已清除；关闭 toggle、非 playable 上下文、busy AutoAct、settings/safety gate 或异常都不会延迟重放。状态只保存在静态进程内并按 live game 引用 + vanilla GameID 切换重置，不序列化。Batch 8 harness 59/59，全 Scripts 手动 C# 9 warnings-as-errors 编译通过；所有旧 harness 同步回归通过。游戏未启动，真实 zone/rest/中断/inventory/卸载矩阵均 `not verified`。
 - Footprint audit 是有限 loaded-scope 扫描，不能证明完整卸载安全。
 
 这些是已知审计结果，不得用旧的“已完成”清单覆盖。
@@ -105,6 +108,6 @@
 
 ## 下一验收门
 
-1. 实施 Batch 8 的 zone/rest Tidy 调度，保留手动按钮、默认关闭 toggle 和安全边界。
-2. 在受控存档补跑 Batch 5–7 的 journal/marker/Zone Trade、Wiki modern/classic/context、Psychometry confused/cooldown/Reality Distortion/Sundries、Watervine/blocked-path/Workshop `3395456880` 矩阵及长时性能 trace；同时执行既有配置/库存/交易矩阵。
+1. 在受控存档补跑 Batch 5–8 的 journal/marker/Zone Trade、Wiki modern/classic/context、Psychometry confused/cooldown/Reality Distortion/Sundries、Watervine/blocked-path/Workshop `3395456880` 与 Tidy zone/rest/中断/无重放矩阵；同时执行既有配置/库存/交易和长时性能 trace。
+2. 实施 Batch 8A 原版 auto-equip/下一次 bump Auto-dig 回退，保持 contextual attack 实验默认关闭。
 3. 任何游戏内验证前先检查现有 Caves of Qud 进程，并明确 disposable save、其他 mod 集合和回滚边界。
