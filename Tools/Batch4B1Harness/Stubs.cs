@@ -160,7 +160,12 @@ namespace QudAutopilot
 {
     internal static class AutopilotConfigMigration
     {
-        public static bool IsReadyForActiveConfiguration()
+        public static bool CanInitializeDefault(string path)
+        {
+            return true;
+        }
+
+        public static bool CanWriteActiveFile(string path)
         {
             return true;
         }

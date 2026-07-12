@@ -12,11 +12,6 @@ namespace QudAutopilot
     {
         public static void Show(GameObject actor)
         {
-            if (!AutopilotConfigMigration.IsReadyForActiveConfiguration())
-            {
-                Popup.Show("Rules cannot be changed until legacy migration is complete. Use Status / config → Review/approve pending legacy migration first.");
-                return;
-            }
             GameObject target = PickTarget(actor);
             if (target == null)
             {
@@ -44,6 +39,11 @@ namespace QudAutopilot
             }
 
             RuleTarget ruleTarget = BuildRuleTarget(choice);
+            if (!AutopilotConfigMigration.CanWriteActiveFile(ruleTarget.Path))
+            {
+                Popup.Show("Only this rule file is withheld by legacy migration review; unrelated rule files remain available.");
+                return;
+            }
             string profileName;
             string profileError;
             if (!AutopilotProfile.TryGetActiveName(out profileName, out profileError))
@@ -99,7 +99,7 @@ namespace QudAutopilot
 
         private static void AppendRule(string path, string arrayName, JObject rule)
         {
-            AutopilotConfig.EnsureDefaultFiles(false);
+            AutopilotConfig.EnsureDefaultFile(path);
             AutopilotConfigSnapshot snapshot;
             string error;
             AutopilotConfigReadStatus status = AutopilotConfigRepository.ReadSnapshot(

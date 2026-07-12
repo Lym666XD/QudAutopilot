@@ -20,7 +20,7 @@ namespace QudAutopilot
 
         public static void EnsureInitialized(string reason, bool allowRecovery = false)
         {
-            if (_initialized || _initializing)
+            if (_initializing || (_initialized && !allowRecovery))
             {
                 return;
             }
@@ -38,14 +38,16 @@ namespace QudAutopilot
                 AutopilotLog.Info(migration.BuildSummary(), force: true);
                 if (migration.CanInitializeDefaults)
                 {
-                    AutopilotConfig.EnsureDefaultFiles(false);
+                    AutopilotConfig.EnsureDefaultFiles(false, migration);
                     AutopilotLegacyOptionsMigration.RunOnce();
                     _initialized = true;
-                    AutopilotLog.Info("Bootstrap complete.");
+                    AutopilotLog.Info(
+                        "Bootstrap complete; migration-withheld defaults: "
+                        + migration.DefaultsWithheld + ".");
                 }
                 else
                 {
-                    AutopilotLog.Warn("Default initialization withheld until migration confirmation/conflict is resolved.");
+                    AutopilotLog.Warn("Default initialization could not start because the Local root is unavailable.");
                 }
             }
             catch (System.Exception exception)

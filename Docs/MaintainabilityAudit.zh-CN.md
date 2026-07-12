@@ -4,7 +4,7 @@
 
 审计基线：`refactor/safety-hardening` @ `9e65136`
 
-审计状态：只读审计完成；Batch 4B-0/4B-1/4B-2 已按独立子提交实施，4B-3 待实施。
+审计状态：只读审计完成；Batch 4B-0/4B-1/4B-2 已按独立子提交实施，4B-3 已完成实现与隔离验证、尚待提交及游戏内验证。
 
 ## 结论
 
@@ -43,7 +43,7 @@
 
 验收：同一 action/render batch 使用同一 immutable settings snapshot；文件 snapshot SHA 改变或显式 reload 时才重建模型。
 
-实施状态：Batch 4B-1 已用线程安全的私有发布代缓存完成 strict validation、反序列化与 Normalize 后的 settings model；菜单编辑只修改深拷贝，保存仍检查来源 SHA，成功后发布另一份私有 clone。Repository cache 以完整路径和 schema kind 隔离有效/无效 generation，`ValidEmpty` 已删除。Settings 和 migration/legacy-options readiness 均支持显式失效；稳定有效或无效 readiness generation 按 path + existence + length + mtime fingerprint 只解析一次，临时路径/stat/read/validator 异常不永久负缓存。
+实施状态：Batch 4B-1 已用线程安全的私有发布代缓存完成 strict validation、反序列化与 Normalize 后的 settings model；菜单编辑只修改深拷贝，保存仍检查来源 SHA，成功后发布另一份私有 clone。Repository cache 以完整路径和 schema kind 隔离有效/无效 generation，`ValidEmpty` 已删除。Batch 4B-1 当时还缓存 migration/legacy-options readiness；4B-3 已删除 Legacy Options runtime readiness gate，逐文件迁移结果只在本次 startup/recovery 决策内发布，显式配置复核会重新分析当前文件。
 
 ### M-03 全局迁移事务不能提供宣称的全局原子性（P1）
 
@@ -56,6 +56,10 @@
 - 迁移前保留一份逐字节精确备份。
 - 单文件失败只暂停相关模块，不封锁整个 mod。
 - completion marker 只作诊断，不作全局生死开关。
+
+实施状态：Batch 4B-3 已完成上述逐文件模型。严格有效的 Local target 是权威来源，即使 legacy 损坏、未批准或备份失败也不修改它；严格无效的 Local target 同样原字节保留，但只暂停该 target。目标缺失时，各 candidate 独立完成分类、精确备份、批准与写入；一个文件的 malformed、backup failure、target write failure 或 source drift 不阻止前后其他文件。实现中已删除 global preflight 和 stop-after-first-file，completion marker 仅保留诊断语义。
+
+旧 `migration/v1` 报告、完成/批准文件、v1 backup manifest、Legacy Options 报告及旧 settings-schema 报告均保持只读，新 legacy migration 证据写入 `migration/v2/`。ambiguous candidate 只有在来源与内容寻址备份均验证、v2 JSON 和 Markdown 审阅证据都持久化并读回匹配时才可批准；approval 只覆盖当次 `BackupVerified` review-ready 集合。无效 Local 与 modified ambiguous legacy 同时存在时，Local conflict 优先且 pending 必须为 0；若 Analyze 后原本有效的 packaged-equivalent Local 消失，执行阶段必须 force-withhold，不能用旧分析结果创建默认。4B-3 harness 72/72 通过；未启动 Caves of Qud，因此 bootstrap、菜单审批和真实 Local 权限故障仍是 `not verified`。
 
 ### M-04 Routine write 的 primary/LKG 成功语义不一致（P1）
 
@@ -126,7 +130,7 @@ Batch 4B 是一个伞形验收名称，不得压成一个大提交。
 - Repository cache 以 path+kind 隔离有效/无效 generation；删除无区别调用方的 `ValidEmpty`。Migration readiness 以 resolved path+fingerprint 缓存，稳定有效/无效内容不重复 parse，临时 I/O 错误可重试。
 - 每个同步顶层 action 只建立一次 settings/rules/safety context；对象级 live revalidation 保留，只在真实 turn/action 边界重新扫描 hostile。
 - Core runtime/rules/state 目录按解析后的 Local root 一次初始化；logs、backup、migration、history 等专用目录在实际写入时创建。Logger 并发写串行化、session header 单次初始化；同线程递归日志才被抑制。
-- 本子批没有改变存档类型或游戏对象事务语义；4B-2 后续独立实施，4B-3 仍待实施。
+- 本子批没有改变存档类型或游戏对象事务语义；4B-2 与 4B-3 后续已分别实施。本节前几项仍是 4B-1 当时的历史边界，不把后续结果倒写成当时证据。
 
 ### 4B-2 原版风险等价事务
 
@@ -141,10 +145,12 @@ Batch 4B 是一个伞形验收名称，不得压成一个大提交。
 
 ### 4B-3 逐文件幂等迁移
 
-- 将全局迁移生死开关改为 per-file 结果。
-- 保留对现有 completion marker、report 和 backup 的只读兼容，不删除用户证据。
-- settings v1/v2→v3 压缩为“精确备份 → 纯转换 → 单文件原子写”。
-- 删除 Legacy Options migration 的 gate/状态机；如需兼容极端手工注入值，只保留一次 best-effort 读取与日志。
+- 状态：`implemented`；4B-3 隔离 harness 72/72，4B-0 50/50、4B-1 66/66 与 4B-2 的 33/33 + 37/37 + 34/34 回归通过；全 Scripts Roslyn C# 编译通过。未启动游戏，不标 gameplay `verified`。
+- 已将全局迁移生死开关改为 per-file 结果；默认初始化和主动写入都只查询对应 target。有效 Local 权威；无效 Local 原字节保留并只封锁本文件；不存在 global preflight 或首错后停止其他文件。
+- completion marker 仅作诊断。现有 v1 completion/approval/report/backup、Legacy Options report 与旧 settings schema report 均保持只读；当前 legacy migration 的 dry-run、Markdown、result、completion、approval 和 backup 使用独立 v2 namespace。
+- ambiguous approval 只绑定来源和内容寻址备份都验证成功的 `BackupVerified` review-ready 集合。v2 JSON 与 Markdown 必须都成功落盘并被 `ApprovePendingMigration` 重新读回核对；任何集合、fingerprint、来源或 backup 漂移都会拒绝批准并要求新审阅。
+- settings v1/v2→v3 已压缩为“immutable snapshot → 精确原字节备份 → 纯 model 转换 → 来源 SHA 重验 → 正常 validated atomic writer”。旧 prepared/complete 报告不再参与 gate，且不被改写。
+- Legacy Options migration 的 gate/状态机已删除；只在每进程 Options 首次可用后 best-effort 读取并记录 `HookAutoget`、`AutoDisassembleAfterPickup`、`NormalizeScrapToggleKeys` 三个历史 ID，不修改 external settings 或旧报告。
 - 未来只有字段重命名、删除或语义变更才提升 schema major version；单纯新增默认关闭的 opt-in 字段不再自动建立多阶段状态机。
 
 ## 非目标
@@ -157,6 +163,6 @@ Batch 4B 是一个伞形验收名称，不得压成一个大提交。
 
 ## 建议验收顺序
 
-1. M-01/M-04 已在 Batch 4B-0 完成；M-02/request snapshot 已在 4B-1 完成；liquid、Charge、Safe Stack、Unload 已在 4B-2 分提交完成静态验证。
-2. 下一步只做 4B-3 迁移状态机瘦身，使用复制的 Local/legacy 树做故障注入，不在原始用户文件上试验。
-3. 按 `TestPlan.zh-CN.md` 运行 settings/request snapshot、disposable-save 与卸载矩阵，再继续 Batch 5。
+1. M-01/M-04 已在 Batch 4B-0 完成；M-02/request snapshot 已在 4B-1 完成；liquid、Charge、Safe Stack、Unload 已在 4B-2 完成静态验证；M-03 已在 4B-3 完成隔离验证。
+2. 下一步实施 Batch 5 的 marker、Zone Trade、observation 与 journal 修复，继续使用独立可 review/回滚的提交。
+3. 按 `TestPlan.zh-CN.md` 运行 config migration、settings/request snapshot、disposable-save 与卸载矩阵；静态 harness 不替代 gameplay 证据。

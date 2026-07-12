@@ -33,7 +33,7 @@
 | Batch 3 Pickup / Autoget | `implemented`；静态编译/断言通过，游戏内待验证 | Autoget 只在玩家 `AutoexploreObjectEvent` 偏好层增减 `Autoget`，每次重新服从 `CanAutoget`；Nearby/Zone Pickup 改为单步 `OngoingAction`，拓扑、路径预算、退出清理和 carry-limit 均 fail closed。 |
 | Batch 4 库存事务 | `implemented`；全量编译与 40/40 静态/IL 断言通过，游戏内待验证 | Charge 每次只提交一个原版 Replace Cell 并按最终 socket 结算；Safe Stack 调用原版 `CheckStack`；ammo unload 调用完整原版 inventory action，cell unload 调用原版 `AttemptRemoveCell` 子事务；液体只接受六种 common ID，并以单次原版 `MixWith`、守恒核验、回滚和进程锁执行。 |
 | Batch 4A 交易入口/商人批量服务 | `implemented`；全量编译与 38/38 静态/反射断言通过，游戏内待验证 | D-07 默认关闭地隐藏无有效条目的交易选项且不调用 `Seen()`；D-08 默认关闭地为现代 TradeScreen 提供玩家物品的批量维修/充能。逐项提交、允许部分完成，不依赖 Workshop 库；settings v3 严格迁移与两项 Workshop 让步已接入。 |
-| Batch 4B 维护性/原版风险等价简化 | 4B-0/4B-1/4B-2 `implemented`；4B-3 待实施 | Fresh-install/request snapshot、vendor preview 与四条事务路径已收口。Charge 33/33、Liquid/Tidy 37/37、Safe Stack/Unload 34/34；全 Scripts 对当前游戏程序集 warnings-as-errors 编译通过。未启动 gameplay，4B-3 逐文件迁移仍待实施。 |
+| Batch 4B 维护性/原版风险等价简化 | 4B-0/4B-1/4B-2/4B-3 均 `implemented`；游戏内待验证 | Fresh-install/request snapshot、vendor preview、四条事务路径与逐文件迁移均已收口。4B-0 50/50、4B-1 66/66、4B-2 为 33/33 + 37/37 + 34/34、4B-3 为 72/72；全 Scripts 对当前游戏程序集 warnings-as-errors 编译通过。未启动 gameplay。 |
 | Batch 5 Markers / Zone Trade | 待实施 | 移除 display/note 递归，采用可靠 merchant、trainer、ritual 和 quest 信号。 |
 | Batch 6 Wiki / Psychometry | 待实施 | 实现未鉴定信息 toggle，恢复完整原版能力 gate。 |
 | Batch 7 日志与性能 | 待实施 | 精确 watervine/blocked-path 降噪；拆分开关并加入缓存/节流。 |
@@ -51,6 +51,9 @@
 - liquids 发布模板指纹漂移 P0 已由 Batch 4B-0 修复，并以 50/50 隔离断言覆盖无/损坏 marker、有效 Local target、用户修改/损坏 legacy、stale fingerprint 拒绝与幂等重跑；真实游戏启动仍待验证。
 - Batch 4B-1 已消除稳定 settings/readiness generation 的重复解析和逐条日志的全目录初始化；同步 request 复用同代 settings/rules 与显式 `SafetyContext`，安全模式下每个 request 最多一次 hostile scan。隔离 harness 66/66 与全量静态编译通过，但路径切换、并发写日志和动作边界仍未在真实游戏中验证。
 - Batch 4B-2 已删除液体字段 rollback/process lock 与事务 fault adapter；Charge/Unload 恢复手动逐项语义，Safe Stack 删除 O(n²) `SameAs` 预分组。三组新 harness 共 104/104，通过全量编译；真实 veto、事件、能量、堆叠身份和 partial failure 仍需 disposable-save 回归。
+- Batch 4B-3 已把配置迁移改为逐文件幂等决策：有效 Local 永远权威；无效 Local 原字节保留且只封锁对应文件；没有 global preflight 或首错后停止其他文件；completion marker 只作诊断。旧 v1 migration、backup、Legacy Options 与 settings-schema 报告保持只读，新证据进入 `migration/v2/`。隔离 harness 72/72；未启动游戏。
+- ambiguous legacy 只有在来源与内容寻址备份都验证成功、v2 JSON 与 Markdown 审阅证据都成功落盘并可读回核对时才可批准；批准集合只包含该次 `BackupVerified` 的 review-ready 文件。来源或审阅集合变化必须重新确认，不能借用旧批准激活新文件。
+- Legacy Options 只在每进程首次可用时只读诊断历史上的三个 ID，不修改 external settings，也不再作为运行时 gate。Settings v1/v2→v3 在正常 validated atomic writer 前保存逐字节精确备份并两次核对来源 SHA；旧多阶段 schema 报告不再参与正确性判断且保持原样。
 - Autoget/Pickup 的静态修复已进入 Batch 3；门、墙、飞行、其他 mod veto、敌人/用户中断和能量 trace 仍需 disposable-save 回归。自动换电池、Safe Stack、Unload 和 common-liquid transfer 已在 Batch 4 恢复执行，但原版事件、能量、veto、partial failure 与液体故障注入仍需游戏内回归。
 - CommandEvent、总开关和 hostile patch 已完成静态收口，但尚未用 vanilla baseline 做游戏内验证。
 - display marker / journal note 存在递归路径。
@@ -77,7 +80,7 @@
 
 - 当前 footprint audit 不覆盖 unloaded zones，不能代替实际卸载测试。
 - 旧 no-mod `Player.log` 是历史 smoke 迹象，但没有覆盖新的永久卸载矩阵，因此不标 `verified`。
-- legacy migration 仍有一个极窄的双重故障窗口：确认快照 A 已写、后到来源 B 已备份，但进程在完成标记持久化前又崩溃时，下次会把 A/B fail-closed 为冲突并要求人工审阅。A、B 和目标均保留；本批不宣称完整 crash-idempotence，后续若要自动恢复需独立的 applied-snapshot journal。
+- legacy migration 不提供多文件全局原子性；每个 target 独立提交和恢复。诊断报告或 completion marker 写入失败不会否定已提交且严格有效的 Local target；无效 Local 仍会原字节保留并只暂停对应文件，必须由玩家修复或移走后再初始化。
 - Auto-dig contextual attack 没有已确认的安全 API，保持实验关闭。
 - 原版 Replace Cell 本身可能在安装新 cell 失败时只拆下旧 cell 却返回成功；Qud Autopilot 按最终 socket 报告并停止，不提供强于原版的手写回滚。上游报告见 `Docs/UpstreamEnergyCellReplacementBugReport.md`。
 - 原版 `CheckStack()` 也可能先增加目标 Count、随后来源销毁被 veto，形成 partial/non-conserving 结果；Qud Autopilot 逐次检测后停批并报告，但不手写回滚原版状态。
@@ -94,6 +97,6 @@
 
 ## 下一验收门
 
-1. 实施 4B-3 逐文件幂等迁移；不得删除 Local/legacy/backup 证据。
-2. 随后在受控存档执行 `settings_single_source`、`charge_transaction`、`safe_stack_transaction`、`unload_transaction`、`liquid_transaction`、`trade_prompt_availability` 与 `bulk_vendor_services`，记录 request scan 次数、原版 partial-failure、cell-removal 子事务边界和现代 TradeScreen 可达性。
+1. 实施 Batch 5 的 marker、Zone Trade、observation 与 journal 修复；显示路径必须保持纯格式化，不分配对象 ID、不写 note 或外部状态。
+2. 在受控存档执行 `config_migration_preserves_user_data`、`settings_single_source`、`charge_transaction`、`safe_stack_transaction`、`unload_transaction`、`liquid_transaction`、`trade_prompt_availability` 与 `bulk_vendor_services`，记录逐文件迁移、request scan 次数、原版 partial-failure、cell-removal 子事务边界和现代 TradeScreen 可达性。
 3. 任何游戏内验证前先检查现有 Caves of Qud 进程，并明确 disposable save、其他 mod 集合和回滚边界。

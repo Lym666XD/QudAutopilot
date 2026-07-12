@@ -212,10 +212,11 @@ namespace QudAutopilot
 
         public static int EnsureDefaultFile(bool overwriteExisting)
         {
-            if (!AutopilotConfigMigration.IsReadyForActiveConfiguration())
+            if (!AutopilotConfigMigration.CanInitializeDefault(
+                AutopilotPaths.AutomationSettingsFile))
             {
                 throw new InvalidOperationException(
-                    "Automation settings cannot be created until legacy migration is complete.");
+                    "Automation settings default is independently withheld by its legacy migration result.");
             }
             AutopilotPaths.EnsureDirectories();
             bool written;
@@ -708,12 +709,6 @@ namespace QudAutopilot
 
                     int sourceVersion = settings.Version;
                     bool upgradeToV3 = sourceVersion == 1 || sourceVersion == 2;
-                    if (sourceVersion >= 2)
-                    {
-                        // Close a v1→v2 report left prepared by an older build before beginning the
-                        // independent pre-v3 migration. The exact old backup remains untouched.
-                        AutopilotAutomationSettingsSchemaMigration.FinalizePreparedUpgrade(snapshot);
-                    }
                     if (upgradeToV3)
                     {
                         AutopilotAutomationSettingsSchemaMigration.PrepareV3Upgrade(snapshot, sourceVersion);
@@ -745,14 +740,6 @@ namespace QudAutopilot
                         {
                             throw new InvalidDataException("Automation settings pre-v3 upgrade was not persisted.");
                         }
-                        AutopilotAutomationSettingsSchemaMigration.CompleteV3Upgrade(
-                            snapshot,
-                            sourceVersion,
-                            settings.SourceSha256);
-                    }
-                    else
-                    {
-                        AutopilotAutomationSettingsSchemaMigration.FinalizePreparedV3Upgrade(snapshot);
                     }
                     return _cache;
                 }
@@ -783,9 +770,10 @@ namespace QudAutopilot
 
         private static bool SaveLocked(AutopilotAutomationSettingsFile settings)
         {
-            if (!AutopilotConfigMigration.IsReadyForActiveConfiguration())
+            string path = AutopilotPaths.AutomationSettingsFile;
+            if (!AutopilotConfigMigration.CanWriteActiveFile(path))
             {
-                Popup.Show("Automation settings were not changed because legacy migration is incomplete. Review/approve migration first.");
+                Popup.Show("Automation settings were not changed because this file is independently withheld by legacy migration review.");
                 return false;
             }
             if (_cache == null || !_cache.Valid)
@@ -796,7 +784,6 @@ namespace QudAutopilot
                 Popup.Show(message);
                 return false;
             }
-            string path = AutopilotPaths.AutomationSettingsFile;
             bool exists = File.Exists(path);
             if (exists)
             {

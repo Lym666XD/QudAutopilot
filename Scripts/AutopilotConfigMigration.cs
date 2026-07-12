@@ -19,13 +19,39 @@ namespace QudAutopilot
         public bool Completed;
         public bool CanInitializeDefaults;
         public bool ApprovalSnapshotChanged;
-        public bool SourceSnapshotChanged;
+        public bool ApprovalReviewReady;
+        public string ApprovalReviewError;
         public string PendingApprovalFingerprint;
-        public JArray PostSnapshotSourceManifest;
+        private readonly HashSet<string> _withheldDefaultTargets =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        public int DefaultsWithheld => _withheldDefaultTargets.Count;
+
+        internal void WithholdDefault(string path)
+        {
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                _withheldDefaultTargets.Add(Path.GetFullPath(path));
+            }
+        }
+
+        public bool CanInitializeDefault(string path)
+        {
+            return CanInitializeDefaults
+                && !string.IsNullOrWhiteSpace(path)
+                && !_withheldDefaultTargets.Contains(Path.GetFullPath(path));
+        }
+
+        internal JArray BuildWithheldDefaultManifest()
+        {
+            List<string> paths = new List<string>(_withheldDefaultTargets);
+            paths.Sort(StringComparer.OrdinalIgnoreCase);
+            return new JArray(paths);
+        }
 
         public string BuildSummary()
         {
-            return "Legacy config migration v1: inspected=" + Inspected
+            return "Per-file legacy config migration v2: inspected=" + Inspected
                 + ", backed up=" + BackedUp
                 + ", migrated=" + Migrated
                 + ", awaiting confirmation=" + AwaitingConfirmation
@@ -33,21 +59,21 @@ namespace QudAutopilot
                 + ", failed=" + Failed
                 + ", conflict=" + Conflict
                 + ", completed=" + Completed
+                + ", defaults withheld=" + DefaultsWithheld
                 + ", approval snapshot changed=" + ApprovalSnapshotChanged
-                + ", source snapshot changed=" + SourceSnapshotChanged
-                + ". Report: " + AutopilotPaths.MigrationReportFile;
+                + ", approval review ready=" + ApprovalReviewReady
+                + (string.IsNullOrEmpty(ApprovalReviewError)
+                    ? string.Empty
+                    : ", approval review error=" + ApprovalReviewError)
+                + ". Report: " + AutopilotPaths.MigrationV2ReportFile;
         }
     }
 
     internal static class AutopilotConfigMigration
     {
-        private const string MigrationVersion = "legacy-import-v1";
-        private static readonly AutopilotReadinessFileCache CompletionReadiness =
-            new AutopilotReadinessFileCache();
-        private static readonly Func<string> ResolveCompletionMarkerPath =
-            () => AutopilotPaths.MigrationCompletedFile;
-        private static readonly Func<string, bool> ValidateCompletionMarker =
-            IsValidCompletionMarkerContent;
+        private const string MigrationVersion = "legacy-import-v2";
+        private static readonly object LatestResultGate = new object();
+        private static AutopilotConfigMigrationResult _latestResult;
 
         private enum CandidateMode
         {
@@ -84,67 +110,62 @@ namespace QudAutopilot
             public string ExpectedTargetSha256;
             public bool TargetAlreadyApplied;
             public bool TargetConflict;
+            public bool TargetExists;
+            public bool TargetValid;
+            public bool TargetAuthoritative;
+            public string TargetValidationError;
+            public bool BackupVerified;
         }
 
         public static AutopilotConfigMigrationResult RunStartupMigration()
         {
             AutopilotPaths.EnsureDirectories();
-            if (HasValidCompletionMarker())
-            {
-                return new AutopilotConfigMigrationResult
-                {
-                    Completed = true,
-                    CanInitializeDefaults = true,
-                    Skipped = 1
-                };
-            }
-
             List<Candidate> candidates = BuildCandidates();
             Analyze(candidates);
-            string sourceSnapshotFingerprint = BuildSourceSnapshotFingerprint(candidates);
             HashSet<string> approvedHashes = ReadApprovedHashes();
             ApplyApprovals(candidates, approvedHashes);
-            string pendingApprovalFingerprint = BuildPendingApprovalFingerprint(candidates);
             bool conflict = HasActiveTargetConflict(candidates);
 
-            WriteJsonAtomic(AutopilotPaths.MigrationDryRunFile, BuildReport(candidates, true, conflict));
-            AutopilotConfigRepository.WriteAllTextAtomic(
-                AutopilotPaths.MigrationReportFile,
-                BuildMarkdownReport(candidates, true, conflict),
-                true);
+            TryWriteDiagnosticJson(
+                AutopilotPaths.MigrationV2DryRunFile,
+                BuildReport(candidates, true, conflict));
+            TryWriteDiagnosticText(
+                AutopilotPaths.MigrationV2ReportFile,
+                BuildMarkdownReport(candidates, true, conflict));
 
-            AutopilotConfigMigrationResult result = Apply(candidates, conflict);
+            AutopilotConfigMigrationResult result = Apply(candidates);
+            string pendingApprovalFingerprint = BuildPendingApprovalFingerprint(candidates);
             result.PendingApprovalFingerprint = pendingApprovalFingerprint;
-            if (result.Failed == 0 && !result.Conflict && result.AwaitingConfirmation == 0
-                && !SourceSnapshotStillMatches(sourceSnapshotFingerprint))
+
+            // Approval review is the one migration artifact that is not merely
+            // diagnostic. It binds the UI confirmation to the exact subset whose
+            // source and content-addressed backup were both verified in this run.
+            bool reviewJsonWritten = TryWriteDiagnosticJson(
+                AutopilotPaths.MigrationV2DryRunFile,
+                BuildReport(candidates, true, result.Conflict, result));
+            bool reviewMarkdownWritten = TryWriteDiagnosticText(
+                AutopilotPaths.MigrationV2ReportFile,
+                BuildMarkdownReport(candidates, false, result.Conflict));
+            if (result.AwaitingConfirmation > 0)
             {
-                result.SourceSnapshotChanged = true;
-                string captureError;
-                JArray postSnapshotManifest;
-                if (!TryCaptureCurrentSourceSnapshot(out postSnapshotManifest, out captureError))
+                result.ApprovalReviewReady = reviewJsonWritten
+                    && reviewMarkdownWritten
+                    && TryValidateApprovalReview(
+                        candidates,
+                        pendingApprovalFingerprint,
+                        out result.ApprovalReviewError);
+                if (!result.ApprovalReviewReady
+                    && string.IsNullOrEmpty(result.ApprovalReviewError))
                 {
-                    result.Failed++;
-                    AutopilotLog.Warn(
-                        "Legacy sources changed after the migration snapshot and the later bytes could not be backed up; completion withheld: "
-                        + captureError);
-                }
-                else
-                {
-                    result.PostSnapshotSourceManifest = postSnapshotManifest;
-                    AutopilotLog.Warn(
-                        "Legacy sources changed after the confirmed migration snapshot. The confirmed snapshot was applied; later bytes were retained in place and captured as backup-only data.");
+                    result.ApprovalReviewError = "The exact approval review could not be persisted.";
                 }
             }
-            WriteJsonAtomic(AutopilotPaths.MigrationResultFile, BuildReport(
+
+            TryWriteDiagnosticJson(AutopilotPaths.MigrationV2ResultFile, BuildReport(
                 candidates,
                 false,
                 result.Conflict,
-                result.SourceSnapshotChanged,
-                result.PostSnapshotSourceManifest));
-            AutopilotConfigRepository.WriteAllTextAtomic(
-                AutopilotPaths.MigrationReportFile,
-                BuildMarkdownReport(candidates, false, result.Conflict, result.SourceSnapshotChanged),
-                true);
+                result));
 
             if (result.Failed == 0 && !result.Conflict && result.AwaitingConfirmation == 0)
             {
@@ -152,49 +173,45 @@ namespace QudAutopilot
                 {
                     ["version"] = 1,
                     ["migration"] = MigrationVersion,
+                    ["verified"] = true,
+                    ["diagnosticOnly"] = true,
                     ["completedAtLocal"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
-                    ["sourceManifest"] = BuildManifest(candidates),
-                    ["sourceSnapshotChangedAfterCapture"] = result.SourceSnapshotChanged,
-                    ["postSnapshotSourceManifest"] = result.PostSnapshotSourceManifest
+                    ["sourceManifest"] = BuildManifest(candidates)
                 };
-                WriteJsonAtomic(AutopilotPaths.MigrationCompletedFile, completed);
-                CompletionReadiness.Invalidate();
+                TryWriteDiagnosticJson(AutopilotPaths.MigrationV2CompletedFile, completed);
                 result.Completed = true;
-                result.CanInitializeDefaults = true;
             }
+            PublishLatestResult(result);
             return result;
         }
 
-        private static bool HasValidCompletionMarker()
+        public static bool CanInitializeDefault(string path)
         {
-            return CompletionReadiness.Read(
-                ResolveCompletionMarkerPath,
-                ValidateCompletionMarker);
-        }
-
-        private static bool IsValidCompletionMarkerContent(string content)
-        {
-            try
+            lock (LatestResultGate)
             {
-                JObject root = JObject.Parse(content);
-                return root.Value<int?>("version") == 1
-                    && string.Equals(root.Value<string>("migration"), MigrationVersion, StringComparison.Ordinal)
-                    && root.Value<bool?>("verified") != false;
-            }
-            catch
-            {
-                return false;
+                return _latestResult != null && _latestResult.CanInitializeDefault(path);
             }
         }
 
-        public static bool IsReadyForActiveConfiguration()
+        public static bool CanWriteActiveFile(string path)
         {
-            return HasValidCompletionMarker();
+            return CanInitializeDefault(path);
+        }
+
+        private static void PublishLatestResult(AutopilotConfigMigrationResult result)
+        {
+            lock (LatestResultGate)
+            {
+                _latestResult = result;
+            }
         }
 
         internal static void InvalidateReadinessCache()
         {
-            CompletionReadiness.Invalidate();
+            lock (LatestResultGate)
+            {
+                _latestResult = null;
+            }
         }
 
         /// <summary>
@@ -206,6 +223,7 @@ namespace QudAutopilot
             List<Candidate> candidates = BuildCandidates();
             Analyze(candidates);
             ApplyApprovals(candidates, ReadApprovedHashes());
+            VerifyExistingApprovalBackups(candidates);
             string currentPendingApprovalFingerprint = BuildPendingApprovalFingerprint(candidates);
             if (string.IsNullOrEmpty(expectedPendingApprovalFingerprint)
                 || !currentPendingApprovalFingerprint.Equals(
@@ -215,15 +233,30 @@ namespace QudAutopilot
                 return BuildChangedApprovalReview(candidates, currentPendingApprovalFingerprint);
             }
 
-            JArray hashes = new JArray();
+            string approvalReviewError;
+            if (!TryValidateApprovalReview(
+                candidates,
+                currentPendingApprovalFingerprint,
+                out approvalReviewError))
+            {
+                return BuildUnavailableApprovalReview(
+                    candidates,
+                    currentPendingApprovalFingerprint,
+                    approvalReviewError);
+            }
+
+            HashSet<string> approvedHashes = ReadApprovedHashes();
             for (int i = 0; i < candidates.Count; i++)
             {
                 Candidate item = candidates[i];
-                if (item.RequiresApproval && !string.IsNullOrEmpty(item.Sha256))
+                if (IsApprovalReady(item))
                 {
-                    hashes.Add(item.Sha256);
+                    approvedHashes.Add(item.Sha256);
                 }
             }
+            List<string> sortedHashes = new List<string>(approvedHashes);
+            sortedHashes.Sort(StringComparer.OrdinalIgnoreCase);
+            JArray hashes = new JArray(sortedHashes);
             JObject approval = new JObject
             {
                 ["version"] = 1,
@@ -232,8 +265,59 @@ namespace QudAutopilot
                 ["approvedAtLocal"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
                 ["approvedHashes"] = hashes
             };
-            WriteJsonAtomic(AutopilotPaths.MigrationApprovalFile, approval);
+            WriteJsonAtomic(AutopilotPaths.MigrationV2ApprovalFile, approval);
             return RunStartupMigration();
+        }
+
+        private static AutopilotConfigMigrationResult BuildUnavailableApprovalReview(
+            List<Candidate> candidates,
+            string pendingApprovalFingerprint,
+            string error)
+        {
+            AutopilotConfigMigrationResult result = new AutopilotConfigMigrationResult
+            {
+                PendingApprovalFingerprint = pendingApprovalFingerprint,
+                CanInitializeDefaults = true,
+                Completed = false,
+                ApprovalReviewReady = false,
+                ApprovalReviewError = string.IsNullOrWhiteSpace(error)
+                    ? "The persisted approval review is unavailable or stale."
+                    : error
+            };
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                Candidate item = candidates[i];
+                if (!File.Exists(item.Source))
+                {
+                    result.Skipped++;
+                }
+                else
+                {
+                    result.Inspected++;
+                    if (item.TargetAuthoritative)
+                    {
+                        result.Skipped++;
+                    }
+                    else if (!item.Valid || (item.RequiresApproval && !item.BackupVerified))
+                    {
+                        result.Failed++;
+                        WithholdCandidateDefault(result, item);
+                    }
+                    else if (item.TargetConflict)
+                    {
+                        result.Conflict = true;
+                        WithholdCandidateDefault(result, item);
+                    }
+                    else if (IsApprovalReady(item))
+                    {
+                        result.AwaitingConfirmation++;
+                        WithholdCandidateDefault(result, item);
+                    }
+                }
+                item.FinalAction = "not applied; persisted approval review unavailable or stale";
+            }
+            PublishLatestResult(result);
+            return result;
         }
 
         private static AutopilotConfigMigrationResult BuildChangedApprovalReview(
@@ -244,7 +328,7 @@ namespace QudAutopilot
             {
                 ApprovalSnapshotChanged = true,
                 PendingApprovalFingerprint = pendingApprovalFingerprint,
-                CanInitializeDefaults = false,
+                CanInitializeDefaults = true,
                 Completed = false
             };
             for (int i = 0; i < candidates.Count; i++)
@@ -257,30 +341,43 @@ namespace QudAutopilot
                 else
                 {
                     result.Inspected++;
-                    if (!item.Valid)
+                    if (item.TargetAuthoritative)
+                    {
+                        result.Skipped++;
+                    }
+                    else if (!item.Valid)
                     {
                         result.Failed++;
+                        WithholdCandidateDefault(result, item);
                     }
                     else if (item.TargetConflict)
                     {
                         result.Conflict = true;
+                        WithholdCandidateDefault(result, item);
+                    }
+                    else if (IsApprovalReady(item))
+                    {
+                        result.AwaitingConfirmation++;
+                        WithholdCandidateDefault(result, item);
                     }
                     else if (item.RequiresApproval && !item.Approved)
                     {
-                        result.AwaitingConfirmation++;
+                        result.Failed++;
+                        WithholdCandidateDefault(result, item);
                     }
                 }
                 item.FinalAction = "not applied; approval snapshot changed after review";
             }
 
-            WriteJsonAtomic(AutopilotPaths.MigrationDryRunFile, BuildReport(
+            TryWriteDiagnosticJson(AutopilotPaths.MigrationV2DryRunFile, BuildReport(
                 candidates,
                 true,
-                result.Conflict));
-            AutopilotConfigRepository.WriteAllTextAtomic(
-                AutopilotPaths.MigrationReportFile,
-                BuildMarkdownReport(candidates, true, result.Conflict),
-                true);
+                result.Conflict,
+                result: result));
+            TryWriteDiagnosticText(
+                AutopilotPaths.MigrationV2ReportFile,
+                BuildMarkdownReport(candidates, true, result.Conflict));
+            PublishLatestResult(result);
             return result;
         }
 
@@ -290,9 +387,7 @@ namespace QudAutopilot
             for (int i = 0; i < candidates.Count; i++)
             {
                 Candidate item = candidates[i];
-                if (item.RequiresApproval
-                    && !item.Approved
-                    && !string.IsNullOrEmpty(item.Sha256))
+                if (IsApprovalReady(item))
                 {
                     entries.Add(Path.GetFullPath(item.Source) + "\n" + item.Sha256);
                 }
@@ -303,76 +398,14 @@ namespace QudAutopilot
                 : AutopilotConfigRepository.ComputeSha256(string.Join("\n--\n", entries.ToArray()));
         }
 
-        private static string BuildSourceSnapshotFingerprint(List<Candidate> candidates)
+        private static bool IsApprovalReady(Candidate item)
         {
-            List<string> entries = new List<string>();
-            for (int i = 0; i < candidates.Count; i++)
-            {
-                Candidate item = candidates[i];
-                entries.Add(Path.GetFullPath(item.Source) + "\n" + (item.Sha256 ?? "<missing>"));
-            }
-            entries.Sort(StringComparer.Ordinal);
-            return AutopilotConfigRepository.ComputeSha256(string.Join("\n--\n", entries.ToArray()));
-        }
-
-        private static bool SourceSnapshotStillMatches(string expectedFingerprint)
-        {
-            try
-            {
-                List<Candidate> current = BuildCandidates();
-                Analyze(current);
-                return BuildSourceSnapshotFingerprint(current).Equals(
-                    expectedFingerprint,
-                    StringComparison.OrdinalIgnoreCase);
-            }
-            catch
-            {
-                return false;
-            }
-        }
-
-        private static bool TryCaptureCurrentSourceSnapshot(out JArray manifest, out string error)
-        {
-            manifest = null;
-            error = null;
-            try
-            {
-                List<Candidate> current = BuildCandidates();
-                Analyze(current);
-                string fingerprint = BuildSourceSnapshotFingerprint(current);
-                for (int i = 0; i < current.Count; i++)
-                {
-                    Candidate item = current[i];
-                    if (!File.Exists(item.Source))
-                    {
-                        continue;
-                    }
-                    if (string.IsNullOrEmpty(item.Sha256) || string.IsNullOrEmpty(item.BackupPath))
-                    {
-                        throw new IOException("Could not hash or resolve backup path for " + item.Source);
-                    }
-                    if (!File.Exists(item.BackupPath))
-                    {
-                        AutopilotConfigRepository.CopyFileVerified(item.Source, item.BackupPath, false);
-                    }
-                    if (!AutopilotConfigRepository.ComputeFileSha256(item.BackupPath)
-                        .Equals(item.Sha256, StringComparison.OrdinalIgnoreCase))
-                    {
-                        throw new IOException("Post-snapshot backup hash mismatch: " + item.BackupPath);
-                    }
-                }
-                if (!SourceSnapshotStillMatches(fingerprint))
-                {
-                    throw new IOException("Legacy sources changed again while their later snapshot was being preserved.");
-                }
-                manifest = BuildManifest(current);
-                return true;
-            }
-            catch (Exception exception)
-            {
-                error = exception.Message;
-                return false;
-            }
+            return item != null
+                && item.RequiresApproval
+                && !item.Approved
+                && !item.TargetExists
+                && item.BackupVerified
+                && !string.IsNullOrEmpty(item.Sha256);
         }
 
         private static List<Candidate> BuildCandidates()
@@ -490,6 +523,7 @@ namespace QudAutopilot
                 {
                     item.Classification = "missing";
                     item.PlannedAction = "skip";
+                    AnalyzeTargetState(item);
                     continue;
                 }
                 try
@@ -506,6 +540,7 @@ namespace QudAutopilot
                     {
                         item.Classification = "malformed-or-unsupported";
                         item.PlannedAction = "backup only; fail closed";
+                        AnalyzeTargetState(item);
                         continue;
                     }
 
@@ -588,13 +623,23 @@ namespace QudAutopilot
                     item.Classification = "inspection-failed";
                     item.PlannedAction = "skip; fail closed";
                     item.Detail = exception.Message;
+                    try
+                    {
+                        AnalyzeTargetState(item);
+                    }
+                    catch (Exception targetException)
+                    {
+                        item.TargetExists = !string.IsNullOrEmpty(item.Target) && File.Exists(item.Target);
+                        item.TargetConflict = item.TargetExists;
+                        item.TargetValidationError = targetException.Message;
+                    }
                 }
             }
         }
 
         private static string ResolveBackupPath(Candidate item)
         {
-            string fixedPath = Path.Combine(AutopilotPaths.LegacyBackupDirectory, item.BackupRelativePath);
+            string fixedPath = Path.Combine(AutopilotPaths.LegacyBackupV2Directory, item.BackupRelativePath);
             try
             {
                 if (File.Exists(fixedPath)
@@ -609,7 +654,7 @@ namespace QudAutopilot
             }
 
             return Path.Combine(
-                AutopilotPaths.LegacyBackupDirectory,
+                AutopilotPaths.LegacyBackupV2Directory,
                 "by-sha256",
                 item.Sha256,
                 item.BackupRelativePath);
@@ -627,15 +672,61 @@ namespace QudAutopilot
 
         private static void AnalyzeTargetState(Candidate item)
         {
-            if (!WritesTarget(item))
+            if (item == null || string.IsNullOrEmpty(item.Target))
             {
                 return;
             }
 
-            item.ExpectedTargetSha256 = item.Mode == CandidateMode.ActiveJson
-                ? AutopilotConfigRepository.ComputeSha256(item.PreparedContent)
-                : item.Sha256;
+            if (WritesTarget(item))
+            {
+                item.ExpectedTargetSha256 = item.Mode == CandidateMode.ActiveJson
+                    ? (item.PreparedContent == null
+                        ? null
+                        : AutopilotConfigRepository.ComputeSha256(item.PreparedContent))
+                    : item.Sha256;
+            }
+
             if (!File.Exists(item.Target))
+            {
+                return;
+            }
+            item.TargetExists = true;
+
+            if (item.Mode == CandidateMode.ActiveJson
+                || item.Mode == CandidateMode.PackagedTemplate)
+            {
+                try
+                {
+                    string targetContent = AutopilotConfigRepository.ReadJsonFileStrict(item.Target);
+                    string validationError;
+                    item.TargetValid = AutopilotConfigRepository.TryValidateJson(
+                        targetContent,
+                        item.Kind,
+                        item.Target,
+                        out validationError);
+                    item.TargetValidationError = validationError;
+                    if (item.TargetValid)
+                    {
+                        item.TargetAuthoritative = true;
+                        item.TargetConflict = false;
+                        item.RequiresApproval = false;
+                        item.Approved = false;
+                        item.PlannedAction = "preserve valid Local target; legacy source is backup-only";
+                        return;
+                    }
+                    item.TargetConflict = true;
+                    return;
+                }
+                catch (Exception exception)
+                {
+                    item.TargetValid = false;
+                    item.TargetConflict = true;
+                    item.TargetValidationError = exception.Message;
+                    return;
+                }
+            }
+
+            if (!WritesTarget(item))
             {
                 return;
             }
@@ -696,8 +787,8 @@ namespace QudAutopilot
                     }
 
                     // Keep the validated v1 representation as the legacy-import target.
-                    // The separate settings-schema migration owns the later v1→v3 upgrade, its exact
-                    // content-addressed backup, and its completion report.
+                    // The settings loader owns the later pure v1→v3 conversion after
+                    // creating an exact content-addressed source backup.
                 }
             }
             return root.ToString(Formatting.Indented) + Environment.NewLine;
@@ -761,16 +852,53 @@ namespace QudAutopilot
             }
         }
 
+        private static void VerifyExistingApprovalBackups(List<Candidate> candidates)
+        {
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                Candidate item = candidates[i];
+                item.BackupVerified = false;
+                if (!item.RequiresApproval
+                    || item.Approved
+                    || item.TargetExists
+                    || string.IsNullOrEmpty(item.Sha256)
+                    || string.IsNullOrEmpty(item.BackupPath))
+                {
+                    continue;
+                }
+                try
+                {
+                    item.BackupVerified = File.Exists(item.Source)
+                        && AutopilotConfigRepository.ComputeFileSha256(item.Source)
+                            .Equals(item.Sha256, StringComparison.OrdinalIgnoreCase)
+                        && File.Exists(item.BackupPath)
+                        && AutopilotConfigRepository.ComputeFileSha256(item.BackupPath)
+                            .Equals(item.Sha256, StringComparison.OrdinalIgnoreCase);
+                }
+                catch
+                {
+                    item.BackupVerified = false;
+                }
+            }
+        }
+
         private static HashSet<string> ReadApprovedHashes()
         {
             HashSet<string> result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            ReadApprovedHashesFrom(AutopilotPaths.MigrationApprovalFile, result);
+            ReadApprovedHashesFrom(AutopilotPaths.MigrationV2ApprovalFile, result);
+            return result;
+        }
+
+        private static void ReadApprovedHashesFrom(string path, HashSet<string> result)
+        {
             try
             {
-                if (!File.Exists(AutopilotPaths.MigrationApprovalFile)) return result;
-                JObject root = JObject.Parse(File.ReadAllText(AutopilotPaths.MigrationApprovalFile));
-                if (root.Value<bool?>("approved") != true) return result;
+                if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+                JObject root = JObject.Parse(File.ReadAllText(path));
+                if (root.Value<bool?>("approved") != true) return;
                 JArray hashes = root["approvedHashes"] as JArray;
-                if (hashes == null) return result;
+                if (hashes == null) return;
                 for (int i = 0; i < hashes.Count; i++)
                 {
                     string hash = hashes[i].ToString();
@@ -780,7 +908,6 @@ namespace QudAutopilot
             catch
             {
             }
-            return result;
         }
 
         private static bool HasActiveTargetConflict(List<Candidate> candidates)
@@ -795,15 +922,15 @@ namespace QudAutopilot
             return false;
         }
 
-        private static AutopilotConfigMigrationResult Apply(List<Candidate> candidates, bool conflict)
+        private static AutopilotConfigMigrationResult Apply(List<Candidate> candidates)
         {
             AutopilotConfigMigrationResult result = new AutopilotConfigMigrationResult
             {
-                Conflict = conflict,
-                CanInitializeDefaults = false
+                CanInitializeDefaults = true
             };
 
-            // Phase 1: every source is backed up and hash-verified before any active target write.
+            // Preserve each legacy source independently. A failure here can only
+            // withhold that source's missing active target; unrelated files keep moving.
             for (int i = 0; i < candidates.Count; i++)
             {
                 Candidate item = candidates[i];
@@ -813,11 +940,19 @@ namespace QudAutopilot
                     {
                         result.Failed++;
                         item.FinalAction = "source disappeared after analysis; retry required";
+                        WithholdCandidateDefault(result, item);
                     }
                     else
                     {
                         result.Skipped++;
-                        item.FinalAction = "source absent";
+                        item.FinalAction = item.TargetConflict
+                            ? "source absent; invalid Local target preserved"
+                            : "source absent";
+                        if (item.TargetConflict)
+                        {
+                            result.Conflict = true;
+                            WithholdCandidateDefault(result, item);
+                        }
                     }
                     continue;
                 }
@@ -839,73 +974,90 @@ namespace QudAutopilot
                     {
                         throw new IOException("Existing backup hash mismatch: " + item.BackupPath);
                     }
+                    item.BackupVerified = true;
                 }
                 catch (Exception exception)
                 {
+                    item.BackupVerified = false;
                     result.Failed++;
                     item.FinalAction = "backup failed: " + exception.Message;
                 }
             }
-            WriteJsonAtomic(Path.Combine(AutopilotPaths.LegacyBackupDirectory, "manifest.json"),
+            TryWriteDiagnosticJson(Path.Combine(AutopilotPaths.LegacyBackupV2Directory, "manifest.json"),
                 new JObject { ["version"] = 1, ["files"] = BuildManifest(candidates) });
 
-            // Global preflight: a pending approval, invalid source, backup failure, or
-            // non-identical target withholds every phase-2 write. This makes the normal
-            // review/approve path and crash retries deterministic rather than partially
-            // populating archive/active targets before approval.
+            // Each candidate is its own idempotent migration. Valid Local targets
+            // are authoritative; invalid Local targets are preserved and only
+            // withhold their own module/default.
             for (int i = 0; i < candidates.Count; i++)
             {
                 Candidate item = candidates[i];
-                if (!File.Exists(item.Source) || !string.IsNullOrEmpty(item.FinalAction))
+                if (!File.Exists(item.Source))
                 {
                     continue;
                 }
+
+                if (item.TargetAuthoritative)
+                {
+                    string targetError;
+                    if (!IsCurrentValidLocalTarget(item, out targetError))
+                    {
+                        item.TargetAuthoritative = false;
+                        item.TargetValid = false;
+                        item.TargetExists = File.Exists(item.Target);
+                        item.TargetConflict = item.TargetExists;
+                        item.TargetValidationError = targetError;
+                        result.Failed++;
+                        result.Conflict |= item.TargetConflict;
+                        item.FinalAction = "Local target changed after analysis; bytes were preserved and this file was withheld"
+                            + (string.IsNullOrEmpty(targetError) ? string.Empty : ": " + targetError);
+                        // This was authoritative at analysis time, including the packaged-template
+                        // case. Never let the later default loop replace a target that disappeared
+                        // or became invalid while this candidate snapshot was being applied.
+                        result.WithholdDefault(item.Target);
+                        continue;
+                    }
+                    result.Skipped++;
+                    item.FinalAction = string.IsNullOrEmpty(item.FinalAction)
+                        ? "valid Local target preserved; legacy source retained as exact backup"
+                        : "valid Local target preserved; " + item.FinalAction;
+                    continue;
+                }
+
+                if (!string.IsNullOrEmpty(item.FinalAction))
+                {
+                    WithholdCandidateDefault(result, item);
+                    continue;
+                }
+
                 if (!item.Valid)
                 {
                     result.Failed++;
-                    item.FinalAction = "backed up; invalid source kept inactive";
+                    item.FinalAction = "backed up; invalid legacy source kept inactive";
+                    WithholdCandidateDefault(result, item);
+                    continue;
                 }
-                else if (item.RequiresApproval && !item.Approved)
+                if (item.TargetConflict)
+                {
+                    result.Conflict = true;
+                    item.FinalAction = "target exists but is not a valid authoritative Local file; original bytes preserved";
+                    WithholdCandidateDefault(result, item);
+                    continue;
+                }
+                if (item.RequiresApproval && !item.Approved)
                 {
                     result.AwaitingConfirmation++;
                     item.FinalAction = "backed up; awaiting exact-hash confirmation";
-                }
-                else if (item.TargetConflict)
-                {
-                    result.Conflict = true;
-                    item.FinalAction = "backed up; target exists with different content";
-                }
-            }
-
-            if (result.Failed > 0 || result.Conflict || result.AwaitingConfirmation > 0)
-            {
-                for (int i = 0; i < candidates.Count; i++)
-                {
-                    if (string.IsNullOrEmpty(candidates[i].FinalAction))
-                    {
-                        candidates[i].FinalAction = "backed up; global preflight withheld all migration writes";
-                    }
-                }
-                return result;
-            }
-
-            // Phase 2: archive-only copies and approved active transforms.
-            bool stopAfterFailure = false;
-            for (int i = 0; i < candidates.Count; i++)
-            {
-                Candidate item = candidates[i];
-                if (!File.Exists(item.Source) || !string.IsNullOrEmpty(item.FinalAction)) continue;
-                if (stopAfterFailure)
-                {
-                    item.FinalAction = "not attempted after an earlier migration failure";
+                    WithholdCandidateDefault(result, item);
                     continue;
                 }
+
                 try
                 {
                     string currentSourceHash = AutopilotConfigRepository.ComputeFileSha256(item.Source);
                     if (!currentSourceHash.Equals(item.Sha256, StringComparison.OrdinalIgnoreCase))
                     {
-                        throw new IOException("Source changed before its migration write; completion is withheld.");
+                        throw new IOException("Source changed before its per-file migration write.");
                     }
                     if (string.IsNullOrEmpty(item.BackupPath)
                         || !File.Exists(item.BackupPath)
@@ -936,8 +1088,15 @@ namespace QudAutopilot
                     }
                     if (File.Exists(item.Target))
                     {
+                        AnalyzeTargetState(item);
+                        if (item.TargetAuthoritative)
+                        {
+                            result.Skipped++;
+                            item.FinalAction = "valid Local target appeared before write and was preserved";
+                            continue;
+                        }
                         result.Conflict = true;
-                        throw new IOException("Target appeared with different content; not overwritten.");
+                        throw new IOException("Target appeared but is not a valid authoritative Local file; not overwritten.");
                     }
 
                     if (item.Mode == CandidateMode.ActiveJson)
@@ -968,10 +1127,50 @@ namespace QudAutopilot
                 {
                     result.Failed++;
                     item.FinalAction = "migration failed: " + exception.Message;
-                    stopAfterFailure = true;
+                    WithholdCandidateDefault(result, item);
                 }
             }
             return result;
+        }
+
+        private static bool IsCurrentValidLocalTarget(Candidate item, out string error)
+        {
+            error = null;
+            if (item == null || string.IsNullOrEmpty(item.Target) || !File.Exists(item.Target))
+            {
+                error = "Local target disappeared after migration analysis.";
+                return false;
+            }
+            try
+            {
+                string content = AutopilotConfigRepository.ReadJsonFileStrict(item.Target);
+                return AutopilotConfigRepository.TryValidateJson(
+                    content,
+                    item.Kind,
+                    item.Target,
+                    out error);
+            }
+            catch (Exception exception)
+            {
+                error = exception.Message;
+                return false;
+            }
+        }
+
+        private static void WithholdCandidateDefault(
+            AutopilotConfigMigrationResult result,
+            Candidate item)
+        {
+            if (result != null
+                && item != null
+                && !item.TargetAuthoritative
+                && (item.Mode == CandidateMode.ActiveJson
+                    || (item.Mode == CandidateMode.PackagedTemplate
+                        && (!item.Valid || item.TargetConflict)))
+                && !string.IsNullOrEmpty(item.Target))
+            {
+                result.WithholdDefault(item.Target);
+            }
         }
 
         private static bool TargetMatchesExpected(Candidate item)
@@ -984,25 +1183,134 @@ namespace QudAutopilot
                     .Equals(item.ExpectedTargetSha256, StringComparison.OrdinalIgnoreCase);
         }
 
+        private static bool TryValidateApprovalReview(
+            List<Candidate> candidates,
+            string expectedFingerprint,
+            out string error)
+        {
+            error = null;
+            if (string.IsNullOrEmpty(expectedFingerprint))
+            {
+                error = "No approval-ready fingerprint is available.";
+                return false;
+            }
+
+            try
+            {
+                List<Candidate> ready = new List<Candidate>();
+                HashSet<string> expectedEntries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                for (int i = 0; i < candidates.Count; i++)
+                {
+                    Candidate item = candidates[i];
+                    if (!IsApprovalReady(item)) continue;
+                    string sourceHash = AutopilotConfigRepository.ComputeFileSha256(item.Source);
+                    string backupHash = AutopilotConfigRepository.ComputeFileSha256(item.BackupPath);
+                    if (!sourceHash.Equals(item.Sha256, StringComparison.OrdinalIgnoreCase)
+                        || !backupHash.Equals(item.Sha256, StringComparison.OrdinalIgnoreCase))
+                    {
+                        error = "An approval-ready source or exact backup changed after review generation.";
+                        return false;
+                    }
+                    ready.Add(item);
+                    expectedEntries.Add(Path.GetFullPath(item.Source) + "\n" + item.Sha256);
+                }
+                if (ready.Count == 0)
+                {
+                    error = "No candidates have both a current source and verified exact backup.";
+                    return false;
+                }
+
+                JObject review = JObject.Parse(File.ReadAllText(AutopilotPaths.MigrationV2DryRunFile));
+                if (!string.Equals(review.Value<string>("migration"), MigrationVersion, StringComparison.Ordinal)
+                    || !string.Equals(review.Value<string>("mode"), "dry-run", StringComparison.Ordinal)
+                    || !string.Equals(
+                        review.Value<string>("pendingApprovalFingerprint"),
+                        expectedFingerprint,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    error = "The persisted approval review header does not match the current fingerprint.";
+                    return false;
+                }
+
+                JArray files = review["files"] as JArray;
+                if (files == null)
+                {
+                    error = "The persisted approval review has no file manifest.";
+                    return false;
+                }
+                HashSet<string> persistedEntries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                for (int i = 0; i < files.Count; i++)
+                {
+                    JObject file = files[i] as JObject;
+                    if (file == null || file.Value<bool?>("approvalReady") != true) continue;
+                    string source = file.Value<string>("source");
+                    string sha256 = file.Value<string>("sha256");
+                    if (string.IsNullOrEmpty(source)
+                        || string.IsNullOrEmpty(sha256)
+                        || !persistedEntries.Add(Path.GetFullPath(source) + "\n" + sha256))
+                    {
+                        error = "The persisted approval review contains an invalid or duplicate ready entry.";
+                        return false;
+                    }
+                }
+                if (!persistedEntries.SetEquals(expectedEntries))
+                {
+                    error = "The persisted approval-ready file set is stale.";
+                    return false;
+                }
+
+                string markdown = File.ReadAllText(AutopilotPaths.MigrationV2ReportFile);
+                if (markdown.IndexOf(
+                    "Pending approval fingerprint: " + expectedFingerprint,
+                    StringComparison.OrdinalIgnoreCase) < 0)
+                {
+                    error = "The human-readable migration report does not match the current fingerprint.";
+                    return false;
+                }
+                for (int i = 0; i < ready.Count; i++)
+                {
+                    if (markdown.IndexOf(ready[i].Sha256, StringComparison.OrdinalIgnoreCase) < 0)
+                    {
+                        error = "The human-readable migration report is missing an approval-ready hash.";
+                        return false;
+                    }
+                }
+                return true;
+            }
+            catch (Exception exception)
+            {
+                error = "Approval review validation failed: " + exception.Message;
+                return false;
+            }
+        }
+
         private static JObject BuildReport(
             List<Candidate> candidates,
             bool dryRun,
             bool conflict,
-            bool sourceSnapshotChanged = false,
-            JArray postSnapshotSourceManifest = null)
+            AutopilotConfigMigrationResult result = null)
         {
-            return new JObject
+            JObject report = new JObject
             {
                 ["version"] = 1,
                 ["migration"] = MigrationVersion,
+                ["completionMarkerDiagnosticOnly"] = true,
                 ["mode"] = dryRun ? "dry-run" : "post-apply",
                 ["generatedAtLocal"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
                 ["activeTargetConflict"] = conflict,
-                ["sourceSnapshotChanged"] = sourceSnapshotChanged,
                 ["pendingApprovalFingerprint"] = BuildPendingApprovalFingerprint(candidates),
-                ["postSnapshotSourceManifest"] = postSnapshotSourceManifest,
+                ["canInitializeUnrelatedDefaults"] = result == null || result.CanInitializeDefaults,
+                ["withheldDefaultTargets"] = result == null
+                    ? new JArray()
+                    : result.BuildWithheldDefaultManifest(),
                 ["files"] = BuildManifest(candidates)
             };
+            if (!dryRun && result != null)
+            {
+                report["approvalReviewReady"] = result.ApprovalReviewReady;
+                report["approvalReviewError"] = result.ApprovalReviewError;
+            }
+            return report;
         }
 
         private static JArray BuildManifest(List<Candidate> candidates)
@@ -1019,6 +1327,10 @@ namespace QudAutopilot
                     ["expectedTargetSha256"] = item.ExpectedTargetSha256,
                     ["targetAlreadyApplied"] = item.TargetAlreadyApplied,
                     ["targetConflict"] = item.TargetConflict,
+                    ["targetExists"] = item.TargetExists,
+                    ["targetValid"] = item.TargetValid,
+                    ["targetAuthoritative"] = item.TargetAuthoritative,
+                    ["targetValidationError"] = item.TargetValidationError,
                     ["backup"] = item.BackupPath,
                     ["length"] = item.Length,
                     ["lastWriteTimeUtc"] = item.LastWriteTimeUtc == DateTime.MinValue ? null : (JToken)item.LastWriteTimeUtc.ToString("o"),
@@ -1027,6 +1339,8 @@ namespace QudAutopilot
                     ["valid"] = item.Valid,
                     ["requiresApproval"] = item.RequiresApproval,
                     ["approved"] = item.Approved,
+                    ["backupVerified"] = item.BackupVerified,
+                    ["approvalReady"] = IsApprovalReady(item),
                     ["plannedAction"] = item.PlannedAction,
                     ["finalAction"] = item.FinalAction,
                     ["detail"] = item.Detail
@@ -1038,20 +1352,18 @@ namespace QudAutopilot
         private static string BuildMarkdownReport(
             List<Candidate> candidates,
             bool dryRun,
-            bool conflict,
-            bool sourceSnapshotChanged = false)
+            bool conflict)
         {
             StringBuilder builder = new StringBuilder();
-            builder.AppendLine("# Qud Autopilot legacy migration v1");
+            builder.AppendLine("# Qud Autopilot per-file legacy migration v2");
             builder.AppendLine();
             builder.AppendLine("Mode: " + (dryRun ? "classification dry-run" : "post-apply"));
             builder.AppendLine("Active target conflict: " + conflict);
-            builder.AppendLine("Source snapshot changed after capture: " + sourceSnapshotChanged);
-            if (sourceSnapshotChanged)
-            {
-                builder.AppendLine("Later legacy bytes were retained in place and captured in content-addressed backup only; they were not applied over the confirmed snapshot.");
-            }
+            builder.AppendLine("The completion marker is diagnostic only; each active target is decided independently.");
             builder.AppendLine("Legacy sources are never deleted; every source is backed up before active writes.");
+            string pendingFingerprint = BuildPendingApprovalFingerprint(candidates);
+            builder.AppendLine("Pending approval fingerprint: "
+                + (string.IsNullOrEmpty(pendingFingerprint) ? "none" : pendingFingerprint));
             builder.AppendLine();
             builder.AppendLine("| File | SHA-256 | Classification | Approval | Planned | Result |");
             builder.AppendLine("|---|---|---|---|---|---|");
@@ -1061,7 +1373,11 @@ namespace QudAutopilot
                 builder.Append("| ").Append(Escape(item.Source)).Append(" | ")
                     .Append(item.Sha256 ?? "-").Append(" | ")
                     .Append(Escape(item.Classification)).Append(" | ")
-                    .Append(item.RequiresApproval ? (item.Approved ? "approved" : "required") : "not required").Append(" | ")
+                    .Append(item.RequiresApproval
+                        ? (item.Approved
+                            ? "approved"
+                            : (IsApprovalReady(item) ? "review-ready" : "blocked; backup unavailable"))
+                        : "not required").Append(" | ")
                     .Append(Escape(item.PlannedAction)).Append(" | ")
                     .Append(Escape(dryRun ? "not applied" : item.FinalAction)).AppendLine(" |");
             }
@@ -1074,6 +1390,29 @@ namespace QudAutopilot
                 path,
                 root.ToString(Formatting.Indented) + Environment.NewLine,
                 true);
+        }
+
+        private static bool TryWriteDiagnosticJson(string path, JObject root)
+        {
+            return TryWriteDiagnosticText(
+                path,
+                root.ToString(Formatting.Indented) + Environment.NewLine);
+        }
+
+        private static bool TryWriteDiagnosticText(string path, string content)
+        {
+            try
+            {
+                AutopilotConfigRepository.WriteAllTextAtomic(path, content, true);
+                return true;
+            }
+            catch (Exception exception)
+            {
+                AutopilotLog.Warn(
+                    "Per-file migration diagnostic could not be written; active file decisions were retained: "
+                    + exception.Message);
+                return false;
+            }
         }
 
         private static bool StateRecordsAreEmpty(string content)

@@ -38,6 +38,7 @@ namespace QudAutopilot
         public static string ValidationDirectory => Path.Combine(RuntimeDirectory, "validation");
         public static string LastKnownGoodDirectory => Path.Combine(BackupsDirectory, "last-known-good");
         public static string LegacyBackupDirectory => Path.Combine(BackupsDirectory, "legacy-import-v1");
+        public static string LegacyBackupV2Directory => Path.Combine(BackupsDirectory, "legacy-import-v2");
         public static string AutomationSettingsSchemaBackupDirectory => Path.Combine(BackupsDirectory, "automation-settings-schema-v1");
         public static string AutomationSettingsV3BackupDirectory => Path.Combine(BackupsDirectory, "automation-settings-schema-v3");
         public static string UnassignedStateDirectory => Path.Combine(StateDirectory, "unassigned");
@@ -62,6 +63,11 @@ namespace QudAutopilot
         public static string MigrationResultFile => Path.Combine(MigrationDirectory, "v1", "report.json");
         public static string MigrationCompletedFile => Path.Combine(MigrationDirectory, "v1", "completed.json");
         public static string MigrationApprovalFile => Path.Combine(MigrationDirectory, "v1", "approved.json");
+        public static string MigrationV2ReportFile => Path.Combine(MigrationDirectory, "v2", "legacy-migration-v2.md");
+        public static string MigrationV2DryRunFile => Path.Combine(MigrationDirectory, "v2", "dry-run.json");
+        public static string MigrationV2ResultFile => Path.Combine(MigrationDirectory, "v2", "report.json");
+        public static string MigrationV2CompletedFile => Path.Combine(MigrationDirectory, "v2", "completed.json");
+        public static string MigrationV2ApprovalFile => Path.Combine(MigrationDirectory, "v2", "approved.json");
         public static string LegacyOptionsMigrationFile => Path.Combine(MigrationDirectory, "legacy-options-v1.json");
         public static string LegacyOptionsMigrationIncompleteFile => Path.Combine(MigrationDirectory, "legacy-options-v1.incomplete.json");
         public static string AutomationSettingsSchemaMigrationFile => Path.Combine(MigrationDirectory, "automation-settings-v2.json");

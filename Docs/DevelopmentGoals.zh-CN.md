@@ -38,7 +38,7 @@
 | 日志/路径/调试 | `implemented`；4B-1 隔离验证通过，游戏内待验证 | 外部日志、路径面板、debug dump、重复日志折叠；core 目录按 Local root 一次初始化，专用目录按需创建，并发 logger 串行落盘且只建立一个 session header。 |
 | 安全/卸载 | `implemented`，待完整卸载矩阵 | loaded-scope footprint audit、prepare uninstall、无自定义存档类型原则；不能替代物理移除 mod 后的读档测试。 |
 | 规则系统 | 已完成，需要降复杂度 | 高级 JSON + 简化白名单 + profile；玩家可配置但菜单仍偏复杂。 |
-| 配置/迁移维护性 | 4B-0/4B-1 `implemented`；4B-3 待实施 | Fresh-install 指纹和 primary/LKG/备份清理报告歧义已修复；settings 私有发布代、编辑深拷贝、SHA 冲突/显式 reload、path+kind repository cache 与 readiness fingerprint cache 已通过 66/66 隔离/静态断言。逐文件幂等迁移仍待 4B-3；继续保留 Local/严格 schema/单文件原子写/精确备份。 |
+| 配置/迁移维护性 | Batch 4B 全部 `implemented`；游戏内待验证 | Fresh-install、primary/LKG、settings snapshot/cache 与逐文件幂等迁移已收口。有效 Local 权威；无效 Local 原字节保留并只封锁本文件；v1 证据只读、新证据写入 v2 namespace。Legacy Options 三 ID 只读诊断且无 runtime gate；settings v1/v2→v3 采用精确备份、来源 SHA 重验和正常 validated atomic writer。4B-3 隔离 harness 72/72。 |
 | 自动拾取 | `implemented`，Batch 3 静态验证通过 | Autoget 服从 fresh vanilla capability veto；附近/区域拾取已单步化并限制 topology/path budget。墙门、能量与中断仍待游戏内验证；铜线特例已退役。 |
 | 自动拆解 | `implemented`，需要继续实测 | 手动预览/执行、最高 bit tier、玩家制作物保护、scrap key 归一保留；pickup 后同步批量触发因动作预算暂时 `safe-paused`。 |
 | 自动交易/商人服务 | `implemented`，Batch 4A 静态验证通过、游戏内待验证 | Trade UI 选择卖出/买入、Zone Trade 安全浏览且不自动确认 `Offer`；可选空交易入口过滤与现代 TradeScreen 批量维修/充能默认关闭，按原版链逐项提交。 |
@@ -54,9 +54,9 @@
 
 ## 近期开发顺序
 
-1. Batch 4B-3：在已完成 4B-2 事务瘦身后，将全局迁移改为逐文件幂等；不删除 Local/legacy/backup 证据。
+1. Batch 5：修复 display/note 递归、Zone Trade 商人信号和 merchant/restocks/trainer/ritual/quest marker 矩阵；显示路径不得产生持久或外部写入。
 
-2. 在 disposable save 验证 Batch 3、4B-1 request snapshot、修订后 Batch 4/4A，然后推进 Batch 5–6 的 marker、Wiki 与 Psychometry 边界。
+2. 在 disposable save 验证 Batch 3、Batch 4B 配置/request snapshot、修订后 Batch 4/4A，然后推进 Batch 6 的 Wiki 与 Psychometry 边界。
 
 3. Batch 7：原版 message log 降噪与长时性能回归。
    - 参考 `You Pass by.. Nothing!`。

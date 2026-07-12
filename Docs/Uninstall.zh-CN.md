@@ -40,11 +40,13 @@ Qud Autopilot 的默认设计目标是尽量不向存档写入自定义对象、
 - `Local/QudAutopilot/state/*.json`
 - `Local/QudAutopilot/validation/`
 - `Local/QudAutopilot/logs/`
-- `Local/QudAutopilot/backups/` 与 `migration/`
+- `Local/QudAutopilot/backups/` 与 `migration/`（包括只读保留的 v1 证据和当前 v2 逐文件迁移证据）
 
 保留配置文件不会影响游戏读取存档；它们只在 mod 存在并运行时被读取。
 
 `Local` 由 `DataManager.LocalPath("QudAutopilot")` 解析。删除 mod 文件夹不会自动删除这些本地文件；若不再需要规则、日志和迁移备份，可在完成卸载读档测试后手动删除整个 `Local/QudAutopilot`。按 `state/<GameID>/` 隔离的记录仍只是外部 JSON，不是存档内自定义类型。
+
+逐文件迁移的 report、completion marker、approval 和精确 backup 都是存档外证据。Completion marker 只用于诊断，不是存档依赖；旧 v1 证据与当前 v2 namespace 不会在卸载后被游戏读取。为了保留故障恢复和审计机会，建议完成卸载读档矩阵前不要单独删除其中一代报告或备份。
 
 Git 仓库只跟踪不含个人启用条目的物品规则模板、文档化的 liquids 手动默认值、位置说明和文档；运行状态与退役的 `combat.json` 不再进入发布内容。
 

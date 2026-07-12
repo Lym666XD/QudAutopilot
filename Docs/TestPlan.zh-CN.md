@@ -49,8 +49,8 @@
 
 | 测试 ID | 最小场景与通过条件 | 当前证据 |
 |---|---|---|
-| `fresh_install_defaults` | 在空 Local、无 completion marker 的复制目录启动；当前官方 packaged template 不得被判为用户 ambiguous 文件，不得要求 hash approval；发布模板不得包含启用的个人拾取、拆解、买卖规则。 | Batch 4B-0 隔离 harness pass：当前 buy/unload/charge/liquids 指纹全部匹配，空 Local 无 approval/failure/conflict 并写入有效 completion marker；实际 Caves of Qud fresh-install 启动仍 `not verified`。 |
-| `config_migration_preserves_user_data` | 分别准备当前 packaged template、用户修改 legacy、有效 Local target、无/损坏 completion marker 和 invalid JSON。有效 Local 永远优先；target 缺失时才逐文件备份/迁移；一个文件失败不封锁无关模块；不移动、覆盖或删除未确认字节。 | 4B-0 已在复制目录验证三类无效 marker、有效 Local target 原字节保留、修改 legacy 精确确认/备份/迁移、损坏 legacy fail-closed 和幂等重跑；per-file 失败隔离仍待 4B-3。 |
+| `fresh_install_defaults` | 在空 Local、无 completion marker 的复制目录启动；当前官方 packaged template 不得被判为用户 ambiguous 文件，不得要求 hash approval；发布模板不得包含启用的个人拾取、拆解、买卖规则。Completion marker 只能是诊断，不得成为初始化 gate。 | 修订后的 Batch 4B-0 harness 50/50 与 4B-3 harness 72/72 pass：官方指纹可逐文件初始化，marker 缺失/陈旧不会隐藏当前来源，默认创建不受无关文件阻断。实际 Caves of Qud fresh-install 启动仍 `not verified`。 |
+| `config_migration_preserves_user_data` | 分别准备当前 packaged template、用户修改 legacy、有效/无效 Local target、无/损坏 completion marker、invalid JSON、单文件 backup/target/report 故障与来源漂移。有效 Local 永远优先；无效 Local 原字节保留并只封锁自身；target 缺失时才逐文件备份/迁移；一个文件失败不封锁无关模块；不移动、覆盖或删除未确认字节。Ambiguous approval 只能覆盖同时验证来源与精确备份、且已持久化 v2 JSON/Markdown 审阅证据的集合。 | Batch 4B-3 隔离 harness **72/72 pass**：覆盖 Local 权威/原字节保留、无效 Local + ambiguous legacy 组合、Analyze→Apply Local 消失竞态、逐文件故障隔离、无 global preflight/首错停批、marker 仅诊断、v1 证据不变、v2 审阅证据持久化/读回与 `BackupVerified` approval 子集。真实 bootstrap、权限和菜单审批仍 `not verified`。 |
 | `master_switch_off` | 关闭总开关，逐项触发命令、Reactive Reload、探索、显示和交易 patch；另在 zone pickup 已运行后关闭总开关，并于下一动作边界确认队列停止和状态清理。结果与未加载 mod 的 vanilla baseline 一致，只允许状态/配置/卸载恢复入口。 | 静态 gate/调用点断言 pass；vanilla gameplay baseline 仍 `not verified`。 |
 | `command_single_dispatch` | 对方向、autoexplore、开容器和菜单命令计数；一个命令只进入一次最深 handler，不重复扫描或执行动作。 | 反射断言 pass：仅两个最深 ref-bool overload；运行时计数仍 `not verified`。 |
 | `autoget_vanilla_veto` | 覆盖 hidden、异相、`NoAutoget`、玩家刚丢下、不可拿取、fungal vision 和模拟其他 mod veto；任何 vanilla `CanAutoget=false` 都不得翻转。 | 静态/纯逻辑检查 pass：不存在 `CanAutoget`/全局 `ShouldAutoget` patch，allow 在 fresh capability=false 时不能生成命令；真实对象/其他 mod veto 仍 `not verified`。 |
@@ -68,7 +68,9 @@
 | `uninstall_default` | 默认设置存档：启用时保存，禁用和物理移除后依次加载、行动、换 zone、保存、重载并回访旧 zone。 | `not verified` |
 | `uninstall_notes_legacy` | 测试 notes 已启用后清理的存档，以及含旧 CommandListener/旧 Dig 风险的迁移存档；移除后可读可存，notes 和意外 Dig ability 已核查。 | `not verified` |
 
-### 4.1 Batch 1 文件系统证据（2026-07-11）
+### 4.1 Batch 1 历史文件系统证据（2026-07-11）
+
+本节保留首次 v1 迁移的原始主机证据和路径，不改写或删除。当前迁移器不会覆盖这些报告/备份；逐文件 v2 语义和当前隔离证据见 4.10。
 
 - 目标在 dry-run 前不存在：`Local/QudAutopilot`。
 - dry-run：`Local/QudAutopilot/migration/v1/dry-run.json`。
@@ -79,7 +81,9 @@
 - 编译：使用游戏 `2.0.211.50` Managed 引用的 Roslyn 静态编译通过；反射测试覆盖严格 schema、默认 builder 和三份发布模板，全部通过。
 - 尚未因此把对应项目标为 `verified`：仍需空 Local 启动、第二次迁移幂等、坏配置真实动作以及 Workshop 替换后的游戏内测试。
 
-### 4.2 Batch 2 静态证据（2026-07-11）
+### 4.2 Batch 2 历史静态证据（2026-07-11）
+
+本节保留 Batch 2 当时的真实实现与断言，不代表当前 4B-3 迁移语义。当前逐文件迁移、只读 Legacy Options 诊断和 settings v3 升级证据见 4.10；下列旧全局 preflight、Legacy Options 写入与 settings v1→v2 状态机已被后续实现取代。
 
 - FeatureGate 的纯逻辑断言覆盖：Options 未初始化 fail closed、master off 阻止 gameplay、只有显式 recovery policy 可在 master off 运行，且仍要求 player actor。
 - command router 把主菜单/状态/配置/诊断/清理列为 recovery；拾取等 gameplay 命令不属于 recovery。
@@ -146,7 +150,9 @@ Batch 4 的 40/40 与 Batch 4A 的 38/38 仍是对当时实现的真实历史证
 
 审计阶段没有提前向当前 28-ID 代码矩阵添加未注册 ID。Batch 4B-0 继续复用 `fresh_install_defaults` 和 `config_migration_preserves_user_data`，独立 50 项 harness 断言不伪装成游戏内 Test Matrix 记录。后续如需新增 `settings_snapshot_cache`、`single_safety_scan_per_request` 或 `logger_directory_init_once`，必须在同一代码提交同步注册、更新 P0/P1 分界和静态断言。
 
-### 4.7 Batch 4B-0 实施证据（2026-07-12）
+### 4.7 Batch 4B-0 历史实施证据（2026-07-12）
+
+本节保留 4B-0 当时针对全局迁移器的真实证据。4B-3 已改写迁移决策，当前修订版 4B-0 harness 仍为 50/50；completion fast path 已由“marker 仅诊断、每次按当前文件分析”取代，当前证据见 4.10。
 
 - `AutopilotConfigMigration` 的 liquids known-published SHA 已更新为当前发布文件 `bfb8b499...663f61`；修改后 legacy 仍需精确 pending-fingerprint 确认，没有改为运行时自动信任。
 - `TryWriteValidatedJson` 在 primary 原子写成功后立即设置 `written=true`；LKG 单独 best-effort 刷新，失败记录 warning 但不反转 primary 结果。
@@ -163,7 +169,7 @@ Batch 4 的 40/40 与 Batch 4A 的 38/38 仍是对当时实现的真实历史证
 - Path/logger 覆盖 Local root 切换、core runtime/rules/state 一次初始化、logs/backup/migration/validation 按需、8 个并发 writer 共 800 行且只有一个 session header、recent buffer 上限、日志目录删除后重建和新 Local root 跟随。
 - `AutopilotSafetyContext` 纯逻辑计数确认：feature gate 和 settings 各取一次，安全模式 Run 只调用一次 hostile scan；Preview 与 settings-disabled request 不扫描。源码形状断言确认 context 没有 ambient/thread-static storage，13 个公开/turn 边界显式 capture，Tidy、Auto Charge、liquid transaction 和 Pickup 内层复用父 context。
 - Harness **66/66 pass**；Batch 4B-0 harness 仍为 50/50。全 `Scripts/*.cs` 使用 Caves of Qud `2.0.211.50` Managed 引用以 C# 9 编译 exit 0、0 warning；`git diff --check` pass。
-- 没有启动 Caves of Qud；并发 logger、真实 DataManager 路径切换、OngoingAction turn 边界和 hostile scan 次数仍需游戏内/性能 trace，不能标 gameplay `verified`。这是 4B-1 当时的证据；4B-2 后续已实施，4B-3 仍未实施。
+- 没有启动 Caves of Qud；并发 logger、真实 DataManager 路径切换、OngoingAction turn 边界和 hostile scan 次数仍需游戏内/性能 trace，不能标 gameplay `verified`。这是 4B-1 当时的证据；4B-2 与 4B-3 后续已分别实施，见 4.9 与 4.10。
 
 ### 4.9 Batch 4B-2 原版风险等价事务证据（2026-07-12）
 
@@ -181,12 +187,23 @@ Batch 4 的 40/40 与 Batch 4A 的 38/38 仍是对当时实现的真实历史证
 - `Tools/Batch4B2StackUnloadHarness` **34/34 pass**。三组 4B-2 harness 共 **104/104**；4B-0 **50/50**、4B-1 **66/66** 回归通过。全部 `Scripts/*.cs` 使用当前 Caves of Qud `2.0.214.66` Managed 引用、C# 9、warnings-as-errors 编译 exit 0；`git diff --check` pass。
 - 没有启动 Caves of Qud。上述 harness 主要验证源码边界和调用形状，不替代真实 veto、能量、事件、声音、堆叠身份、第三方 handler、CheckStack 目标选择和 partial-failure gameplay 矩阵。
 
+### 4.10 Batch 4B-3 逐文件幂等迁移证据（2026-07-12）
+
+- Legacy config 每次按 candidate 独立分析和执行，不再有 global preflight、completion fast path 或 stop-after-first-file。严格有效的 Local target 永远权威，legacy 的损坏、未批准或备份失败不得改写它；严格无效的 Local target 也保持原字节，只把对应 target 列入 withheld。
+- target 缺失时，known packaged/default 可独立初始化；用户修改 legacy 必须先建立并验证内容寻址精确备份。Malformatted source、backup failure、target write failure、pending approval、source drift 或 target conflict 只暂停该 target，前后其他文件继续处理。
+- v1 dry-run/Markdown/result/completion/approval、v1 backup manifest、Legacy Options 报告与旧 settings schema report/backup 均作为历史证据只读。新 legacy migration dry-run、Markdown、result、diagnostic completion、approval 和 backup 写入独立 `migration/v2/`/v2 backup namespace；completion marker 仅用于诊断。
+- Approval fingerprint 只由当前 `RequiresApproval && Valid && BackupVerified` 的 review-ready 集合产生。只有 v2 JSON 与 Markdown 都成功落盘，且来源、精确 backup、fingerprint 和两份审阅内容被读回核对后，UI 才可批准；`ApprovePendingMigration` 会再次校验并只把该集合写入 v2 approval。审阅落盘失败、集合变化或来源/backup 漂移时不得生成批准或 active target。
+- Legacy Options runtime readiness gate 和写入状态机已删除。Options ready 后每进程只 best-effort 读取 `HookAutoget`、`AutoDisassembleAfterPickup`、`NormalizeScrapToggleKeys` 三个历史 ID 并记录日志，不修改 external settings 或旧报告。
+- Settings v1/v2→v3 从 immutable source snapshot 开始；按版本 + SHA 建立逐字节精确 raw backup并校验，备份后重验来源 SHA，再由纯 model 转换和正常 validated atomic writer 完成保存。旧 schema prepared/complete report 不再作为 gate；备份损坏时主文件保持不变。
+- `Tools/Batch4B3Harness` **72/72 pass**。覆盖一份已批准修改文件与另一份 pending 文件并行、有效/无效 Local、无效 Local + modified ambiguous legacy 必须 conflict/0 pending、Analyze 后原本有效的 packaged-equivalent Local 消失必须 force-withhold、single-candidate backup/target/diagnostic 故障、approval 子集与持久审阅、canonical dry-run 不提前写 ready 字段、v1 证据 hash 不变、markerless/marker-stale 幂等重跑、BOM/CRLF/无末尾换行的 settings 精确备份、损坏 backup 停止，以及源码中不存在旧全局 gate。
+- 回归：Batch 4B-0 **50/50**、Batch 4B-1 **66/66**、Batch 4B-2 Charge **33/33**、Liquid/Tidy **37/37**、Safe Stack/Unload **34/34**。全部 `Scripts/*.cs` Roslyn C# 编译通过；未启动 Caves of Qud，因此实际 `DataManager.LocalPath`、bootstrap 顺序、菜单审批、权限故障和 gameplay 都是 `not verified`。
+
 ## 5. P1 永久回归矩阵
 
 | 测试 ID | 最小场景与通过条件 | 当前证据 |
 |---|---|---|
 | `trade_prompt_availability` | 总开关/功能开关关闭与 vanilla 一致；原版 false 不扫描；有商品保留、空库存隐藏、补货立即恢复、`AllowTradeWithNoInventoryEvent` 和 player-led 保留。覆盖最终 Trader 不同于 SpeakingWith、hidden item、陈旧 Container `ScreenMode`、异常 fail-open、Workshop 单独/共存及卸载。不得调用 `Seen()` 或把空仓用于 marker。 | Batch 4A 全量编译与静态断言 pass；游戏内矩阵仍 `not verified`。 |
-| `settings_single_source` | Options、外部 settings、菜单显示和实际 feature gate 一致；不存在不可操作但暗中生效的默认开关。同一 action/render request 必须使用同一 immutable settings snapshot；无文件变化时不重复 parse/deserialize/Normalize/migration-report check，显式 reload 或 snapshot SHA 变化后才整体替换。 | Batch 4B-1 隔离 harness 66/66：settings 私有发布代、编辑深拷贝、SHA 冲突、显式 reload、readiness cache 与 request-scoped settings/rules/SafetyContext 静态/纯逻辑断言 pass。Options/菜单/真实动作和迁移 bootstrap 的游戏内一致性仍 `not verified`。 |
+| `settings_single_source` | Options、外部 settings、菜单显示和实际 feature gate 一致；不存在不可操作但暗中生效的默认开关。同一 action/render request 必须使用同一 immutable settings snapshot；无文件变化时不重复 parse/deserialize/Normalize/migration-report check，显式 reload 或 snapshot SHA 变化后才整体替换。Legacy Options 不得修改 external settings 或阻断 runtime。 | Batch 4B-1 隔离 harness 66/66 覆盖私有 settings generation、深拷贝、SHA 冲突、显式 reload 与 request snapshot；4B-3 72/72 覆盖 Legacy Options 三 ID 只读诊断、无 gate，以及 settings v1/v2→v3 精确备份/SHA 重验/normal writer 边界。Options/菜单/真实动作和 bootstrap 一致性仍 `not verified`。 |
 | `wiki_disclosure_boundary` | 已理解/未理解物品分别测试普通模式和 spoiler toggle；关闭时 context action、直接命令和最终 renderer 都不能泄露完整 blueprint/XML。 | `not verified` |
 | `psychometry_activation_gate` | 覆盖 confused、cooldown、Reality Distortion、能力不可用、空候选、过难对象、已知对象和 recipe 缺失；批量入口保留原版激活限制。 | `not verified` |
 | `marker_signal_matrix` | merchant、restocks、trainer、ritual、active quest、quest-giver 分别准备正负例；没有可靠信号时不猜测，显示路径不写对象状态。 | `not verified` |

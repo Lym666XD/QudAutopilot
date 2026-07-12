@@ -63,8 +63,7 @@ namespace QudAutopilot
         public static bool ShouldAutogetByRules(GameObject item)
         {
             if (!AutopilotOption.IsEnabled
-                || !AutopilotOption.IsPickupModule
-                || !AutopilotLegacyOptionsMigration.IsReadyForOptionsSourcedBehavior())
+                || !AutopilotOption.IsPickupModule)
             {
                 return false;
             }
@@ -147,8 +146,7 @@ namespace QudAutopilot
         public static bool IsDeniedByRules(GameObject item)
         {
             if (!AutopilotOption.IsEnabled
-                || !AutopilotOption.IsPickupModule
-                || !AutopilotLegacyOptionsMigration.IsReadyForOptionsSourcedBehavior())
+                || !AutopilotOption.IsPickupModule)
             {
                 return false;
             }
@@ -518,7 +516,6 @@ namespace QudAutopilot
             AutopilotAutomationSettingsFile settings;
             string settingsError;
             if (!AutopilotAutomationSettings.TryGetValidated(out settings, out settingsError)
-                || !AutopilotLegacyOptionsMigration.IsReadyForOptionsSourcedBehavior()
                 || !settings.Pickup.HookVanillaAutoget)
             {
                 return false;

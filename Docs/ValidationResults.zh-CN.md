@@ -51,9 +51,11 @@
 
 这些结果只证明临时封锁在 Batch 0A 对应编译产物中存在，不替代 `charge_transaction`、`journal_display_reentrancy` 或 `liquid_transaction` 的正式验收，也不描述当前 Batch 4 执行状态。
 
-## Batch 1
+## Batch 1（历史 v1 迁移证据）
 
 状态：实现、静态编译和当前主机迁移复核通过；游戏内启动、动作与幂等回归仍是 `not verified`。
+
+本节保留首次 v1 迁移当时的路径、hash 和 crash 边界，不把后续实现倒写为当时证据。当前迁移器只读保留这些材料；4B-3 的逐文件 v2 语义见本文后部。
 
 - 可变配置根目录改为 `DataManager.LocalPath("QudAutopilot")`；初始化期不可用时不回退到 mod 目录。
 - rules/settings/profile/liquids 使用严格 JSON schema：1 MiB、深度 32、重复/未知字段、类型、范围、ID、action 和有效约束检查。
@@ -80,11 +82,11 @@
 
 Crash 边界：正常 TOCTOU 路径已使用确认指纹、immutable snapshot 和 post-snapshot backup 收口；但若 A 已应用、后到 B 已备份，进程又在完成标记落盘前崩溃，下次会安全地停在 A/B conflict，需要人工审阅。两份来源和目标均保留；当前不宣称 applied-snapshot journal 级 crash-idempotence。
 
-## Batch 2
+## Batch 2（历史实现，迁移语义已由 4B-3 取代）
 
 状态：实现与静态验证通过；总开关、patch 作用域、旧设置迁移和 UI 行为仍需游戏内验证。
 
-实现边界：
+实现边界（以下保留 Batch 2 当时的真实证据；当前逐文件迁移、Legacy Options 只读诊断和 settings v3 升级见 Batch 4B-3）：
 
 - 新增统一 `AutopilotFeatureGate`；Options 尚未初始化时 fail closed，总开关关闭时 gameplay policy 全部拒绝，只保留明确的配置、诊断与清理 recovery 入口。
 - `CommandEvent.Send` 只 patch 当前 build 的两个最深 ref-bool overload；移除外层 wrapper patch，custom command 先路由，vanilla autoexplore/移动辅助随后按 feature gate 判断。
@@ -215,13 +217,15 @@ Crash 边界：正常 TOCTOU 路径已使用确认指纹、immutable snapshot �
 - Batch 4A 的逐项提交/首错停批/不回滚方向与原版风险模型一致；但 preview 复制了原版 repair-cost 生成算法，存在版本漂移风险。
 - Batch 4B-2 的独立 vendor 维护小步已删除该复制算法；当前 preview/execution 统一调用原版 `IsRepairableBy` 并接受 vanilla repair-cost cache。Batch 4A 的 38/38 仍只作为历史证据，修订后源码已通过全 Scripts C# 9 编译，真实交易对象仍待游戏内验证。
 
-决策结论：不整体 revert 或重写旧提交；保留 Local 路径、严格 schema、单文件原子写、精确备份、FeatureGate、原版 veto/API 和稀有/未知/混合液体硬排除。在后续独立提交中前向实施 fresh-install 修复、snapshot cache、原版风险等价事务和 per-file 幂等迁移。完整范围见 `Docs/MaintainabilityAudit.zh-CN.md`。
+决策结论：不整体 revert 或重写旧提交；保留 Local 路径、严格 schema、单文件原子写、精确备份、FeatureGate、原版 veto/API 和稀有/未知/混合液体硬排除。Fresh-install 修复、snapshot cache、原版风险等价事务和 per-file 幂等迁移随后已在 4B-0 至 4B-3 的独立小步中前向实施。完整范围见 `Docs/MaintainabilityAudit.zh-CN.md`。
 
 Batch 4 的 40/40 和 Batch 4A 的 38/38 作为历史证据保留，但 Batch 4B 实施后必须以修订后用户可见契约重新建立静态与游戏内证据。
 
-## Batch 4B-0 Fresh-install 与 primary/LKG 结果语义
+## Batch 4B-0 Fresh-install 与 primary/LKG 结果语义（历史迁移器证据）
 
 状态：2026-07-12 实施完成；全 Scripts 编译和隔离配置 harness 通过。未启动 Caves of Qud，不标记 gameplay `verified`。
+
+本节保留 4B-0 当时全局迁移器的 50/50 证据。4B-3 后 completion fast path 已被 marker 仅诊断的逐文件分析取代；修订版 4B-0 回归仍为 50/50，当前语义见 4B-3。
 
 实施结果：
 
@@ -248,7 +252,7 @@ Batch 4 的 40/40 和 Batch 4A 的 38/38 作为历史证据保留，但 Batch 4B
 
 ## Batch 4B-1 运行时快照与 guard 去重
 
-状态：2026-07-12 实施完成；隔离 harness、全 Scripts 编译和源码形状断言通过。没有启动 Caves of Qud，不标记 gameplay `verified`。本节记录 4B-1 当时的边界；4B-2 后续已实施，4B-3 的逐文件迁移仍未实施。
+状态：2026-07-12 实施完成；隔离 harness、全 Scripts 编译和源码形状断言通过。没有启动 Caves of Qud，不标记 gameplay `verified`。本节记录 4B-1 当时的边界；4B-2 与 4B-3 后续已分别实施。
 
 Settings/repository/readiness：
 
@@ -294,3 +298,45 @@ Safe Stack 子步已完成：候选按 ordinal blueprint 线性分桶，不再�
 Unload 子步已完成：执行前固定 ammo/cell 候选快照，逐项重验后调用完整 `UnloadMagazineAmmo` action 或 `AttemptRemoveCell` 子事务。普通 stale 跳过；false、异常、观察不可用或 live loader/socket 未清空首错停批，不同新 payload 不算卸载成功。已完成项保留并准确报告 possible-partial；无精确 blueprint/unit 基线或手写 payload transfer。
 
 证据：Charge harness 33/33、Liquid harness 37/37、Safe Stack/Unload harness 34/34，共 104/104；Batch 4B-0 50/50 与 4B-1 66/66 回归通过。全部 Scripts 使用 Caves of Qud `2.0.214.66` Managed 引用、C# 9 warnings-as-errors 编译成功，`git diff --check` pass。未启动 Caves of Qud；这些 harness 主要是源码边界断言，真实对象、事件、能量、veto、其他 mod handler、CheckStack 目标选择和 partial failure 尚未验证。
+
+## Batch 4B-3 逐文件幂等迁移
+
+状态：2026-07-12 实现与隔离验证完成；4B-3 harness 72/72，所有既有 4B harness 回归及全 Scripts Roslyn C# 编译通过。没有启动 Caves of Qud，不标记 bootstrap、菜单审批或 gameplay `verified`。
+
+Legacy config：
+
+- 迁移不再把多个 target 伪装成全局原子事务。每个 candidate 独立分析、精确备份、批准和写入；没有 global preflight、completion fast path 或 stop-after-first-file。
+- 严格有效的 Local target 永远权威，legacy 损坏、未批准或备份失败也不得修改它。严格无效的 Local target 同样原字节保留，只将本文件列为 withheld；无关默认文件与 active 配置仍可初始化/写入。
+- target 缺失时，缺失/known packaged source 可独立使用默认值；有效且已批准的用户 legacy 从已验证精确备份迁移。Malformed source、backup failure、target write failure、pending approval、source drift 和 target conflict 只暂停对应 target。
+- v1 migration dry-run/Markdown/result/completion/approval、v1 backup manifest、Legacy Options 报告、旧 schema v2/v3 report/backup 的 hash 在故障注入前后保持不变。当前 legacy migration 的 backup 与 dry-run/Markdown/result/diagnostic completion/approval 使用独立 v2 namespace；completion marker 只用于诊断当前分析结果。
+
+Approval evidence：
+
+- pending fingerprint 只包含当前 `RequiresApproval && Valid && BackupVerified` 的 review-ready 集合，不把 backup-blocked candidate 混入批准。
+- v2 JSON 与 Markdown 审阅证据必须都成功落盘；随后重新读取并核对 migration ID、fingerprint、来源路径、SHA、review-ready 集合和 Markdown hash 表述。只有该检查通过，UI review 才标记 ready。
+- `ApprovePendingMigration` 会独立重算来源/backup/fingerprint，读回同一 JSON/Markdown，再仅把 review-ready hashes 写入 v2 approval。任一证据缺失、陈旧、重复、漂移或不可读时拒绝批准，不创建 active target；修复 backup 后必须形成新的审阅集合和 fingerprint。
+
+Settings 与 Legacy Options：
+
+- Hidden Legacy Options 不再是 external settings 来源或 runtime readiness gate。Options 可用后，每进程只 best-effort 读取并记录 `HookAutoget`、`AutoDisassembleAfterPickup`、`NormalizeScrapToggleKeys` 三个历史 ID；不修改 settings，不写或覆盖旧 migration report。
+- Settings v1/v2→v3 从 immutable snapshot 开始，按来源版本和 SHA 建立逐字节精确 raw backup。备份 SHA 和来源 SHA 在转换/保存前重验；调用方进行纯 model 转换，最终通过正常 strict-validation、source-SHA-protected atomic writer 提交。旧 prepared/completed schema report 不再是 gate 且保持原样。
+
+隔离证据：
+
+| 检查 | 结果 |
+|---|---|
+| 已批准修改 liquids 与仍 pending buy 并行、逐文件迁移/withhold | pass |
+| 有效 Local 权威；无效 Local 原字节保留且只封锁本 target | pass |
+| modified ambiguous legacy + 无效 Local 组合保持 conflict 且 pending=0 | pass |
+| Analyze 后有效 packaged-equivalent Local 消失会 force-withhold | pass |
+| 单 candidate backup/target write/diagnostic path 故障隔离 | pass |
+| approval 仅覆盖 `BackupVerified` review-ready 集合 | pass |
+| v2 JSON + Markdown 必须持久化并由 approval 路径读回核对 | pass |
+| canonical dry-run 不提前写入 review-ready 状态字段 | pass |
+| v1 migration/backup/Legacy Options/旧 schema 证据 hash 不变 | pass |
+| completion marker 仅诊断；markerless 与 stale-marker 重跑幂等 | pass |
+| settings BOM/CRLF/无末尾换行精确备份、损坏 backup 停止 | pass |
+| 生产源码无 global gate、stop-after-first 或 Legacy Options runtime gate | pass |
+| Batch 4B-3 总计 | **72/72 pass** |
+
+回归：Batch 4B-0 **50/50**、Batch 4B-1 **66/66**、Batch 4B-2 Charge **33/33**、Liquid/Tidy **37/37**、Safe Stack/Unload **34/34**。全 `Scripts/*.cs` Roslyn C# 编译通过。未启动游戏；实际 `DataManager.LocalPath` 生命周期、bootstrap 顺序、文件权限、玩家审批 UI、游戏动作和卸载矩阵仍为 `not verified`。

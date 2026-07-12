@@ -1,7 +1,7 @@
 # Qud Autopilot 安全修复与重构方案
 
 - 更新日期：2026-07-12
-- 文档状态：实施中；Batch 0–4A 已提交；Batch 4B-0 为 50/50、4B-1 为 66/66、4B-2 三组事务 harness 共 104/104，4B-3 待实施
+- 文档状态：实施中；Batch 0–4A 已提交；Batch 4B-0 为 50/50、4B-1 为 66/66、4B-2 三组事务 harness 为 33/33 + 37/37 + 34/34、4B-3 为 72/72；全 Scripts Roslyn C# 编译通过，未启动游戏
 - 基线提交：`90058f8 Simplify QudAutopilot documentation`
 - 方案分支：`audit/safety-refactor-plan`
 - 实施分支：`refactor/safety-hardening`
@@ -64,7 +64,7 @@ Qud Autopilot 的总体方向可以保留：运行时主要通过 Harmony、外�
 
 完整证据、保留/删除边界和四个独立实施门见 `Docs/MaintainabilityAudit.zh-CN.md`。不整体 revert 或重写旧 commit；以 `9e65136` 为回滚锚点，在后续独立小提交中前向简化。
 
-当前进度：4B-1 已把 settings 私有发布代/编辑深拷贝、来源 SHA 冲突、显式 reload、path+kind repository cache、readiness fingerprint cache、按需目录、并发 logger 和显式 request-scoped `SafetyContext` 落地。4B-2 已按独立提交瘦身 Liquid、Charge、Safe Stack、Unload，并保留原版事务、首错停批与 partial 报告。上述结论来自隔离/静态 harness 与全量编译；没有启动 Caves of Qud，不能据此标记 gameplay `verified`。4B-3 的迁移模型尚未改变。
+当前进度：4B-1 已把 settings 私有发布代/编辑深拷贝、来源 SHA 冲突、显式 reload、path+kind repository cache、按需目录、并发 logger 和显式 request-scoped `SafetyContext` 落地。4B-2 已按独立提交瘦身 Liquid、Charge、Safe Stack、Unload，并保留原版事务、首错停批与 partial 报告。4B-3 已将 legacy config 改为逐文件幂等迁移，移除 Legacy Options runtime gate，并把 settings v1/v2→v3 压缩为精确原字节备份、来源 SHA 重验、纯转换与正常 validated atomic writer。上述结论来自隔离/静态 harness 与全量编译；没有启动 Caves of Qud，不能据此标记 gameplay `verified`。
 
 ## 3. 不可妥协的设计约束
 
@@ -560,7 +560,7 @@ Batch 0A 历史策略与 Batch 4 当前实施：
 - completion marker 丢失或损坏时，即使 Local targets 各自有效，全局迁移也可能把它们当作 conflict 并封锁 mod。
 - `TryWriteValidatedJson()` 可能在 primary 已成功 replace 后因 LKG 写入失败返回 false，使报告状态与真实文件状态不一致。
 
-实施进度：Batch 4B-0 已将 primary 和 LKG 分开报告；primary 成功后立即设置 `written=true`，LKG 失败只记录 best-effort warning。有效 Local target 优先、单文件失败不封锁无关模块和 completion marker 仅作诊断仍待 Batch 4B-3。
+实施进度：Batch 4B-0 已将 primary 和 LKG 分开报告；primary 成功后立即设置 `written=true`，LKG 失败只记录 best-effort warning。Batch 4B-3 已实现有效 Local target 权威、无效 Local 原字节保留且只封锁对应文件、逐 candidate 独立备份/迁移、无 global preflight/stop-after-first，以及 completion marker 仅诊断。v1 证据保持只读，新迁移证据使用 v2 namespace；隔离 harness 72/72。
 
 ## 7. P2 性能与维护性重构
 
@@ -587,7 +587,7 @@ AutopilotConfigRepository
 - 日志只记录实际 reload 或错误，不记录每次 cache hit；
 - JSON model 的计算属性使用 `JsonIgnore`，不写回无意义字段。
 
-Batch 4B-1 实施结果：稳定有效或无效的 settings/repository/readiness generation 均复用缓存；`ValidEmpty` 已删除；同长度且同 mtime 的外部编辑必须通过显式 reload/失效发现。临时路径、stat、读取或 validator 故障不会永久负缓存。4B-3 的 per-file migration 不属于本节已完成范围。
+Batch 4B-1 实施结果：稳定有效或无效的 settings/repository/readiness generation 均复用缓存；`ValidEmpty` 已删除；同长度且同 mtime 的外部编辑必须通过显式 reload/失效发现。临时路径、stat、读取或 validator 故障不会永久负缓存。该句记录 4B-1 当时的缓存边界；4B-3 后续已独立完成 per-file migration，并删除 Legacy Options runtime readiness gate。
 
 需要迁出 mod 安装目录的可变文件不只包括 pickup/sell 等规则，还包括：
 
@@ -967,12 +967,12 @@ Rest 语义：
 
 ### Batch 4B：维护性校正与原版风险等价简化
 
-- 状态：4B-0/4B-1/4B-2 `implemented`；4B-3 待实施。P0-11、settings/request hot path 与事务包装瘦身已通过隔离/静态验证；真实游戏仍待验证。
+- 状态：4B-0/4B-1/4B-2/4B-3 均 `implemented`。P0-11、settings/request hot path、事务包装瘦身与逐文件迁移已通过隔离/静态验证；真实游戏仍待验证。
 - 回滚锚点：`9e65136`；不整体 revert 或重写旧历史。
 - 4B-0：已修复 fresh-install 模板指纹与 primary/LKG/备份清理成功语义；隔离 harness 50/50，全 Scripts 编译 0 warning。
 - 4B-1：已缓存 settings/migration readiness/core directory initialization；专用目录按需创建，并发 logger 可重入地串行写入；每个同步 request 只取同代 settings/rules 和一份显式 SafetyContext，安全模式最多扫描一次 hostile；隔离/静态 harness 66/66。
 - 4B-2：已删除 liquid 字段 rollback/process-lock；已瘦身 Charge/Safe Stack/Unload，恢复手动 Charge 与 Unload 的真正逐项批量语义。三组 harness 共 104/104。
-- 4B-3：将全局迁移改为逐文件幂等，压缩 settings schema migration，删除无效 Legacy Options gate。
+- 4B-3：已将全局迁移改为逐文件幂等；有效 Local 权威，无效 Local 原字节保留并只封锁本文件；completion marker 仅诊断，v1 证据只读/v2 namespace；ambiguous approval 只覆盖 `BackupVerified` review-ready 集合，且要求 v2 JSON + Markdown 持久化并由 approval 路径读回核对；settings v1/v2→v3 使用精确备份 + SHA 重验 + 正常 writer；Legacy Options 三 ID 只读诊断且无 runtime gate。Harness 72/72。
 - 四个子门必须独立 review/测试/提交；完整边界见 `Docs/MaintainabilityAudit.zh-CN.md`。
 
 完成条件：fresh install 不再被官方模板误封锁；用户 Local/legacy/backup 字节不丢失；高频 getter 不重复解析同一 snapshot；游戏对象事务为原版风险等价、首错停批、不手写回滚；修订后永久回归通过。

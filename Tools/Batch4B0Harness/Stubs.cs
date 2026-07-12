@@ -10,12 +10,18 @@ namespace QudAutopilot
         private static string _runtimeDirectory;
 
         public static string LastKnownGoodOverride { get; set; }
+        public static string LegacyBackupV2Override { get; set; }
+        public static string MigrationV2DirectoryOverride { get; set; }
+        public static string LiquidRulesFileOverride { get; set; }
 
         public static void Configure(string modDirectory, string runtimeDirectory)
         {
             _modDirectory = Path.GetFullPath(modDirectory);
             _runtimeDirectory = Path.GetFullPath(runtimeDirectory);
             LastKnownGoodOverride = null;
+            LegacyBackupV2Override = null;
+            MigrationV2DirectoryOverride = null;
+            LiquidRulesFileOverride = null;
         }
 
         public static string RuntimeDirectory => _runtimeDirectory;
@@ -27,6 +33,9 @@ namespace QudAutopilot
         public static string ValidationDirectory => Path.Combine(RuntimeDirectory, "validation");
         public static string LastKnownGoodDirectory => Path.Combine(BackupsDirectory, "last-known-good");
         public static string LegacyBackupDirectory => Path.Combine(BackupsDirectory, "legacy-import-v1");
+        public static string LegacyBackupV2Directory => LegacyBackupV2Override
+            ?? Path.Combine(BackupsDirectory, "legacy-import-v2");
+        public static string AutomationSettingsV3BackupDirectory => Path.Combine(BackupsDirectory, "automation-settings-schema-v3");
         public static string UnassignedStateDirectory => Path.Combine(StateDirectory, "unassigned");
         public static string LogsArchiveDirectory => Path.Combine(LogsDirectory, "archive");
         public static string ValidationHistoryDirectory => Path.Combine(ValidationDirectory, "history");
@@ -41,6 +50,13 @@ namespace QudAutopilot
         public static string MigrationResultFile => Path.Combine(MigrationDirectory, "v1", "report.json");
         public static string MigrationCompletedFile => Path.Combine(MigrationDirectory, "v1", "completed.json");
         public static string MigrationApprovalFile => Path.Combine(MigrationDirectory, "v1", "approved.json");
+        private static string MigrationV2Directory => MigrationV2DirectoryOverride
+            ?? Path.Combine(MigrationDirectory, "v2");
+        public static string MigrationV2ReportFile => Path.Combine(MigrationV2Directory, "legacy-migration-v2.md");
+        public static string MigrationV2DryRunFile => Path.Combine(MigrationV2Directory, "dry-run.json");
+        public static string MigrationV2ResultFile => Path.Combine(MigrationV2Directory, "report.json");
+        public static string MigrationV2CompletedFile => Path.Combine(MigrationV2Directory, "completed.json");
+        public static string MigrationV2ApprovalFile => Path.Combine(MigrationV2Directory, "approved.json");
 
         public static string AutogetRulesFile => Path.Combine(RulesDirectory, "autoget.json");
         public static string DisassembleRulesFile => Path.Combine(RulesDirectory, "disassemble.json");
@@ -48,7 +64,8 @@ namespace QudAutopilot
         public static string BuyRulesFile => Path.Combine(RulesDirectory, "buy.json");
         public static string UnloadRulesFile => Path.Combine(RulesDirectory, "unload.json");
         public static string ChargeRulesFile => Path.Combine(RulesDirectory, "charge.json");
-        public static string LiquidRulesFile => Path.Combine(RulesDirectory, "liquids.json");
+        public static string LiquidRulesFile => LiquidRulesFileOverride
+            ?? Path.Combine(RulesDirectory, "liquids.json");
         public static string AutomationSettingsFile => Path.Combine(StateDirectory, "automation_settings.json");
         public static string ProfileFile => Path.Combine(StateDirectory, "profile.json");
 

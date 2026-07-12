@@ -154,13 +154,10 @@ namespace QudAutopilot
         public static bool IsTestMatrixModule => true;
         public static bool IsReactiveReload => IsEnabled && AutopilotAutomationSettings.Current.Equipment.AutoReloadEmptyWeapons;
         public static bool IsAutoDisassembleAfterPickup => IsEnabled
-            && AutopilotLegacyOptionsMigration.IsReadyForOptionsSourcedBehavior()
             && AutopilotAutomationSettings.Current.Disassemble.AutoDisassembleAfterPickup;
         public static bool IsHookAutoget => IsEnabled
-            && AutopilotLegacyOptionsMigration.IsReadyForOptionsSourcedBehavior()
             && AutopilotAutomationSettings.Current.Pickup.HookVanillaAutoget;
         public static bool IsNormalizeScrapToggleKeys => IsEnabled
-            && AutopilotLegacyOptionsMigration.IsReadyForOptionsSourcedBehavior()
             && AutopilotAutomationSettings.Current.Disassemble.NormalizeScrapToggleKeys;
         public static bool IsDisplayMarkers => true;
         public static bool IsBookMarkers => IsEnabled && AutopilotAutomationSettings.Current.Info.BookImportanceMarkers;
@@ -1028,15 +1025,16 @@ namespace QudAutopilot
             AutopilotConfigMigrationResult migration = AutopilotConfigMigration.RunStartupMigration();
             if (!migration.CanInitializeDefaults)
             {
-                Popup.Show("Configuration initialization is withheld until legacy migration is resolved.\n\n" + migration.BuildSummary());
+                Popup.Show("Configuration initialization could not access the Local root.\n\n" + migration.BuildSummary());
                 return;
             }
-            int written = AutopilotConfig.EnsureDefaultFiles(false);
+            int written = AutopilotConfig.EnsureDefaultFiles(false, migration);
             string settingsError;
             bool settingsReady = AutopilotAutomationSettings.Reload(out settingsError);
             AutopilotLog.Info(AutopilotConfig.BuildSummary());
             MessageQueue.AddPlayerMessage(
                 "Qud Autopilot config checked. Missing files created: " + written
+                + "; migration-withheld files: " + migration.DefaultsWithheld
                 + ". Automation settings: " + (settingsReady ? "reloaded" : "safe-paused: " + settingsError)
                 + ". Log: " + AutopilotPaths.LogFile);
         }
@@ -1051,22 +1049,29 @@ namespace QudAutopilot
                 Popup.Show("Legacy migration is complete.\n\n" + current.BuildSummary());
                 return;
             }
-            if (current.Conflict || current.Failed > 0)
+            if (current.AwaitingConfirmation <= 0)
             {
-                Popup.Show("Migration is fail-closed because a target conflict or error needs review. No active file was overwritten.\n\n"
+                AutopilotBootstrap.EnsureInitialized("per-file migration review", true);
+                Popup.Show((current.Conflict || current.Failed > 0
+                    ? "Some files remain independently withheld; valid Local files and unrelated defaults remain active.\n\n"
+                    : "No hash-confirmable legacy files are pending.\n\n")
                     + current.BuildSummary());
                 return;
             }
-            if (current.AwaitingConfirmation <= 0)
+
+            if (!current.ApprovalReviewReady)
             {
-                Popup.Show("No hash-confirmable legacy files are pending.\n\n" + current.BuildSummary());
+                Popup.Show(
+                    "Legacy files are waiting for confirmation, but the exact approval review could not be verified on disk. "
+                    + "No hashes were approved. Fix access to the Local migration directory and open this action again.\n\n"
+                    + current.BuildSummary());
                 return;
             }
 
             string prompt = "The dry-run found " + current.AwaitingConfirmation
                 + " legacy file(s) whose origin is ambiguous. Exact byte backups and SHA-256 entries already exist. "
                 + "Approve only the hashes shown in the migration report?\n\n"
-                + AutopilotPaths.MigrationReportFile;
+                + AutopilotPaths.MigrationV2ReportFile;
             if (Popup.ShowYesNo(prompt) != DialogResult.Yes)
             {
                 return;
@@ -1074,9 +1079,9 @@ namespace QudAutopilot
 
             AutopilotConfigMigrationResult approved = AutopilotConfigMigration.ApprovePendingMigration(
                 current.PendingApprovalFingerprint);
-            if (approved.Completed)
+            if (approved.CanInitializeDefaults)
             {
-                AutopilotBootstrap.EnsureInitialized("legacy migration approved", true);
+                AutopilotBootstrap.EnsureInitialized("per-file legacy migration approved", true);
             }
             Popup.Show((approved.ApprovalSnapshotChanged
                 ? "Legacy sources changed after the report was shown. Nothing new was approved; review the refreshed exact hashes before trying again.\n\n"
@@ -1087,7 +1092,6 @@ namespace QudAutopilot
         private static void InvalidateConfigurationReadCaches()
         {
             AutopilotConfigMigration.InvalidateReadinessCache();
-            AutopilotLegacyOptionsMigration.InvalidateReadinessCache();
         }
 
         private static void SelectProfile(GameObject actor)

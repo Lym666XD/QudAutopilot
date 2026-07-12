@@ -7,36 +7,65 @@ namespace QudAutopilot
 {
     internal static class AutopilotConfig
     {
-        public static int EnsureDefaultFiles(bool overwriteExisting)
+        public static int EnsureDefaultFiles(
+            bool overwriteExisting,
+            AutopilotConfigMigrationResult migration = null)
         {
-            if (!AutopilotConfigMigration.IsReadyForActiveConfiguration())
-            {
-                throw new InvalidOperationException(
-                    "Active configuration cannot be created until legacy migration is complete.");
-            }
             AutopilotPaths.EnsureDirectories();
 
             int written = 0;
-            written += WriteIfNeeded(AutopilotPaths.AutogetRulesFile, BuildAutogetRules(), AutopilotConfigKind.Rule, overwriteExisting);
-            written += WriteIfNeeded(AutopilotPaths.DisassembleRulesFile, BuildDisassembleRules(), AutopilotConfigKind.Rule, overwriteExisting);
-            written += WriteIfNeeded(AutopilotPaths.SellRulesFile, BuildSellRules(), AutopilotConfigKind.Rule, overwriteExisting);
-            written += WriteIfNeeded(AutopilotPaths.BuyRulesFile, BuildBuyRules(), AutopilotConfigKind.Rule, overwriteExisting);
-            written += WriteIfNeeded(AutopilotPaths.UnloadRulesFile, BuildUnloadRules(), AutopilotConfigKind.Rule, overwriteExisting);
-            written += WriteIfNeeded(AutopilotPaths.ChargeRulesFile, BuildChargeRules(), AutopilotConfigKind.Rule, overwriteExisting);
-            written += WriteIfNeeded(AutopilotPaths.LiquidRulesFile, BuildLiquidRules(), AutopilotConfigKind.Liquids, overwriteExisting);
-            written += WriteIfNeeded(AutopilotPaths.AutomationSettingsFile, BuildAutomationSettings(), AutopilotConfigKind.AutomationSettings, overwriteExisting);
-            written += WriteIfNeeded(AutopilotPaths.ProfileFile, BuildProfile(), AutopilotConfigKind.Profile, overwriteExisting);
+            written += WriteIfAllowed(AutopilotPaths.AutogetRulesFile, BuildAutogetRules(), AutopilotConfigKind.Rule, overwriteExisting, migration);
+            written += WriteIfAllowed(AutopilotPaths.DisassembleRulesFile, BuildDisassembleRules(), AutopilotConfigKind.Rule, overwriteExisting, migration);
+            written += WriteIfAllowed(AutopilotPaths.SellRulesFile, BuildSellRules(), AutopilotConfigKind.Rule, overwriteExisting, migration);
+            written += WriteIfAllowed(AutopilotPaths.BuyRulesFile, BuildBuyRules(), AutopilotConfigKind.Rule, overwriteExisting, migration);
+            written += WriteIfAllowed(AutopilotPaths.UnloadRulesFile, BuildUnloadRules(), AutopilotConfigKind.Rule, overwriteExisting, migration);
+            written += WriteIfAllowed(AutopilotPaths.ChargeRulesFile, BuildChargeRules(), AutopilotConfigKind.Rule, overwriteExisting, migration);
+            written += WriteIfAllowed(AutopilotPaths.LiquidRulesFile, BuildLiquidRules(), AutopilotConfigKind.Liquids, overwriteExisting, migration);
+            written += WriteIfAllowed(AutopilotPaths.AutomationSettingsFile, BuildAutomationSettings(), AutopilotConfigKind.AutomationSettings, overwriteExisting, migration);
+            written += WriteIfAllowed(AutopilotPaths.ProfileFile, BuildProfile(), AutopilotConfigKind.Profile, overwriteExisting, migration);
             if (!string.IsNullOrEmpty(AutopilotPaths.ImportantTargetsFile))
             {
-                written += WriteIfNeeded(AutopilotPaths.ImportantTargetsFile, BuildImportantTargets(), AutopilotConfigKind.State, overwriteExisting);
+                written += WriteIfAllowed(AutopilotPaths.ImportantTargetsFile, BuildImportantTargets(), AutopilotConfigKind.State, overwriteExisting, migration);
             }
-            written += WriteIfNeeded(AutopilotPaths.TestMatrixFile, BuildTestMatrix(), AutopilotConfigKind.State, overwriteExisting);
+            written += WriteIfAllowed(AutopilotPaths.TestMatrixFile, BuildTestMatrix(), AutopilotConfigKind.State, overwriteExisting, migration);
 
             // combat.json is reserved and protected_storage.json is retired. Neither is created
             // or migrated into the active runtime tree.
 
             AutopilotLog.Info("Config check complete. Files written: " + written);
             return written;
+        }
+
+        public static int EnsureDefaultFile(string path, bool overwriteExisting = false)
+        {
+            if (PathEquals(path, AutopilotPaths.AutogetRulesFile))
+                return WriteIfAllowed(path, BuildAutogetRules(), AutopilotConfigKind.Rule, overwriteExisting, null);
+            if (PathEquals(path, AutopilotPaths.DisassembleRulesFile))
+                return WriteIfAllowed(path, BuildDisassembleRules(), AutopilotConfigKind.Rule, overwriteExisting, null);
+            if (PathEquals(path, AutopilotPaths.SellRulesFile))
+                return WriteIfAllowed(path, BuildSellRules(), AutopilotConfigKind.Rule, overwriteExisting, null);
+            if (PathEquals(path, AutopilotPaths.BuyRulesFile))
+                return WriteIfAllowed(path, BuildBuyRules(), AutopilotConfigKind.Rule, overwriteExisting, null);
+            if (PathEquals(path, AutopilotPaths.UnloadRulesFile))
+                return WriteIfAllowed(path, BuildUnloadRules(), AutopilotConfigKind.Rule, overwriteExisting, null);
+            if (PathEquals(path, AutopilotPaths.ChargeRulesFile))
+                return WriteIfAllowed(path, BuildChargeRules(), AutopilotConfigKind.Rule, overwriteExisting, null);
+            if (PathEquals(path, AutopilotPaths.LiquidRulesFile))
+                return WriteIfAllowed(path, BuildLiquidRules(), AutopilotConfigKind.Liquids, overwriteExisting, null);
+            if (PathEquals(path, AutopilotPaths.AutomationSettingsFile))
+                return WriteIfAllowed(path, BuildAutomationSettings(), AutopilotConfigKind.AutomationSettings, overwriteExisting, null);
+            if (PathEquals(path, AutopilotPaths.ProfileFile))
+                return WriteIfAllowed(path, BuildProfile(), AutopilotConfigKind.Profile, overwriteExisting, null);
+            throw new InvalidOperationException("No packaged default is registered for " + path);
+        }
+
+        private static bool PathEquals(string left, string right)
+        {
+            return !string.IsNullOrWhiteSpace(left)
+                && !string.IsNullOrWhiteSpace(right)
+                && Path.GetFullPath(left).Equals(
+                    Path.GetFullPath(right),
+                    StringComparison.OrdinalIgnoreCase);
         }
 
         public static string BuildSummary()
@@ -88,6 +117,36 @@ namespace QudAutopilot
                 throw new InvalidOperationException(error);
             }
             return written ? 1 : 0;
+        }
+
+        private static int WriteIfAllowed(
+            string path,
+            string content,
+            AutopilotConfigKind kind,
+            bool overwriteExisting,
+            AutopilotConfigMigrationResult migration)
+        {
+            bool allowed = migration == null
+                ? AutopilotConfigMigration.CanInitializeDefault(path)
+                : migration.CanInitializeDefault(path);
+            if (!allowed)
+            {
+                AutopilotLog.Warn(
+                    "Default initialization skipped only for migration-withheld file: " + path);
+                return 0;
+            }
+
+            try
+            {
+                return WriteIfNeeded(path, content, kind, overwriteExisting);
+            }
+            catch (Exception exception)
+            {
+                AutopilotLog.Warn(
+                    "Default initialization failed for one file; unrelated defaults continue: "
+                    + path + ": " + exception.Message);
+                return 0;
+            }
         }
 
         private static string BuildAutomationSettings()

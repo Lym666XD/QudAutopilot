@@ -48,13 +48,17 @@ JSON 写错时，对应模块会标记 `safe-paused`，不会自动换成更宽�
 
 Settings 按完整文件 generation 缓存：一次动作只使用一份已经严格验证的固定 snapshot；菜单编辑先修改深拷贝，保存前检查来源 SHA，外部文件已变化时拒绝覆盖。通常下一次动作会按路径、大小和修改时间发现 JSON 变化；如果外部工具刻意保留了相同大小和修改时间，请运行 `Initialize/check config` 显式 reload，而不是重启游戏。稳定的无效配置也会保持 `safe-paused`，修复文件或显式 reload 后才发布新 generation。
 
-旧版本升级若出现 ambiguous 文件，先看 Status / config 里的 `Review/approve pending legacy migration`。确认只绑定报告中当前 SHA-256；未来发生变化的文件必须重新确认，目标冲突时不会覆盖。
+旧版本升级现在按文件独立处理。严格有效的 Local 文件永远优先，不会因 mod 目录里的旧文件、报告或 completion marker 异常而被覆盖；严格无效的 Local 文件也会保留原字节，但只暂停这个文件对应的模块，不封锁其他默认配置。当前迁移证据写在 `Local/QudAutopilot/migration/v2/`，旧 `migration/v1/` 报告和旧备份只读保留。
 
-`automation_settings.json` 当前 schema 是 v3。v1/v2 升级前会按来源版本和 SHA-256 保存逐字节精确备份，并写独立迁移报告；升级只增加三个交易设置，默认分别为 `false / false / true`：
+若出现 ambiguous 文件，先看 Status / config 里的 `Review/approve pending legacy migration`。只有来源和逐字节备份都已验证、v2 JSON 与 Markdown 审阅报告都成功保存并能重新读回的文件才会进入本次批准集合；确认只绑定报告中的当前集合和 SHA-256。来源、备份或集合随后变化时必须重新审阅，目标冲突或无效 Local 都不会被覆盖。Completion marker 只是诊断记录，丢失或损坏不会让有效 Local 失效。
+
+`automation_settings.json` 当前 schema 是 v3。v1/v2 升级前会按来源版本和 SHA-256 保存逐字节精确备份，备份后再次核对来源 SHA，再经正常的 strict validation、来源冲突检查和原子 writer 保存 v3。旧版 prepared/completed schema 报告只读保留，不再决定设置是否可用。升级只增加三个交易设置，默认分别为 `false / false / true`：
 
 - `hideEmptyTradeConversationOption=false`
 - `bulkVendorServices=false`
 - `confirmBulkVendorServicesPrice=true`
+
+历史上三个隐藏 Options（autoget hook、pickup 后拆解、scrap-key 标准化）现在只在每次启动进程中做一次 best-effort 只读诊断；它们不会覆盖 `automation_settings.json`，也不会阻止功能运行。
 
 ## 规则怎么用
 

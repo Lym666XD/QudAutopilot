@@ -60,11 +60,11 @@ namespace QudAutopilot
             Check(result.Completed && result.CanInitializeDefaults, "fresh install completes and enables defaults");
             Check(result.AwaitingConfirmation == 0 && result.Failed == 0 && !result.Conflict,
                 "fresh install has no approval, failure, or conflict");
-            Check(File.Exists(AutopilotPaths.MigrationCompletedFile), "fresh install writes completion marker");
-            Check(AutopilotConfigMigration.IsReadyForActiveConfiguration(),
-                "fresh install completion unlocks active default creation");
+            Check(File.Exists(AutopilotPaths.MigrationV2CompletedFile), "fresh install writes diagnostic v2 completion marker");
+            Check(AutopilotConfigMigration.CanInitializeDefault(AutopilotPaths.LiquidRulesFile),
+                "fresh install allows the liquid default independently");
 
-            JObject dryRun = JObject.Parse(File.ReadAllText(AutopilotPaths.MigrationDryRunFile));
+            JObject dryRun = JObject.Parse(File.ReadAllText(AutopilotPaths.MigrationV2DryRunFile));
             string[] names = { "buy", "unload", "charge", "liquids" };
             for (int i = 0; i < names.Length; i++)
             {
@@ -104,14 +104,18 @@ namespace QudAutopilot
                 CreateScenario("damaged-marker-" + invalidMarkers[i].Key);
                 Directory.CreateDirectory(Path.GetDirectoryName(AutopilotPaths.MigrationCompletedFile));
                 File.WriteAllText(AutopilotPaths.MigrationCompletedFile, invalidMarkers[i].Value);
+                string oldMarkerHash = AutopilotConfigRepository.ComputeFileSha256(
+                    AutopilotPaths.MigrationCompletedFile);
 
                 AutopilotConfigMigrationResult result = AutopilotConfigMigration.RunStartupMigration();
                 Check(result.Completed && result.CanInitializeDefaults,
-                    invalidMarkers[i].Key + " marker reruns migration and completes");
-                JObject completed = JObject.Parse(File.ReadAllText(AutopilotPaths.MigrationCompletedFile));
+                    invalidMarkers[i].Key + " old marker does not gate the per-file migration");
+                JObject completed = JObject.Parse(File.ReadAllText(AutopilotPaths.MigrationV2CompletedFile));
                 Check(completed.Value<int>("version") == 1
-                    && completed.Value<string>("migration") == "legacy-import-v1",
-                    invalidMarkers[i].Key + " marker is replaced by the current completion contract");
+                    && completed.Value<string>("migration") == "legacy-import-v2"
+                    && oldMarkerHash == AutopilotConfigRepository.ComputeFileSha256(
+                        AutopilotPaths.MigrationCompletedFile),
+                    invalidMarkers[i].Key + " v1 evidence is unchanged while v2 records current status");
             }
         }
 
@@ -141,11 +145,12 @@ namespace QudAutopilot
             string modifiedHash = AutopilotConfigRepository.ComputeFileSha256(AutopilotPaths.LegacyLiquidRulesFile);
 
             AutopilotConfigMigrationResult pending = AutopilotConfigMigration.RunStartupMigration();
-            Check(!pending.Completed && !pending.CanInitializeDefaults && pending.AwaitingConfirmation == 1,
-                "modified legacy liquids waits for exact-hash approval");
+            Check(!pending.Completed && pending.CanInitializeDefaults && pending.AwaitingConfirmation == 1
+                && !pending.CanInitializeDefault(AutopilotPaths.LiquidRulesFile),
+                "modified legacy liquids withholds only its own default pending exact-hash approval");
             Check(!File.Exists(AutopilotPaths.LiquidRulesFile),
                 "modified legacy liquids is not activated before approval");
-            JObject dryRun = JObject.Parse(File.ReadAllText(AutopilotPaths.MigrationDryRunFile));
+            JObject dryRun = JObject.Parse(File.ReadAllText(AutopilotPaths.MigrationV2DryRunFile));
             string backup = FindReportItem(dryRun, "liquids").Value<string>("backup");
             Check(File.Exists(backup)
                 && AutopilotConfigRepository.ComputeFileSha256(backup) == modifiedHash,
@@ -159,16 +164,19 @@ namespace QudAutopilot
                 modified.ToString(Formatting.Indented) + Environment.NewLine);
             AutopilotConfigMigrationResult changed = AutopilotConfigMigration.ApprovePendingMigration(
                 pending.PendingApprovalFingerprint);
-            Check(changed.ApprovalSnapshotChanged && !changed.Completed,
-                "approval rejects a source changed after the reviewed fingerprint");
+            Check(changed.ApprovalSnapshotChanged && !changed.Completed
+                && string.IsNullOrEmpty(changed.PendingApprovalFingerprint),
+                "approval rejects a changed source until its new exact backup and review are generated");
             Check(!File.Exists(AutopilotPaths.LiquidRulesFile),
                 "stale approval fingerprint never writes the changed source");
-            Check(!string.IsNullOrEmpty(changed.PendingApprovalFingerprint)
-                && changed.PendingApprovalFingerprint != pending.PendingApprovalFingerprint,
-                "changed source produces a new pending approval fingerprint");
+            AutopilotConfigMigrationResult refreshed = AutopilotConfigMigration.RunStartupMigration();
+            Check(refreshed.ApprovalReviewReady
+                && !string.IsNullOrEmpty(refreshed.PendingApprovalFingerprint)
+                && refreshed.PendingApprovalFingerprint != pending.PendingApprovalFingerprint,
+                "changed source produces a new backed-up, persisted approval fingerprint on refresh");
 
             AutopilotConfigMigrationResult approved = AutopilotConfigMigration.ApprovePendingMigration(
-                changed.PendingApprovalFingerprint);
+                refreshed.PendingApprovalFingerprint);
             Check(approved.Completed && approved.CanInitializeDefaults && approved.Failed == 0,
                 "exact pending fingerprint approval completes migration");
             Check(File.Exists(AutopilotPaths.LiquidRulesFile),
@@ -185,11 +193,12 @@ namespace QudAutopilot
             string sourceHash = AutopilotConfigRepository.ComputeFileSha256(AutopilotPaths.LegacyLiquidRulesFile);
 
             AutopilotConfigMigrationResult result = AutopilotConfigMigration.RunStartupMigration();
-            Check(!result.Completed && !result.CanInitializeDefaults && result.Failed > 0,
-                "malformed legacy source fails closed");
+            Check(!result.Completed && result.CanInitializeDefaults && result.Failed > 0
+                && !result.CanInitializeDefault(AutopilotPaths.LiquidRulesFile),
+                "malformed legacy source withholds only the corresponding default");
             Check(!File.Exists(AutopilotPaths.LiquidRulesFile),
                 "malformed legacy source never becomes active");
-            string backupRoot = AutopilotPaths.LegacyBackupDirectory;
+            string backupRoot = AutopilotPaths.LegacyBackupV2Directory;
             string matchingBackup = Directory.GetFiles(backupRoot, "liquids.json", SearchOption.AllDirectories)
                 .FirstOrDefault(path => AutopilotConfigRepository.ComputeFileSha256(path) == sourceHash);
             Check(!string.IsNullOrEmpty(matchingBackup),
@@ -200,15 +209,17 @@ namespace QudAutopilot
         {
             CreateScenario("completion-fast-path");
             AutopilotConfigMigrationResult first = AutopilotConfigMigration.RunStartupMigration();
+            Directory.CreateDirectory(Path.GetDirectoryName(AutopilotPaths.MigrationCompletedFile));
+            File.WriteAllText(AutopilotPaths.MigrationCompletedFile, "{\"historical\":true}\n");
             string markerHash = AutopilotConfigRepository.ComputeFileSha256(AutopilotPaths.MigrationCompletedFile);
             AutopilotConfigMigrationResult second = AutopilotConfigMigration.RunStartupMigration();
 
             Check(first.Completed && second.Completed && second.CanInitializeDefaults,
-                "second startup accepts the valid completion marker");
-            Check(second.Skipped == 1 && second.Inspected == 0,
-                "completion marker uses the idempotent fast path");
+                "second startup remains idempotent without treating a marker as a gate");
+            Check(second.Inspected > 0,
+                "diagnostic completion marker never bypasses per-file source/target inspection");
             Check(markerHash == AutopilotConfigRepository.ComputeFileSha256(AutopilotPaths.MigrationCompletedFile),
-                "idempotent fast path does not rewrite the completion marker");
+                "historical v1 completion evidence is not rewritten");
         }
 
         private static void TestPrimaryCommitSurvivesLastKnownGoodFailure()

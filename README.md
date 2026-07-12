@@ -29,7 +29,9 @@ Batch 4B-0 has removed the fresh-install release blocker found by the 2026-07-12
 
 Batch 4B-1 is implemented and passes its 66/66 isolated/static assertions: settings now publish one cached private generation with deep-copy editing, source-SHA conflict protection, and explicit reload; repository entries are isolated by path and schema kind; migration readiness, core-directory setup, and logging no longer repeat their expensive work on stable hot paths. Synchronous automation requests reuse one explicit settings/rules/safety context and perform at most one hostile scan.
 
-Batch 4B-2 is implemented. Charge passes 33/33 static assertions; Liquid/Tidy passes 37/37; the combined Safe Stack/Unload boundary harness passes 34/34. Manual Charge and Unload walk fixed candidate snapshots, Auto Charge remains capped at one vanilla action per turn, liquid uses one original `MixWith` without field rollback/process lock, and Safe Stack delegates compatibility to original `CheckStack` calls while retaining conservation diagnostics. All production scripts compile against the current game assemblies with warnings treated as errors. Gameplay validation and Batch 4B-3 remain pending, so this branch is not release-candidate ready.
+Batch 4B-2 is implemented. Charge passes 33/33 static assertions; Liquid/Tidy passes 37/37; the combined Safe Stack/Unload boundary harness passes 34/34. Manual Charge and Unload walk fixed candidate snapshots, Auto Charge remains capped at one vanilla action per turn, liquid uses one original `MixWith` without field rollback/process lock, and Safe Stack delegates compatibility to original `CheckStack` calls while retaining conservation diagnostics.
+
+Batch 4B-3 is implemented and passes 72/72 isolated assertions, with the revised 4B-0 and 4B-1 regression harnesses still at 50/50 and 66/66. Legacy config migration is now per-file and idempotent: a valid Local target is authoritative, an invalid Local target is preserved byte-for-byte and withholds only that file, and completion markers are diagnostic only. Existing v1 reports/backups remain read-only while current evidence is written under `migration/v2/`. Hidden Legacy Options no longer gate runtime behavior, and settings v1/v2→v3 uses an exact raw backup plus source-SHA rechecks before the normal validated atomic writer. All production scripts compile against the current game assemblies with warnings treated as errors. Caves of Qud was not launched, so gameplay validation remains pending and this branch is not release-candidate ready.
 
 ## Design Rule
 
@@ -85,7 +87,7 @@ Release hygiene:
 
 ## Next Work
 
-1. Replace the global migration gate with per-file idempotent migration in Batch 4B-3 while preserving all Local, legacy, report, and backup evidence.
-2. Validate the completed master-gate, request snapshots, autoget/pickup, revised Batch 4 transactions, and Batch 4A trade helpers in disposable saves.
-3. Rebuild marker/wiki/Tidy-trigger/Auto-dig behavior under the documented product decisions.
+1. Implement Batch 5 marker, Zone Trade, observation, and journal fixes using reliable vanilla signals and a display-only formatting path.
+2. Validate the completed config migration, master-gate, request snapshots, autoget/pickup, revised Batch 4 transactions, and Batch 4A trade helpers in disposable saves.
+3. Rebuild Wiki/Psychometry, logging, Tidy-trigger, and Auto-dig behavior under the documented product decisions.
 4. Complete disposable-save and uninstall regression matrices.
