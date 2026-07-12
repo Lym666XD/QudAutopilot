@@ -172,6 +172,25 @@ namespace QudAutopilot
             return entry.Valid;
         }
 
+        /// <summary>
+        /// Returns the already-published validated generation without filesystem access,
+        /// migration, logging, or cache creation. Callers must treat the model as read-only.
+        /// Hot display paths use this and fail closed until bootstrap has loaded settings.
+        /// </summary>
+        internal static bool TryGetCachedValidated(out AutopilotAutomationSettingsFile settings)
+        {
+            lock (SettingsGate)
+            {
+                if (_cache != null && _cache.Valid && _cache.Model != null)
+                {
+                    settings = _cache.Model;
+                    return true;
+                }
+            }
+            settings = null;
+            return false;
+        }
+
         internal static bool TryCreateEditableCopy(
             out AutopilotAutomationSettingsFile settings,
             out string error)
@@ -543,6 +562,28 @@ namespace QudAutopilot
             AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Info.ImportantTargetMarkers = !settings.Info.ImportantTargetMarkers;
             Save(settings);
+        }
+
+        public static bool ToggleImportantTargetJournalNotes()
+        {
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
+            settings.NotesSafety.ImportantTargetJournalNotes =
+                !settings.NotesSafety.ImportantTargetJournalNotes;
+            return Save(settings);
+        }
+
+        public static bool ToggleLocationNotes()
+        {
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
+            settings.NotesSafety.LocationNotes = !settings.NotesSafety.LocationNotes;
+            return Save(settings);
+        }
+
+        public static bool ToggleLocationNoteRegional()
+        {
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
+            settings.NotesSafety.LocationNoteRegional = !settings.NotesSafety.LocationNoteRegional;
+            return Save(settings);
         }
 
         public static void ToggleCookingIngredientHints()

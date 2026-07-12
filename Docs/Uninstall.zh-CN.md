@@ -52,7 +52,7 @@ Git 仓库只跟踪不含个人启用条目的物品规则模板、文档化的 
 
 ## 可选持久化模块
 
-Journal note 默认关闭。Important-target 新 note 创建在安全重构期间额外处于 `safe-paused`；既有 note 的 index 和清理入口仍保留。Current-location note 仍可按原开关写入原版 map note。
+两类 journal note 自动 toggle 都默认关闭。启用后，important-target observation 与 current-location update 只写带 Qud Autopilot secret ID/text prefix 的原版 map note；不写自定义 object、part、effect、ability 或 game system。Important-target 外部 index 是 best-effort：损坏时保留原字节，journal prefix cleanup 仍可独立删除已创建 note。
 
 Batch 4/4B 的 Charge、Unload、Safe Stack 和液体整理产生的是正常原版 inventory/liquid 状态，这些结果可以随存档保存；它们不会增加 Qud Autopilot 自定义 object、part、effect、ability 或 game system 依赖。
 
@@ -64,16 +64,19 @@ Batch 4A 的空交易入口过滤只在运行时收紧 UI/能力判断，卸载�
 
 1. 进入 `QudAutopilot_OpenMenu`。
 2. 选择 `Manage important target notes`。
-3. 选择 `Clear Qud Autopilot important-target journal notes`。
-4. 再运行 `Prepare uninstall`。
+3. 先把 `Automatic journal notes` 切为 `OFF`。
+4. 再选择 `Clear Qud Autopilot important-target journal notes`。
+5. 运行 `Prepare uninstall`。
 
 如果你手动打开过 `Record current location journal note`，或使用过 `Manage current-location note` 的一次性更新，它也会写原版 map note。卸载前建议：
 
 1. 进入 `QudAutopilot_OpenMenu`。
 2. 选择 `Manage current-location note`。
-3. 选择 `Clear Qud Autopilot current-location journal notes`。
-4. 关闭 `Record current location journal note` 选项。
-5. 再运行 `Prepare uninstall`。
+3. 先把 `Automatic current-location note` 切为 `OFF`。
+4. 再选择 `Clear Qud Autopilot current-location journal notes`。
+5. 运行 `Prepare uninstall`。
+
+必须先关自动 toggle 再清理：否则下一 player turn 或换区可能按仍启用的设置重新创建 note。若 important-target 外部 index 损坏，cleanup 会保留该外部 JSON 原字节并明确报告；这不阻止它按 journal prefix 删除当前存档里的 Qud Autopilot note。
 
 ## 如果审计发现痕迹
 

@@ -7,7 +7,8 @@
 ## 环境
 
 - 实施分支：`refactor/safety-hardening`
-- 游戏 API：Caves of Qud `2.0.211.50`
+- 审计基线游戏 API：Caves of Qud `2.0.211.50`
+- 当前编译目标：Caves of Qud `2.0.214.66`，`Assembly-CSharp.dll` SHA-256 `e1b44f36566b03811d138c30e8e20175b6463e2f6f8c2be30069688ed8dd651d`
 - Unity：`6000.0.77f1`
 - 实施基线：`76dea33a96f890adc485ad7262b39878a403f10a`
 - 详细起点 hash：`Docs/ValidationBaseline.zh-CN.md`
@@ -25,7 +26,7 @@
 
 ## Batch 0A
 
-状态：历史静态验证通过；当时的游戏内 `safe-paused` 行为没有验证。Charge 与 liquid 固定封锁现已由 Batch 4 正式路径取代，important-target note 封锁仍有效。
+状态：历史静态验证通过；当时的游戏内 `safe-paused` 行为没有验证。Charge/liquid 固定封锁现已由 Batch 4/4B 正式路径取代，important-target note 固定封锁也已由 Batch 5 独立 observation 架构取代；下表仅保留历史断言证据。
 
 对编译产物执行的反射断言：
 
@@ -340,3 +341,40 @@ Settings 与 Legacy Options：
 | Batch 4B-3 总计 | **72/72 pass** |
 
 回归：Batch 4B-0 **50/50**、Batch 4B-1 **66/66**、Batch 4B-2 Charge **33/33**、Liquid/Tidy **37/37**、Safe Stack/Unload **34/34**。全 `Scripts/*.cs` Roslyn C# 编译通过。未启动游戏；实际 `DataManager.LocalPath` 生命周期、bootstrap 顺序、文件权限、玩家审批 UI、游戏动作和卸载矩阵仍为 `not verified`。
+
+## Batch 5 Markers / Zone Trade / Journal
+
+状态：2026-07-12 完成 5.1–5.4 静态/隔离实现；Batch 5 harness 50/50、全 Scripts 编译和 diff check 通过。没有启动 Caves of Qud，不标记 display、journal、切档、换区、merchant UI 或第三方 mod gameplay `verified`。
+
+只读身份与 signals：
+
+- 生产源码不再读取会惰性分配的 `GameObject.ID`；扫描使用对象引用去重，诊断/creator/note secret 只读既有 `IDIfAssigned`。
+- Merchant 只认原版 `IsMerchant()`；restocks 只认 `GenericInventoryRestocker`；ritual 只认 `GivesRep`。Trainer 使用 raw property/xTag、已有 `WaterRitualRecord.faction`、base primary faction、alt behavior 与 exact skill key，不调用 `RequirePart`。
+- Quest giver state、QuestStarter prerequisite 与三类 active quest step 只接受当前 game 中真实存在、未完成的 exact step；无可靠 quest ID 的 `QuestItem`/dynamic/interact target 不猜测。
+
+Display、bootstrap 与 Zone Trade：
+
+- Display postfix 只读一份已经发布的 settings/catalog generation，使用 thread-static `try/finally` reentrancy guard；不记录日志、不观察对象、不写 journal/config、不分配 ID，也不触发 faction/skill XML lazy load。空 skill/faction catalog 不发布。
+- 新游戏通过 `XRLCore.PlayerTurn` 先确保 reactive preload，再进行可选 observation。PlayerTurn、game-load 与 zone callbacks 均有 no-throw boundary；core/settings/catalog 的重复失败按 live game 引用 + GameID 以 10 turn backoff 重试，显式 recovery 命令不受节流。
+- Zone Trade 在 exact merchant identity 后才检查 phase、`WillTrade`、melee/on-fire readiness；可接受物品使用 vanilla relevance，inventory 枚举过滤 `HiddenInInventory`。
+
+Journal 与 per-save transient：
+
+- Important-target 自动 toggle 默认关闭，关闭时在 zone scan 前返回；开启后每 game turn 最多扫描一次，并以对象引用避免同 session 重查。Observation 不再从 display 调用。
+- Note ID/text 使用 zone、blueprint、direct display name、cell 与既有 ID；只通过 vanilla `JournalAPI.AddMapNote` 写入。External index 是 best-effort：note-first/index-second 允许原版风险等价的部分完成，坏 index 不覆盖，secret-ID/text-prefix cleanup 仍是 journal 兜底。
+- Important-target state/cache 与 current-location 同区去重都按 live game + vanilla GameID 重置。Location zone hook 只读一份 cached settings generation，regional toggle 成功后清 dedupe 并立即按新值更新。
+- 两类清理菜单在自动 toggle 仍开启时明确提示可能重建；卸载文档要求先关闭自动 toggle，再清理 note。
+
+隔离证据：
+
+| 检查 | 结果 |
+|---|---|
+| 无惰性 ID、引用去重、可靠 merchant/restocker/ritual/trainer/quest signals | pass |
+| trainer catalog preload/raw key 与 quest exact active-step 正负例 | pass |
+| display reentrancy/纯读、Zone Trade identity/readiness/hidden inventory | pass |
+| 默认关闭零扫描、turn/reference dedupe、GameID reset、direct-name note ID | pass |
+| core/settings/catalog backoff retry、empty catalog rejection、lifecycle no-throw | pass |
+| location cached snapshot、regional refresh、journal cleanup/坏 index保留 | pass |
+| Batch 5 总计 | **50/50 pass** |
+
+编译：安装 build 标签 Caves of Qud `2.0.214.66` 的全部 Managed 引用（DLL 自身 AssemblyVersion 仍显示旧元数据）、C# 9、全部 `Scripts/*.cs`、warnings-as-errors，exit 0；`git diff --check` pass。`Assembly-CSharp.dll` SHA-256 为 `e1b44f36566b03811d138c30e8e20175b6463e2f6f8c2be30069688ed8dd651d`。未启动游戏。

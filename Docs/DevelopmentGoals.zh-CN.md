@@ -45,8 +45,8 @@
 | 装备维护 | `implemented`；4B-2 Charge/Unload 完成，游戏内待验证 | reload 保留；Charge 手动逐项、Auto 每回合一个，采用最小 socket 观察和首错停批。Unload 固定候选快照后逐项调用原版 ammo/cell 事务，普通 stale 跳过，失败保留此前结果并报告 partial。 |
 | 液体/Tidy Pack | `implemented`；4B-2 Liquid/Tidy 完成，游戏内待验证 | 只处理当前由原版注册的六种 common 纯液体；每笔一次 `MixWith`，无字段 rollback/process lock，失败首错停批。Safe Stack 排除所有液体对象并独立报告。手动按钮保留，zone/rest 调度待 Batch 8。 |
 | 本地信息/Wiki | `implemented`，披露边界待 Batch 6 | item action 已避免新增持久属性；未鉴定三层防剧透尚未完成。 |
-| Importance markers | `implemented`，信号矩阵待 Batch 5 | 显示路径已受总开关控制；merchant/quest/trainer/restocks 语义仍需重建。 |
-| Journal note | 默认关闭；部分 `safe-paused` | important-target 新 note 暂停；既有 note/当前位置 note 的清理入口保留。 |
+| Importance markers | Batch 5 `implemented`，游戏内待验证 | 纯 display 使用共享可靠 vanilla signals；merchant/restocks/ritual/trainer/active quest/quest-giver 已去除名称与宽泛 part 猜测。 |
+| Journal note | Batch 5 `implemented`；默认关闭，游戏内待验证 | important-target observation 已移出 display；两类 vanilla note 都有自动 toggle、手动入口、跨 GameID transient reset 与 prefix cleanup。 |
 | Psychometry/烹饪 | 部分 `implemented` | 烹饪提示保留；Psychometry 尚待恢复原版 activation/cooldown/Reality Distortion 门槛。 |
 | 自动探索 | 静态作用域已收口，游戏内待验证 | 远敌过滤覆盖 autoexplore 及其嵌套 autoget，不覆盖 standalone AutoAct；停止原因与准备流程待回归。 |
 | 自动挖掘 | 安全暂停 | 只保留 carried Drill 工具检测；直接挖墙动作待实现。 |
@@ -54,9 +54,9 @@
 
 ## 近期开发顺序
 
-1. Batch 5：修复 display/note 递归、Zone Trade 商人信号和 merchant/restocks/trainer/ritual/quest marker 矩阵；显示路径不得产生持久或外部写入。
+1. Batch 6：完成 Local Wiki 的 action/handler/renderer 三层未鉴定披露门，并让 Mass Psychometry 只在完整原版 activation gate 成功后进入批量确认。
 
-2. 在 disposable save 验证 Batch 3、Batch 4B 配置/request snapshot、修订后 Batch 4/4A，然后推进 Batch 6 的 Wiki 与 Psychometry 边界。
+2. 在 disposable save 验证 Batch 3、Batch 4B 配置/request snapshot、修订后 Batch 4/4A 与 Batch 5 journal/marker/Zone Trade；静态 harness 不代替 gameplay。
 
 3. Batch 7：原版 message log 降噪与长时性能回归。
    - 参考 `You Pass by.. Nothing!`。

@@ -13,7 +13,7 @@ namespace Batch4B2StackUnloadHarness
             {
                 string root = args.Length > 0
                     ? Path.GetFullPath(args[0])
-                    : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../"));
+                    : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
                 string scripts = Path.Combine(root, "Scripts");
                 string safeStack = File.ReadAllText(Path.Combine(scripts, "AutopilotSafeStack.cs"));
                 string unload = File.ReadAllText(Path.Combine(scripts, "AutopilotUnload.cs"));

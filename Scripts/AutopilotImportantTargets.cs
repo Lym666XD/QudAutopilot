@@ -6,6 +6,7 @@ using System.Text;
 using Newtonsoft.Json;
 using Qud.API;
 using XRL;
+using XRL.Core;
 using XRL.Messages;
 using XRL.UI;
 using XRL.World;
@@ -22,7 +23,8 @@ namespace QudAutopilot
         Merchant = 4,
         Quest = 8,
         Trainer = 16,
-        Restocker = 32
+        Restocker = 32,
+        QuestGiver = 64
     }
 
     internal sealed class AutopilotImportantTargetState
@@ -48,79 +50,92 @@ namespace QudAutopilot
     {
         private const int MaxRecords = 500;
         private const string NoteTextPrefix = "Qud Autopilot: ";
-        internal const string JournalCreationSafePauseReason = "safe-paused: important-target journal note creation is disabled until observation no longer runs from display-name formatting";
 
         private static DateTime _timestamp = DateTime.MinValue;
         private static AutopilotImportantTargetState _cachedState;
         private static string _cachedPath;
         private static bool _lastStateValid;
         private static string _lastStateError;
-        private static bool _journalCreationPauseLogged;
-
-        internal static bool IsJournalCreationSafePaused
-        {
-            get { return true; }
-        }
+        private static XRLGame _runtimeGame;
+        private static string _runtimeGameId;
+        private static long _lastObservationTurn = long.MinValue;
+        private static readonly HashSet<GameObject> ObservedObjects = new HashSet<GameObject>();
 
         public static AutopilotImportantTargetKind Classify(GameObject obj)
         {
-            if (obj == null || !obj.IsCreature || obj.IsPlayer())
-            {
-                return AutopilotImportantTargetKind.None;
-            }
-
-            AutopilotImportantTargetKind kind = AutopilotImportantTargetKind.None;
-            if (IsLegendary(obj))
-            {
-                kind |= AutopilotImportantTargetKind.Legendary;
-            }
-            if (IsWaterRitualTarget(obj))
-            {
-                kind |= AutopilotImportantTargetKind.Ritual;
-            }
-            if (IsMerchantLike(obj))
-            {
-                kind |= AutopilotImportantTargetKind.Merchant;
-            }
-            if (IsQuestRelated(obj))
-            {
-                kind |= AutopilotImportantTargetKind.Quest;
-            }
-            if (IsTrainerLike(obj))
-            {
-                kind |= AutopilotImportantTargetKind.Trainer;
-            }
-            if (IsRestockerLike(obj))
-            {
-                kind |= AutopilotImportantTargetKind.Restocker;
-            }
-            return kind;
-        }
-
-        public static bool IsQuestRelated(GameObject obj)
-        {
-            return obj != null
-                && (HasAnyTagOrProperty(obj, "QuestItem", "QuestGiver", "SlynthQuestGiver")
-                    || obj.HasPart("QuestStarter")
-                    || obj.HasPart("CompleteQuestOnTaken"));
+            return AutopilotImportantTargetSignals.Resolve(obj, The.Game);
         }
 
         public static void Observe(GameObject obj, AutopilotImportantTargetKind kind, string source)
         {
-            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.ImportantTargetObservation, The.Player)
-                || !AutopilotOption.IsImportantTargetsModule
-                || !AutopilotOption.IsImportantTargetJournalNotes)
+            GameObject actor = The.Player;
+            AutopilotAutomationSettingsFile settings;
+            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.ImportantTargetObservation, actor)
+                || !AutopilotAutomationSettings.TryGetCachedValidated(out settings)
+                || settings.NotesSafety == null
+                || !settings.NotesSafety.ImportantTargetJournalNotes
+                || !EnsureRuntimeGameSession())
             {
                 return;
             }
 
-            if (IsJournalCreationSafePaused)
+            bool created;
+            if (TryEnsureJournalNote(obj, kind, source, showMessage: false, out created))
             {
-                LogJournalCreationSafePause(source);
+                ObservedObjects.Add(obj);
+            }
+        }
+
+        public static void ObserveVisibleTargets(GameObject actor, string source)
+        {
+            AutopilotAutomationSettingsFile settings;
+            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.ImportantTargetObservation, actor)
+                || !AutopilotAutomationSettings.TryGetCachedValidated(out settings)
+                || settings.NotesSafety == null
+                || !settings.NotesSafety.ImportantTargetJournalNotes
+                || !EnsureRuntimeGameSession())
+            {
                 return;
             }
 
-            TryAddJournalNote(obj, kind, source, force: false, showMessage: false);
+            long turn;
+            try
+            {
+                turn = The.Game == null ? long.MinValue : The.Game.Turns;
+            }
+            catch
+            {
+                return;
+            }
+            if (turn == long.MinValue || turn == _lastObservationTurn)
+            {
+                return;
+            }
+            _lastObservationTurn = turn;
+
+            List<GameObject> targets = CollectVisibleTargets(actor);
+            for (int i = 0; i < targets.Count; i++)
+            {
+                GameObject target = targets[i];
+                if (target == null || ObservedObjects.Contains(target)) continue;
+                AutopilotImportantTargetKind kind = Classify(target);
+                bool created;
+                if (TryEnsureJournalNote(
+                    target,
+                    kind,
+                    source,
+                    showMessage: false,
+                    out created))
+                {
+                    ObservedObjects.Add(target);
+                }
+            }
+        }
+
+        internal static void ResetObservationCache()
+        {
+            _lastObservationTurn = long.MinValue;
+            ObservedObjects.Clear();
         }
 
         public static void Manage(GameObject actor)
@@ -149,8 +164,9 @@ namespace QudAutopilot
 
             string[] options =
             {
+                "Automatic journal notes: " + (AutopilotOption.IsImportantTargetJournalNotes ? "ON" : "OFF") + " (toggle)",
                 "Preview visible important targets",
-                "Add journal notes for visible targets [safe-paused]",
+                "Add journal notes for visible targets once",
                 "Show Qud Autopilot important-target note index",
                 "Clear Qud Autopilot important-target journal notes",
                 "Cancel"
@@ -158,21 +174,27 @@ namespace QudAutopilot
 
             int choice = Popup.PickOption(
                 Title: "Qud Autopilot Important Targets",
-                Intro: "Journal notes are vanilla map notes. New important-target note creation is currently safe-paused; preview, index, and cleanup remain available.",
+                Intro: "Journal notes are vanilla map notes. Automatic observation is optional and off by default; cleanup remains available even when automation is off.",
                 Options: options);
 
             switch (choice)
             {
                 case 0:
-                    ShowPreview(actor);
+                    if (AutopilotAutomationSettings.ToggleImportantTargetJournalNotes())
+                    {
+                        ResetObservationCache();
+                    }
                     break;
                 case 1:
-                    AddVisibleJournalNotes(actor);
+                    ShowPreview(actor);
                     break;
                 case 2:
-                    ShowIndex();
+                    AddVisibleJournalNotes(actor);
                     break;
                 case 3:
+                    ShowIndex();
+                    break;
+                case 4:
                     ClearJournalNotes();
                     break;
             }
@@ -181,11 +203,17 @@ namespace QudAutopilot
         public static string CleanupForUninstall()
         {
             int removed = DeleteRecordedNotes(prompt: false);
-            AutopilotImportantTargetState state = Load();
-            int external = state.Records.Count;
-            state.Records.Clear();
-            Write(state);
-            return "Important target journal notes removed: " + removed + "; external index records cleared: " + external + ".";
+            ResetObservationCache();
+            int external;
+            string clearError;
+            if (TryClearExternalIndex(out external, out clearError))
+            {
+                return "Important target journal notes removed: " + removed
+                    + "; external index records cleared: " + external + ".";
+            }
+            return "Important target journal notes removed: " + removed
+                + "; external index was retained because it could not be safely rewritten: "
+                + clearError + ".";
         }
 
         private static void ShowPreview(GameObject actor)
@@ -199,16 +227,6 @@ namespace QudAutopilot
 
         private static void AddVisibleJournalNotes(GameObject actor)
         {
-            if (IsJournalCreationSafePaused)
-            {
-                string message = "Qud Autopilot important-target journal note creation is "
-                    + JournalCreationSafePauseReason
-                    + ". No note or external record was created. Existing notes and the cleanup action are unchanged.";
-                AutopilotLog.Warn(message);
-                Popup.Show(message);
-                return;
-            }
-
             List<GameObject> targets = CollectVisibleTargets(actor);
             if (targets.Count == 0)
             {
@@ -233,7 +251,14 @@ namespace QudAutopilot
             {
                 GameObject target = targets[i];
                 AutopilotImportantTargetKind kind = Classify(target);
-                if (TryAddJournalNote(target, kind, "manual visible scan", force: true, showMessage: false))
+                bool created;
+                if (TryEnsureJournalNote(
+                    target,
+                    kind,
+                    "manual visible scan",
+                    showMessage: false,
+                    out created)
+                    && created)
                 {
                     added++;
                 }
@@ -259,12 +284,48 @@ namespace QudAutopilot
                 return;
             }
 
-            AutopilotImportantTargetState state = Load();
-            int external = state.Records.Count;
-            state.Records.Clear();
-            Write(state);
-            AutopilotLog.Info("Important target note cleanup removed " + removed + " journal note(s) and cleared " + external + " external record(s).");
-            MessageQueue.AddPlayerMessage("Qud Autopilot removed " + removed + " important target journal note(s).");
+            ResetObservationCache();
+            int external;
+            string clearError;
+            if (TryClearExternalIndex(out external, out clearError))
+            {
+                AutopilotLog.Info("Important target note cleanup removed " + removed + " journal note(s) and cleared " + external + " external record(s).");
+                MessageQueue.AddPlayerMessage("Qud Autopilot removed " + removed + " important target journal note(s).");
+            }
+            else
+            {
+                string message = "Qud Autopilot removed " + removed
+                    + " important target journal note(s), but retained the unreadable external index: "
+                    + clearError;
+                AutopilotLog.Warn(message);
+                Popup.Show(message);
+            }
+        }
+
+        private static bool TryClearExternalIndex(out int cleared, out string error)
+        {
+            cleared = 0;
+            error = null;
+            try
+            {
+                AutopilotImportantTargetState state = Load();
+                cleared = state.Records == null ? 0 : state.Records.Count;
+                if (state.Records == null)
+                {
+                    state.Records = new List<AutopilotImportantTargetRecord>();
+                }
+                else
+                {
+                    state.Records.Clear();
+                }
+                Write(state);
+                return true;
+            }
+            catch (Exception exception)
+            {
+                error = exception.Message;
+                return false;
+            }
         }
 
         private static int DeleteRecordedNotes(bool prompt)
@@ -274,9 +335,13 @@ namespace QudAutopilot
 
             if (prompt)
             {
+                string automaticWarning = AutopilotOption.IsImportantTargetJournalNotes
+                    ? " Automatic notes are currently ON; disable them first if you do not want visible targets to be noted again on the next player turn."
+                    : string.Empty;
                 int choice = Popup.PickOption(
                     Title: "Qud Autopilot Important Targets",
-                    Intro: "Delete Qud Autopilot important-target journal notes? This only removes notes with Qud Autopilot secret IDs or text prefix.",
+                    Intro: "Delete Qud Autopilot important-target journal notes? This only removes notes with Qud Autopilot secret IDs or text prefix."
+                        + automaticWarning,
                     Options: new string[] { "Cancel", "Delete notes" });
                 if (choice != 1)
                 {
@@ -331,19 +396,18 @@ namespace QudAutopilot
             return removed;
         }
 
-        private static bool TryAddJournalNote(GameObject obj, AutopilotImportantTargetKind kind, string source, bool force, bool showMessage)
+        private static bool TryEnsureJournalNote(
+            GameObject obj,
+            AutopilotImportantTargetKind kind,
+            string source,
+            bool showMessage,
+            out bool created)
         {
-            if (IsJournalCreationSafePaused)
-            {
-                LogJournalCreationSafePause(source);
-                return false;
-            }
-
-            if (!force && (!AutopilotOption.IsImportantTargetsModule || !AutopilotOption.IsImportantTargetJournalNotes))
-            {
-                return false;
-            }
-            if (obj == null || obj.CurrentZone == null || kind == AutopilotImportantTargetKind.None)
+            created = false;
+            if (obj == null
+                || obj.CurrentZone == null
+                || kind == AutopilotImportantTargetKind.None
+                || !EnsureRuntimeGameSession())
             {
                 return false;
             }
@@ -352,13 +416,21 @@ namespace QudAutopilot
             {
                 string secretId = MakeSecretId(obj);
                 AutopilotImportantTargetState state = Load();
-                if (FindRecordIndex(state, secretId) >= 0 || JournalAPI.GetMapNote(secretId) != null)
+                int recordIndex = FindRecordIndex(state, secretId);
+                if (JournalAPI.GetMapNote(secretId) != null)
                 {
-                    return false;
+                    return true;
+                }
+                if (recordIndex >= 0)
+                {
+                    // A vanilla note may have been removed manually while the external
+                    // index remained. Recreate from current live facts without duplicating.
+                    state.Records.RemoveAt(recordIndex);
                 }
 
                 string category = CategoryFor(kind);
                 string text = BuildNoteText(obj, kind);
+                string directName = GetDirectName(obj);
                 JournalAPI.AddMapNote(obj.CurrentZone.ZoneID, text, category, secretId: secretId, revealed: true, sold: true, silent: true);
                 JournalScreen.ResetRawHash();
 
@@ -367,7 +439,7 @@ namespace QudAutopilot
                     SecretId = secretId,
                     ZoneId = obj.CurrentZone.ZoneID,
                     Blueprint = obj.Blueprint ?? string.Empty,
-                    DisplayName = AutopilotItemFacts.GetCleanDisplayName(obj),
+                    DisplayName = directName,
                     Kind = KindLabels(kind),
                     Category = category,
                     Source = source,
@@ -375,21 +447,24 @@ namespace QudAutopilot
                 });
                 TrimOldRecords(state);
                 Write(state);
+                created = true;
 
                 if (showMessage)
                 {
-                    MessageQueue.AddPlayerMessage("Qud Autopilot noted " + AutopilotItemFacts.GetCleanDisplayName(obj) + " in your journal.");
+                    MessageQueue.AddPlayerMessage("Qud Autopilot noted " + directName + " in your journal.");
                 }
                 else
                 {
-                    AutopilotLog.Debug("Important target journal note added: " + AutopilotItemFacts.GetCleanDisplayName(obj) + " [" + KindLabels(kind) + "].");
+                    AutopilotLog.Debug("Important target journal note added: " + directName + " [" + KindLabels(kind) + "].");
                 }
 
                 return true;
             }
             catch (Exception exception)
             {
-                AutopilotLog.Warn("Could not add important target journal note: " + exception.Message);
+                AutopilotLog.Warn(
+                    "Could not complete important-target note/index update; a vanilla note may already exist and prefix cleanup remains available: "
+                    + exception.Message);
                 return false;
             }
         }
@@ -407,7 +482,7 @@ namespace QudAutopilot
             for (int i = 0; i < objects.Count; i++)
             {
                 GameObject obj = objects[i];
-                if (obj == null || obj.IsPlayer() || !obj.IsCreature || !obj.IsVisible())
+                if (obj == null || obj.IsPlayer() || !obj.IsVisible())
                 {
                     continue;
                 }
@@ -424,7 +499,10 @@ namespace QudAutopilot
                 }
             }
 
-            targets.Sort((a, b) => string.Compare(AutopilotItemFacts.GetCleanDisplayName(a), AutopilotItemFacts.GetCleanDisplayName(b), StringComparison.OrdinalIgnoreCase));
+            targets.Sort((a, b) => string.Compare(
+                GetDirectName(a),
+                GetDirectName(b),
+                StringComparison.OrdinalIgnoreCase));
             return targets;
         }
 
@@ -432,7 +510,6 @@ namespace QudAutopilot
         {
             StringBuilder builder = new StringBuilder();
             builder.AppendLine("Important targets");
-            builder.AppendLine("Journal note creation: " + JournalCreationSafePauseReason);
             builder.AppendLine("Journal auto notes: " + AutopilotOption.IsImportantTargetJournalNotes + " (option is off by default)");
             builder.AppendLine("State file: " + AutopilotPaths.ImportantTargetsFile);
             builder.AppendLine("Visible targets: " + (targets == null ? 0 : targets.Count));
@@ -448,27 +525,13 @@ namespace QudAutopilot
             {
                 GameObject target = targets[i];
                 AutopilotImportantTargetKind kind = Classify(target);
-                builder.AppendLine("- " + AutopilotItemFacts.GetCleanDisplayName(target)
+                builder.AppendLine("- " + GetDirectName(target)
                     + " [" + KindLabels(kind) + "]"
                     + " zone=" + (target.CurrentZone == null ? "<none>" : target.CurrentZone.ZoneID)
                     + " blueprint=" + target.Blueprint);
             }
 
             return builder.ToString();
-        }
-
-        private static void LogJournalCreationSafePause(string source)
-        {
-            if (_journalCreationPauseLogged)
-            {
-                return;
-            }
-
-            _journalCreationPauseLogged = true;
-            AutopilotLog.Warn("Important-target journal note creation "
-                + JournalCreationSafePauseReason
-                + "; no note or external record was created"
-                + (string.IsNullOrEmpty(source) ? "." : " (source: " + source + ")."));
         }
 
         private static string BuildIndexReport()
@@ -501,52 +564,9 @@ namespace QudAutopilot
             return builder.ToString();
         }
 
-        private static bool IsLegendary(GameObject obj)
-        {
-            return TagEquals(obj, "Role", "Hero");
-        }
-
-        private static bool IsWaterRitualTarget(GameObject obj)
-        {
-            return obj.HasPart<GivesRep>()
-                || HasAnyTagOrProperty(obj, "WaterRitualLiquid", "WaterRitualRecord", "ShowWaterRitualTagName")
-                || !string.IsNullOrEmpty(SafeGetxTag(obj, "WaterRitual"));
-        }
-
-        private static bool IsMerchantLike(GameObject obj)
-        {
-            return HasAnyTagOrProperty(obj, "Merchant")
-                || IsRestockerLike(obj)
-                || BlueprintContains(obj, "Merchant")
-                || BlueprintContains(obj, "Trader")
-                || BlueprintEquals(obj, "Mafeo")
-                || BlueprintEquals(obj, "MafeoCopy")
-                || BlueprintEquals(obj, "Wild Water Merchant")
-                || BlueprintEquals(obj, "Wild Watervine Merchant")
-                || BlueprintEquals(obj, "Tillifergaewicz");
-        }
-
-        private static bool IsRestockerLike(GameObject obj)
-        {
-            return obj != null
-                && (obj.HasPart<GenericInventoryRestocker>() || obj.HasPart("Restocker"));
-        }
-
-        private static bool IsTrainerLike(GameObject obj)
-        {
-            return HasAnyTagOrProperty(obj,
-                "SkillTrainer",
-                "Trainer",
-                "Teaches",
-                "TeachesSkill",
-                "TeachSkill",
-                "TrainSkill",
-                "Training");
-        }
-
         private static string BuildNoteText(GameObject obj, AutopilotImportantTargetKind kind)
         {
-            string name = AutopilotItemFacts.GetCleanDisplayName(obj);
+            string name = GetDirectName(obj);
             string relations = BuildReputationSummary(obj);
             return NoteTextPrefix + name + " [" + KindLabels(kind) + "]" + relations;
         }
@@ -581,7 +601,7 @@ namespace QudAutopilot
             {
                 return "Legendary Creatures";
             }
-            if ((kind & AutopilotImportantTargetKind.Quest) != 0)
+            if ((kind & (AutopilotImportantTargetKind.Quest | AutopilotImportantTargetKind.QuestGiver)) != 0)
             {
                 return "Quest NPCs";
             }
@@ -611,6 +631,10 @@ namespace QudAutopilot
             {
                 labels.Add("quest");
             }
+            else if ((kind & AutopilotImportantTargetKind.QuestGiver) != 0)
+            {
+                labels.Add("quest-giver");
+            }
             if ((kind & AutopilotImportantTargetKind.Trainer) != 0)
             {
                 labels.Add("trainer");
@@ -625,8 +649,63 @@ namespace QudAutopilot
         private static string MakeSecretId(GameObject obj)
         {
             string zone = obj.CurrentZone == null ? string.Empty : obj.CurrentZone.ZoneID;
-            string raw = zone + "|" + (obj.Blueprint ?? string.Empty) + "|" + AutopilotItemFacts.GetCleanDisplayName(obj);
+            string existingId = AutopilotObjectIdentity.GetExistingId(obj);
+            string location = string.Empty;
+            try
+            {
+                if (obj.CurrentCell != null)
+                {
+                    location = obj.CurrentCell.X + "," + obj.CurrentCell.Y;
+                }
+            }
+            catch
+            {
+            }
+            string raw = !string.IsNullOrEmpty(existingId)
+                ? zone + "|id|" + existingId
+                : zone + "|" + (obj.Blueprint ?? string.Empty) + "|" + GetDirectName(obj) + "|" + location;
             return "QudAutopilot_ImportantTarget_" + Sanitize(raw);
+        }
+
+        private static string GetDirectName(GameObject obj)
+        {
+            try
+            {
+                if (obj == null) return "<null>";
+                string name = obj.DisplayNameOnlyDirectAndStripped;
+                if (string.IsNullOrEmpty(name)) name = obj.DisplayNameOnlyDirect;
+                if (string.IsNullOrEmpty(name)) name = obj.Blueprint;
+                return string.IsNullOrEmpty(name) ? "<unknown>" : name;
+            }
+            catch
+            {
+                return obj == null || string.IsNullOrEmpty(obj.Blueprint)
+                    ? "<unknown>"
+                    : obj.Blueprint;
+            }
+        }
+
+        private static bool EnsureRuntimeGameSession()
+        {
+            string gameId;
+            XRLGame game = The.Game;
+            if (game == null || !AutopilotPaths.TryGetGameId(game, out gameId))
+            {
+                return false;
+            }
+            if (!ReferenceEquals(_runtimeGame, game)
+                || !string.Equals(_runtimeGameId, gameId, StringComparison.Ordinal))
+            {
+                _runtimeGame = game;
+                _runtimeGameId = gameId;
+                ResetObservationCache();
+                _cachedPath = null;
+                _cachedState = null;
+                _timestamp = DateTime.MinValue;
+                _lastStateValid = false;
+                _lastStateError = null;
+            }
+            return true;
         }
 
         private static string Sanitize(string value)
@@ -650,69 +729,6 @@ namespace QudAutopilot
                 }
             }
             return builder.ToString();
-        }
-
-        private static bool HasAnyTagOrProperty(GameObject obj, params string[] names)
-        {
-            if (obj == null || names == null)
-            {
-                return false;
-            }
-
-            for (int i = 0; i < names.Length; i++)
-            {
-                string name = names[i];
-                if (!string.IsNullOrEmpty(name) && obj.HasTagOrProperty(name))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        private static bool TagEquals(GameObject obj, string tag, string value)
-        {
-            string found = SafeGetTag(obj, tag);
-            return !string.IsNullOrEmpty(found) && string.Equals(found, value, StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static bool BlueprintEquals(GameObject obj, string value)
-        {
-            return obj != null
-                && !string.IsNullOrEmpty(obj.Blueprint)
-                && string.Equals(obj.Blueprint, value, StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static bool BlueprintContains(GameObject obj, string value)
-        {
-            return obj != null
-                && !string.IsNullOrEmpty(obj.Blueprint)
-                && obj.Blueprint.IndexOf(value, StringComparison.OrdinalIgnoreCase) >= 0;
-        }
-
-        private static string SafeGetTag(GameObject obj, string tag)
-        {
-            try
-            {
-                return obj == null ? null : obj.GetTag(tag, null);
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
-        private static string SafeGetxTag(GameObject obj, string tag)
-        {
-            try
-            {
-                return obj == null ? null : obj.GetxTag(tag, null, null);
-            }
-            catch
-            {
-                return null;
-            }
         }
 
         private static int FindRecordIndex(AutopilotImportantTargetState state, string secretId)

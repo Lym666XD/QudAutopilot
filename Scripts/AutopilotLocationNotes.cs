@@ -98,12 +98,27 @@ namespace QudAutopilot
         private const string NoteTextPrefix = "Qud Autopilot: Your current location";
 
         private static string _lastZoneId;
+        private static string _lastGameId;
+        private static XRLGame _lastGame;
+        private static string _lastGameLoadedFailure;
 
         [CallAfterGameLoaded]
         public static void OnGameLoaded()
         {
-            AutopilotBootstrap.EnsureInitialized("location notes game loaded");
-            AutoUpdate(GetPlayerZone(), "game loaded");
+            try
+            {
+                ResetRuntimeSession();
+                AutopilotBootstrap.EnsureReactiveReady("location notes game loaded");
+                AutoUpdate(GetPlayerZone(), "game loaded");
+                _lastGameLoadedFailure = null;
+            }
+            catch (Exception exception)
+            {
+                AutopilotRuntimeFailureBoundary.ReportOnce(
+                    ref _lastGameLoadedFailure,
+                    "Location-note game-load callback",
+                    exception);
+            }
         }
 
         public static void Manage(GameObject actor)
@@ -130,8 +145,20 @@ namespace QudAutopilot
                 return;
             }
 
+            AutopilotAutomationSettingsFile settings;
+            string settingsError;
+            bool settingsReady = AutopilotAutomationSettings.TryGetValidated(
+                out settings,
+                out settingsError)
+                && settings != null
+                && settings.NotesSafety != null;
+            bool automatic = settingsReady && settings.NotesSafety.LocationNotes;
+            bool regional = settingsReady && settings.NotesSafety.LocationNoteRegional;
+
             string[] options =
             {
+                "Automatic current-location note: " + (settingsReady ? (automatic ? "ON" : "OFF") : "UNAVAILABLE") + " (toggle)",
+                "Include parasang region: " + (settingsReady ? (regional ? "ON" : "OFF") : "UNAVAILABLE") + " (toggle)",
                 "Preview current location note",
                 "Update current location note once",
                 "Clear Qud Autopilot current-location journal notes",
@@ -140,18 +167,35 @@ namespace QudAutopilot
 
             int choice = Popup.PickOption(
                 Title: "Qud Autopilot Location Notes",
-                Intro: "Current-location notes are vanilla map notes. Automatic updates are optional and off by default because journal notes persist in the save until removed.",
+                Intro: settingsReady
+                    ? "Current-location notes are vanilla map notes. Automatic updates are optional and off by default because journal notes persist in the save until removed."
+                    : "Automation settings are unavailable (" + (settingsError ?? "unknown error")
+                        + "). Preview and cleanup remain available; setting changes fail closed.",
                 Options: options);
 
             switch (choice)
             {
                 case 0:
-                    ShowPreview(actor);
+                    if (AutopilotAutomationSettings.ToggleLocationNotes())
+                    {
+                        _lastZoneId = null;
+                        AutoUpdate(GetPlayerZone(), "location-note toggle");
+                    }
                     break;
                 case 1:
-                    UpdateOnce(actor);
+                    if (AutopilotAutomationSettings.ToggleLocationNoteRegional())
+                    {
+                        _lastZoneId = null;
+                        AutoUpdate(GetPlayerZone(), "location-note regional toggle");
+                    }
                     break;
                 case 2:
+                    ShowPreview(actor);
+                    break;
+                case 3:
+                    UpdateOnce(actor);
+                    break;
+                case 4:
                     ClearJournalNotes(prompt: true);
                     break;
             }
@@ -159,9 +203,11 @@ namespace QudAutopilot
 
         public static void AutoUpdate(Zone zone, string source)
         {
+            AutopilotAutomationSettingsFile settings;
             if (!AutopilotFeatureGate.CanRun(AutopilotFeature.LocationNoteWrite, The.Player)
-                || !AutopilotOption.IsLocationNotesModule
-                || !AutopilotOption.IsLocationNotes)
+                || !AutopilotAutomationSettings.TryGetCachedValidated(out settings)
+                || settings.NotesSafety == null
+                || !settings.NotesSafety.LocationNotes)
             {
                 return;
             }
@@ -171,13 +217,22 @@ namespace QudAutopilot
                 zone = GetPlayerZone();
             }
 
+            if (!EnsureCurrentGameSession())
+            {
+                return;
+            }
+
             string zoneId = zone == null ? null : zone.ZoneID;
             if (!string.IsNullOrEmpty(zoneId) && string.Equals(_lastZoneId, zoneId, StringComparison.OrdinalIgnoreCase))
             {
                 return;
             }
 
-            UpdateCurrentLocation(zone, source, force: false, showMessage: false);
+            UpdateCurrentLocation(
+                zone,
+                source,
+                settings.NotesSafety.LocationNoteRegional,
+                showMessage: false);
         }
 
         public static string CleanupForUninstall()
@@ -194,7 +249,18 @@ namespace QudAutopilot
 
         private static void ShowPreview(GameObject actor)
         {
-            string report = BuildPreview(actor == null ? GetPlayerZone() : actor.CurrentZone);
+            AutopilotAutomationSettingsFile settings;
+            string settingsError;
+            bool settingsReady = AutopilotAutomationSettings.TryGetValidated(
+                out settings,
+                out settingsError)
+                && settings != null
+                && settings.NotesSafety != null;
+            string report = BuildPreview(
+                actor == null ? GetPlayerZone() : actor.CurrentZone,
+                settingsReady && settings.NotesSafety.LocationNotes,
+                settingsReady && settings.NotesSafety.LocationNoteRegional,
+                settingsReady ? null : settingsError);
             AutopilotLog.Info(report);
             AutopilotReportPopup.Show("Qud Autopilot: Location Note", report);
             MessageQueue.AddPlayerMessage("Qud Autopilot location note preview shown. Details in log.");
@@ -202,7 +268,18 @@ namespace QudAutopilot
 
         private static void UpdateOnce(GameObject actor)
         {
-            if (!AutopilotOption.IsLocationNotes)
+            AutopilotAutomationSettingsFile settings;
+            string settingsError;
+            if (!AutopilotAutomationSettings.TryGetValidated(out settings, out settingsError)
+                || settings == null
+                || settings.NotesSafety == null)
+            {
+                Popup.Show("Qud Autopilot could not read automation settings: "
+                    + (settingsError ?? "unknown error"));
+                return;
+            }
+
+            if (!settings.NotesSafety.LocationNotes)
             {
                 int choice = Popup.PickOption(
                     Title: "Qud Autopilot Location Notes",
@@ -214,7 +291,11 @@ namespace QudAutopilot
                 }
             }
 
-            bool updated = UpdateCurrentLocation(actor == null ? GetPlayerZone() : actor.CurrentZone, "manual update", force: true, showMessage: true);
+            bool updated = UpdateCurrentLocation(
+                actor == null ? GetPlayerZone() : actor.CurrentZone,
+                "manual update",
+                settings.NotesSafety.LocationNoteRegional,
+                showMessage: true);
             if (!updated)
             {
                 Popup.Show("Qud Autopilot could not update the current-location note. See log for details.");
@@ -233,13 +314,15 @@ namespace QudAutopilot
             MessageQueue.AddPlayerMessage("Qud Autopilot removed " + removed + " current-location journal note(s).");
         }
 
-        private static bool UpdateCurrentLocation(Zone zone, string source, bool force, bool showMessage)
+        private static bool UpdateCurrentLocation(
+            Zone zone,
+            string source,
+            bool includeRegional,
+            bool showMessage)
         {
-            if (!force && (!AutopilotOption.IsLocationNotesModule || !AutopilotOption.IsLocationNotes))
-            {
-                return false;
-            }
-            if (zone == null || string.IsNullOrEmpty(zone.ZoneID))
+            if (!EnsureCurrentGameSession()
+                || zone == null
+                || string.IsNullOrEmpty(zone.ZoneID))
             {
                 AutopilotLog.Warn("Could not update current-location journal note: no current zone.");
                 return false;
@@ -258,7 +341,7 @@ namespace QudAutopilot
                     }
                 }
 
-                string text = BuildNoteText(zone);
+                string text = BuildNoteText(zone, includeRegional);
                 JournalAPI.AddMapNote(zone.ZoneID, text, Category, secretId: SecretId, revealed: true, sold: true, silent: true);
 
                 JournalMapNote newNote = JournalAPI.GetMapNote(SecretId);
@@ -287,9 +370,17 @@ namespace QudAutopilot
         {
             if (prompt)
             {
+                AutopilotAutomationSettingsFile settings;
+                bool automatic = AutopilotAutomationSettings.TryGetCachedValidated(out settings)
+                    && settings.NotesSafety != null
+                    && settings.NotesSafety.LocationNotes;
+                string automaticWarning = automatic
+                    ? " Automatic updates are currently ON; disable them first if you do not want this note recreated on the next zone change."
+                    : string.Empty;
                 int choice = Popup.PickOption(
                     Title: "Qud Autopilot Location Notes",
-                    Intro: "Delete Qud Autopilot current-location journal notes? This only removes notes with the Qud Autopilot secret ID or text prefix.",
+                    Intro: "Delete Qud Autopilot current-location journal notes? This only removes notes with the Qud Autopilot secret ID or text prefix."
+                        + automaticWarning,
                     Options: new string[] { "Cancel", "Delete notes" });
                 if (choice != 1)
                 {
@@ -314,8 +405,8 @@ namespace QudAutopilot
             if (removed > 0)
             {
                 JournalScreen.ResetRawHash();
-                _lastZoneId = null;
             }
+            _lastZoneId = null;
             return removed;
         }
 
@@ -344,12 +435,20 @@ namespace QudAutopilot
             return notes;
         }
 
-        private static string BuildPreview(Zone zone)
+        private static string BuildPreview(
+            Zone zone,
+            bool automatic,
+            bool includeRegional,
+            string settingsError)
         {
             StringBuilder builder = new StringBuilder();
             builder.AppendLine("Current-location journal note");
-            builder.AppendLine("Automatic updates: " + AutopilotOption.IsLocationNotes + " (option is off by default)");
-            builder.AppendLine("Include parasang region: " + AutopilotOption.IsLocationNoteRegional);
+            builder.AppendLine("Automatic updates: " + automatic + " (option is off by default)");
+            builder.AppendLine("Include parasang region: " + includeRegional);
+            if (!string.IsNullOrEmpty(settingsError))
+            {
+                builder.AppendLine("Settings: unavailable (" + settingsError + ")");
+            }
             builder.AppendLine("Category: " + Category);
             builder.AppendLine("Secret ID: " + SecretId);
             builder.AppendLine("Existing Qud Autopilot location notes: " + FindLocationNotes().Count);
@@ -363,13 +462,13 @@ namespace QudAutopilot
 
             builder.AppendLine("Current zone: " + AutopilotParasangRegion.Describe(zone));
             builder.AppendLine("Region code: " + AutopilotParasangRegion.GetRegionCode(zone));
-            builder.AppendLine("Note text: " + BuildNoteText(zone));
+            builder.AppendLine("Note text: " + BuildNoteText(zone, includeRegional));
             return builder.ToString();
         }
 
-        private static string BuildNoteText(Zone zone)
+        private static string BuildNoteText(Zone zone, bool includeRegional)
         {
-            if (!AutopilotOption.IsLocationNoteRegional)
+            if (!includeRegional)
             {
                 return NoteTextPrefix;
             }
@@ -383,16 +482,54 @@ namespace QudAutopilot
                 : XRLCore.Core.Game.Player.Body;
             return player == null ? null : player.CurrentZone;
         }
+
+        private static bool EnsureCurrentGameSession()
+        {
+            string gameId;
+            XRLGame game = XRLCore.Core == null ? null : XRLCore.Core.Game;
+            if (game == null || !AutopilotPaths.TryGetGameId(game, out gameId))
+            {
+                return false;
+            }
+            if (!ReferenceEquals(_lastGame, game)
+                || !string.Equals(_lastGameId, gameId, StringComparison.Ordinal))
+            {
+                _lastGame = game;
+                _lastGameId = gameId;
+                _lastZoneId = null;
+            }
+            return true;
+        }
+
+        private static void ResetRuntimeSession()
+        {
+            _lastGame = null;
+            _lastGameId = null;
+            _lastZoneId = null;
+        }
     }
 
     [HarmonyPatch(typeof(ZoneManager))]
     internal static class AutopilotLocationNotesZonePatch
     {
+        private static string _lastFailure;
+
         [HarmonyPostfix]
         [HarmonyPatch("SetActiveZone", new Type[] { typeof(Zone) })]
         public static void Postfix(Zone __result)
         {
-            AutopilotLocationNotes.AutoUpdate(__result, "zone change");
+            try
+            {
+                AutopilotLocationNotes.AutoUpdate(__result, "zone change");
+                _lastFailure = null;
+            }
+            catch (Exception exception)
+            {
+                AutopilotRuntimeFailureBoundary.ReportOnce(
+                    ref _lastFailure,
+                    "Location-note zone callback",
+                    exception);
+            }
         }
     }
 }

@@ -9,38 +9,60 @@ namespace QudAutopilot
 {
     internal static class AutopilotDisplayMarkers
     {
+        [ThreadStatic]
+        private static int _displayDepth;
+
         public static void AddMarkers(GetDisplayNameEvent e, GameObject obj)
         {
-            if (e == null || obj == null)
-            {
-                return;
-            }
-            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.DisplayMarkers, The.Player))
+            if (e == null || obj == null || _displayDepth != 0)
             {
                 return;
             }
 
             try
             {
-                AddImportantCreatureMarker(e, obj.GetPart<Brain>());
-                AddBookMarker(e, obj.GetPart<Book>());
-                AddBookMarker(e, obj.GetPart<Cookbook>());
-                AddBookMarker(e, obj.GetPart<MarkovBook>());
-                AddBookMarker(e, obj.GetPart<VillageHistoryBook>());
-                AddBookMarker(e, obj.GetPart<MerchantRevealer>());
-                AddDataDiskMarker(e, obj.GetPart<DataDisk>());
-                AddQuestObjectMarker(e, obj);
-                AddEnergyCellMarker(e, obj.GetPart<EnergyCell>());
+                _displayDepth++;
+                if (!AutopilotFeatureGate.CanRun(AutopilotFeature.DisplayMarkers, The.Player))
+                {
+                    return;
+                }
+
+                AutopilotAutomationSettingsFile settings;
+                if (!AutopilotAutomationSettings.TryGetCachedValidated(out settings)
+                    || settings.Info == null)
+                {
+                    return;
+                }
+
+                AutopilotInfoAutomationSettings info = settings.Info;
+                AddBookMarker(e, obj.GetPart<Book>(), info.BookImportanceMarkers);
+                AddBookMarker(e, obj.GetPart<Cookbook>(), info.BookImportanceMarkers);
+                AddBookMarker(e, obj.GetPart<MarkovBook>(), info.BookImportanceMarkers);
+                AddBookMarker(e, obj.GetPart<VillageHistoryBook>(), info.BookImportanceMarkers);
+                AddBookMarker(e, obj.GetPart<MerchantRevealer>(), info.BookImportanceMarkers);
+                AddDataDiskMarker(e, obj.GetPart<DataDisk>(), info.DataDiskImportanceMarkers);
+                AddEnergyCellMarker(e, obj.GetPart<EnergyCell>(), info.LowCellImportanceMarkers);
+
+                if (info.ImportantTargetMarkers)
+                {
+                    AutopilotImportantTargetKind signals =
+                        AutopilotImportantTargetSignals.Resolve(obj, The.Game);
+                    AddImportantTargetMarkers(e, obj, signals);
+                }
             }
             catch
             {
                 // Display-name formatting must remain side-effect free, including failure paths.
             }
+            finally
+            {
+                _displayDepth--;
+            }
         }
 
-        public static void AddBookMarker(GetDisplayNameEvent e, IPart part)
+        private static void AddBookMarker(GetDisplayNameEvent e, IPart part, bool enabled)
         {
-            if (!CanMark(e, part) || !AutopilotOption.IsBookMarkers)
+            if (!enabled || !CanMark(e, part))
             {
                 return;
             }
@@ -83,15 +105,14 @@ namespace QudAutopilot
                     e.AddAdjective("[{{G|unread}}]", 0);
                 }
             }
-            catch (Exception exception)
+            catch
             {
-                AutopilotLog.Debug("Could not add unread marker for " + SafeBlueprint(part) + ": " + exception.Message);
             }
         }
 
-        public static void AddDataDiskMarker(GetDisplayNameEvent e, DataDisk dataDisk)
+        private static void AddDataDiskMarker(GetDisplayNameEvent e, DataDisk dataDisk, bool enabled)
         {
-            if (!CanMark(e, dataDisk) || !AutopilotOption.IsDataDiskMarkers)
+            if (!enabled || !CanMark(e, dataDisk))
             {
                 return;
             }
@@ -103,35 +124,14 @@ namespace QudAutopilot
                     e.AddAdjective("[{{G|unlearned}}]", 0);
                 }
             }
-            catch (Exception exception)
+            catch
             {
-                AutopilotLog.Debug("Could not add data disk marker for " + SafeBlueprint(dataDisk) + ": " + exception.Message);
             }
         }
 
-        public static void AddQuestObjectMarker(GetDisplayNameEvent e, GameObject obj)
+        private static void AddEnergyCellMarker(GetDisplayNameEvent e, EnergyCell cell, bool enabled)
         {
-            if (!CanMarkObject(e, obj) || !AutopilotOption.IsImportantTargetMarkers || e.Reference || obj.IsCreature)
-            {
-                return;
-            }
-
-            try
-            {
-                if (AutopilotImportantTargets.IsQuestRelated(obj))
-                {
-                    e.AddAdjective("[{{G|quest}}]", 0);
-                }
-            }
-            catch (Exception exception)
-            {
-                AutopilotLog.Debug("Could not add quest marker for " + SafeBlueprint(obj) + ": " + exception.Message);
-            }
-        }
-
-        public static void AddEnergyCellMarker(GetDisplayNameEvent e, EnergyCell cell)
-        {
-            if (!CanMark(e, cell) || !AutopilotOption.IsLowCellMarkers || e.Reference)
+            if (!enabled || !CanMark(e, cell) || e.Reference)
             {
                 return;
             }
@@ -149,34 +149,49 @@ namespace QudAutopilot
                     e.AddTag("{{R|[low " + percent + "%]}}");
                 }
             }
-            catch (Exception exception)
+            catch
             {
-                AutopilotLog.Debug("Could not add energy cell marker for " + SafeBlueprint(cell) + ": " + exception.Message);
             }
         }
 
-        public static void AddImportantCreatureMarker(GetDisplayNameEvent e, Brain brain)
+        private static void AddImportantTargetMarkers(
+            GetDisplayNameEvent e,
+            GameObject obj,
+            AutopilotImportantTargetKind kind)
         {
-            if (!CanMarkCreature(e, brain) || !AutopilotOption.IsImportantTargetMarkers || e.Reference)
+            if (e == null
+                || obj == null
+                || kind == AutopilotImportantTargetKind.None
+                || e.Reference)
             {
                 return;
             }
 
             try
             {
-                GameObject obj = brain.ParentObject;
-                if (obj == null || !obj.IsCreature || obj.IsPlayer())
+                if (!obj.IsCreature)
                 {
+                    if (!e.Understood()) return;
+                    if ((kind & AutopilotImportantTargetKind.Quest) != 0)
+                    {
+                        e.AddAdjective("[{{G|quest}}]", 0);
+                    }
+                    else if ((kind & AutopilotImportantTargetKind.QuestGiver) != 0)
+                    {
+                        e.AddAdjective("[{{G|quest-giver}}]", 0);
+                    }
                     return;
                 }
+                if (obj.IsPlayer()) return;
 
-                AutopilotImportantTargetKind kind = AutopilotImportantTargets.Classify(obj);
                 bool legendary = (kind & AutopilotImportantTargetKind.Legendary) != 0;
                 bool ritual = (kind & AutopilotImportantTargetKind.Ritual) != 0;
                 bool merchant = (kind & AutopilotImportantTargetKind.Merchant) != 0;
                 bool quest = (kind & AutopilotImportantTargetKind.Quest) != 0;
                 bool trainer = (kind & AutopilotImportantTargetKind.Trainer) != 0;
                 bool restocker = (kind & AutopilotImportantTargetKind.Restocker) != 0;
+                bool questGiver = !quest
+                    && (kind & AutopilotImportantTargetKind.QuestGiver) != 0;
 
                 if (kind != AutopilotImportantTargetKind.None)
                 {
@@ -212,59 +227,21 @@ namespace QudAutopilot
                 {
                     e.AddAdjective("[{{W|restocks}}]", 0);
                 }
-
+                if (questGiver)
+                {
+                    e.AddAdjective("[{{G|quest-giver}}]", 0);
+                }
             }
-            catch (Exception exception)
+            catch
             {
-                AutopilotLog.Debug("Could not add important creature marker for " + SafeBlueprint(brain) + ": " + exception.Message);
             }
-        }
-
-        private static bool CanMarkCreature(GetDisplayNameEvent e, IPart part)
-        {
-            return AutopilotOption.IsEnabled
-                && e != null
-                && part != null;
         }
 
         private static bool CanMark(GetDisplayNameEvent e, IPart part)
         {
-            return AutopilotOption.IsEnabled
-                && e != null
+            return e != null
                 && part != null
                 && e.Understood();
-        }
-
-        private static bool CanMarkObject(GetDisplayNameEvent e, GameObject obj)
-        {
-            return AutopilotOption.IsEnabled
-                && e != null
-                && obj != null
-                && e.Understood();
-        }
-
-        private static string SafeBlueprint(IPart part)
-        {
-            try
-            {
-                return part == null || part.ParentObject == null ? "<null>" : part.ParentObject.Blueprint;
-            }
-            catch
-            {
-                return "<unknown>";
-            }
-        }
-
-        private static string SafeBlueprint(GameObject obj)
-        {
-            try
-            {
-                return obj == null ? "<null>" : obj.Blueprint;
-            }
-            catch
-            {
-                return "<unknown>";
-            }
         }
     }
 

@@ -31,10 +31,10 @@
 | Batch 1 配置与默认规则 | `implemented`；静态编译/迁移复核通过，游戏内待验证 | 可变配置已迁到 `DataManager.LocalPath("QudAutopilot")`；严格 schema、immutable snapshot、原子写入、显式 LKG、逐字节备份和按 GameID state 已实现。当前 10 条 `ui_*` 规则及 settings 已在确认后保留到 Local；发布物品 action 模板的个人启用规则为 0。 |
 | Batch 2 总开关与 patch 作用域 | `implemented`；静态编译/反射断言通过，游戏内待验证 | FeatureGate fail closed；CommandEvent 只 patch 两个最深 ref-bool overload；hostile filter 仅覆盖 autoexplore 及其嵌套 vanilla autoget；行为设置统一迁到 settings v2；迁移失败/冲突不写 active target；Protected Storage 活跃实现与 hook 已移除。 |
 | Batch 3 Pickup / Autoget | `implemented`；静态编译/断言通过，游戏内待验证 | Autoget 只在玩家 `AutoexploreObjectEvent` 偏好层增减 `Autoget`，每次重新服从 `CanAutoget`；Nearby/Zone Pickup 改为单步 `OngoingAction`，拓扑、路径预算、退出清理和 carry-limit 均 fail closed。 |
-| Batch 4 库存事务 | `implemented`；全量编译与 40/40 静态/IL 断言通过，游戏内待验证 | Charge 每次只提交一个原版 Replace Cell 并按最终 socket 结算；Safe Stack 调用原版 `CheckStack`；ammo unload 调用完整原版 inventory action，cell unload 调用原版 `AttemptRemoveCell` 子事务；液体只接受六种 common ID，并以单次原版 `MixWith`、守恒核验、回滚和进程锁执行。 |
+| Batch 4 库存事务 | `implemented`；全量编译与 40/40 历史静态/IL 断言通过，游戏内待验证 | Charge、Safe Stack、Unload 与六种 common liquid 的原版入口已建立；其后 Batch 4B-2 又删除字段回滚/进程锁和过强后置条件，当前以原版风险等价、首错停批和 `possible-partial` 报告为准。 |
 | Batch 4A 交易入口/商人批量服务 | `implemented`；全量编译与 38/38 静态/反射断言通过，游戏内待验证 | D-07 默认关闭地隐藏无有效条目的交易选项且不调用 `Seen()`；D-08 默认关闭地为现代 TradeScreen 提供玩家物品的批量维修/充能。逐项提交、允许部分完成，不依赖 Workshop 库；settings v3 严格迁移与两项 Workshop 让步已接入。 |
 | Batch 4B 维护性/原版风险等价简化 | 4B-0/4B-1/4B-2/4B-3 均 `implemented`；游戏内待验证 | Fresh-install/request snapshot、vendor preview、四条事务路径与逐文件迁移均已收口。4B-0 50/50、4B-1 66/66、4B-2 为 33/33 + 37/37 + 34/34、4B-3 为 72/72；全 Scripts 对当前游戏程序集 warnings-as-errors 编译通过。未启动 gameplay。 |
-| Batch 5 Markers / Zone Trade | `in progress`；5.1 已实施 | 所有只读工具已停止读取惰性的 `GameObject.ID`：扫描改用对象引用去重，诊断/creator 比对只读 `IDIfAssigned`，Batch 5 harness 6/6。可靠 signals、纯 display、Zone Trade 与 journal 仍在实施。 |
+| Batch 5 Markers / Zone Trade | `implemented`；5.1–5.4 静态收口，游戏内待验证 | 只读路径无惰性 `GameObject.ID`；可靠 vanilla signals、纯 display、Zone Trade、PlayerTurn observation、默认关闭的 vanilla notes 与跨 GameID transient/cache 已通过 Batch 5 harness 50/50 和全 Scripts 编译。未启动 gameplay。 |
 | Batch 6 Wiki / Psychometry | 待实施 | 实现未鉴定信息 toggle，恢复完整原版能力 gate。 |
 | Batch 7 日志与性能 | 待实施 | 精确 watervine/blocked-path 降噪；拆分开关并加入缓存/节流。 |
 | Batch 8 Tidy | 待实施 | 保留手动按钮；默认关闭 toggle 控制 zone change 与休息结束触发。 |
@@ -53,12 +53,16 @@
 - Batch 4B-2 已删除液体字段 rollback/process lock 与事务 fault adapter；Charge/Unload 恢复手动逐项语义，Safe Stack 删除 O(n²) `SameAs` 预分组。三组新 harness 共 104/104，通过全量编译；真实 veto、事件、能量、堆叠身份和 partial failure 仍需 disposable-save 回归。
 - Batch 4B-3 已把配置迁移改为逐文件幂等决策：有效 Local 永远权威；无效 Local 原字节保留且只封锁对应文件；没有 global preflight 或首错后停止其他文件；completion marker 只作诊断。旧 v1 migration、backup、Legacy Options 与 settings-schema 报告保持只读，新证据进入 `migration/v2/`。隔离 harness 72/72；未启动游戏。
 - Batch 5.1 已移除生产源码中的活跃 `GameObject.ID` getter 调用点。Rule Editor、Blueprint picker、important-target scan 与 Zone Trade 使用 `HashSet<GameObject>` 引用去重；debug/creator 比对只读取 `IDIfAssigned`，避免只读操作给存档对象分配 ID。静态 harness 6/6；真实对象仍待游戏内验证。
+- Batch 5.2/5.3 已建立共享的只读 vanilla signal resolver：merchant 只认 `IsMerchant()`，restocks 只认 `GenericInventoryRestocker`，ritual 只认 `GivesRep`；trainer 精确遵循现有 WaterRitualRecord/property/xTag/faction/alt-skill 链，active quest 只接受真实存在且未完成的 step。Faction/skill XML 在 Bootstrap 非 display 路径发布 game/mod-sensitive snapshot，display 未预热时 fail-closed。
+- Display marker 每次顶层请求只读一份已发布 settings/signal snapshot，使用 thread-static reentrancy guard，失败路径不写日志、journal、配置或对象 ID。Zone Trade 使用相同 merchant identity，再独立检查 phase、WillTrade、melee/on-fire readiness，并与 vanilla 一样过滤 `HiddenInInventory`。
+- Batch 5.4 已把自动 observation 移到最高优先级、no-throw 的 `XRLCore.PlayerTurn` 前缀；默认关闭 toggle 在任何 zone 扫描前由缓存 settings 决定。每 turn 与对象引用去重，note ID 只用既有 ID 或 zone/blueprint/direct-name/cell，外部 index 和 transient cache 按原版 GameID 切换。Catalog/settings 的初次瞬态失败以 10 turn backoff 重试，避免整局 fail-closed 或每回合重载。
+- Important-target 与 current-location 两类 vanilla note 都保留手动入口、默认关闭自动 toggle 和 prefix/secret-ID cleanup。位置 note 的同区去重按 live game + GameID 隔离，zone hook 只读一份缓存 settings；regional toggle 成功后立即失效同区缓存。Batch 5 harness 当前 50/50；真实 display、journal、换区、切档和第三方 mod 仍 `not verified`。
 - ambiguous legacy 只有在来源与内容寻址备份都验证成功、v2 JSON 与 Markdown 审阅证据都成功落盘并可读回核对时才可批准；批准集合只包含该次 `BackupVerified` 的 review-ready 文件。来源或审阅集合变化必须重新确认，不能借用旧批准激活新文件。
 - Legacy Options 只在每进程首次可用时只读诊断历史上的三个 ID，不修改 external settings，也不再作为运行时 gate。Settings v1/v2→v3 在正常 validated atomic writer 前保存逐字节精确备份并两次核对来源 SHA；旧多阶段 schema 报告不再参与正确性判断且保持原样。
 - Autoget/Pickup 的静态修复已进入 Batch 3；门、墙、飞行、其他 mod veto、敌人/用户中断和能量 trace 仍需 disposable-save 回归。自动换电池、Safe Stack、Unload 和 common-liquid transfer 已在 Batch 4 恢复执行，但原版事件、能量、veto、partial failure 与液体故障注入仍需游戏内回归。
 - CommandEvent、总开关和 hostile patch 已完成静态收口，但尚未用 vanilla baseline 做游戏内验证。
-- display marker / journal note 存在递归路径。
-- Zone Trade、trainer、ritual 和 quest marker 存在误判。
+- display marker 已成为纯格式化路径；important-target note 的历史临时封锁已由 5.4 架构修复解除。自动 note 仍默认关闭，启用后只写可识别、可清理的原版 map note，不写自定义 object/part/effect/system。
+- Zone Trade、trainer、ritual 和 quest marker 的旧猜测信号已删除并有隔离断言；真实游戏正负例仍待验证。
 - Local Wiki 未鉴定物品 toggle 已进入当前 settings schema（v3）和菜单，但 action/handler/renderer 三层披露边界尚未完成。
 - Footprint audit 是有限 loaded-scope 扫描，不能证明完整卸载安全。
 
@@ -98,6 +102,6 @@
 
 ## 下一验收门
 
-1. 实施 Batch 5 的 marker、Zone Trade、observation 与 journal 修复；显示路径必须保持纯格式化，不分配对象 ID、不写 note 或外部状态。
-2. 在受控存档执行 `config_migration_preserves_user_data`、`settings_single_source`、`charge_transaction`、`safe_stack_transaction`、`unload_transaction`、`liquid_transaction`、`trade_prompt_availability` 与 `bulk_vendor_services`，记录逐文件迁移、request scan 次数、原版 partial-failure、cell-removal 子事务边界和现代 TradeScreen 可达性。
+1. 实施 Batch 6 的 Local Wiki 三层未鉴定披露门与 Psychometry 完整原版 activation gate。
+2. 在受控存档补跑 Batch 5 的 `journal_display_reentrancy`、跨 GameID location note、`zone_trade_merchant_signal` 与 `marker_signal_matrix`；同时执行既有配置/库存/交易矩阵，记录原版 partial-failure 与第三方 mod 交互。
 3. 任何游戏内验证前先检查现有 Caves of Qud 进程，并明确 disposable save、其他 mod 集合和回滚边界。

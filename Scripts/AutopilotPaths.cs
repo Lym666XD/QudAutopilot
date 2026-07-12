@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using XRL;
+using XRL.Core;
 using XRL.World;
 
 namespace QudAutopilot
@@ -153,19 +154,32 @@ namespace QudAutopilot
 
         public static bool TryGetCurrentGameId(out string gameId)
         {
-            gameId = null;
             try
             {
-                if (The.Game == null || string.IsNullOrWhiteSpace(The.Game.GameID))
-                {
-                    return false;
-                }
-                gameId = The.Game.GameID.Trim();
-                return gameId.Length > 0;
+                return TryGetGameId(The.Game, out gameId);
             }
             catch
             {
                 // Main menu and early game construction do not own a stable GameID yet.
+                gameId = null;
+                return false;
+            }
+        }
+
+        internal static bool TryGetGameId(XRLGame game, out string gameId)
+        {
+            gameId = null;
+            try
+            {
+                if (game == null || string.IsNullOrWhiteSpace(game.GameID))
+                {
+                    return false;
+                }
+                gameId = game.GameID.Trim();
+                return gameId.Length > 0;
+            }
+            catch
+            {
                 return false;
             }
         }

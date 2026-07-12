@@ -1,7 +1,7 @@
 # Qud Autopilot 安全修复与重构方案
 
 - 更新日期：2026-07-12
-- 文档状态：实施中；Batch 0–4A 已提交；Batch 4B-0 为 50/50、4B-1 为 66/66、4B-2 三组事务 harness 为 33/33 + 37/37 + 34/34、4B-3 为 72/72；全 Scripts Roslyn C# 编译通过，未启动游戏
+- 文档状态：实施中；Batch 0–5 已完成静态/隔离实现；Batch 5 harness 50/50，Batch 4B 各 harness 保持通过；全 Scripts Roslyn C# 9 warnings-as-errors 编译通过，未启动游戏
 - 基线提交：`90058f8 Simplify QudAutopilot documentation`
 - 方案分支：`audit/safety-refactor-plan`
 - 实施分支：`refactor/safety-hardening`
@@ -134,7 +134,7 @@ Qud Autopilot 的总体方向可以保留：运行时主要通过 Harmony、外�
 
 临时封锁不是功能修复，不得在 Milestones 中标记为完成；对应 P0 仍需通过正式事务和回归测试。
 
-实施状态说明：以上是 Batch 0A 的历史过渡策略。Batch 4 已删除旧手写 Charge 路径并恢复受限 common-liquid 事务，因此这两项不再固定 `safe-paused`；important-target 新 note 仍保持封锁，liquid 仅在 rollback 无法恢复后进入进程内 `safe-paused`。
+实施状态说明：以上是 Batch 0A 的历史过渡策略。Batch 4/4B 已用原版风险等价路径取代 Charge/liquid 固定封锁；Batch 5 又把 observation 完全移出 display lifecycle，因此 important-target 新 note 的固定封锁也已解除。它仍默认关闭，只写带 Qud Autopilot secret ID/text prefix 的原版 map note并保留清理入口。当前这些结论均未完成 gameplay 验证。
 
 ### P0-01 发布模板包含已启用的个人规则
 
@@ -986,6 +986,8 @@ Rest 语义：
 
 完成条件：正负例矩阵和 note 清理测试通过。
 
+实施结果：5.1–5.4 已静态收口。Display 只读已发布 settings/signal snapshot；可靠 signals 被 marker、notes 与 Zone Trade 共用；自动 note observation 位于 no-throw PlayerTurn boundary，默认关闭时在扫描前返回。Core/settings/catalog 初始化失败按 live game + GameID 进行 10 turn backoff 重试；important/location transient cache 跨存档重置，两类 note 都保留手动入口与 cleanup。Batch 5 harness 50/50、全 Scripts 编译通过；真实 journal、UI、切档与第三方 mod 矩阵仍待验证。
+
 ### Batch 6：Wiki 与 Psychometry
 
 - 落实鉴定/剧透策略。
@@ -1076,7 +1078,7 @@ Rest 语义：
 
 ### D-06 临时安全封锁与回滚
 
-- Batch 0A 曾暂时关闭手写换电池事务、自动 journal note 写入和未验证的液体 transfer；Batch 4 已用正式 Charge/common-liquid 路径取代 Charge 与 liquid 的固定执行封锁，journal note 封锁继续。
+- Batch 0A 曾暂时关闭手写换电池事务、自动 journal note 写入和未验证的液体 transfer；Batch 4/4B 已用正式原版风险等价路径取代 Charge/liquid 固定封锁，Batch 5 已用独立 observation 取代 journal display-path 封锁。
 - 配置与用户数据全部保留；只有仍被显式封锁的功能显示 `safe-paused`。原版事务的非原子失败应报告 `possible-partial` 并停批，不因为 mod 无法证明强原子性而永久封锁同类功能。
 - 每个问题使用独立小 commit 和 feature gate；实验默认关闭。
 - 配置迁移保留原文件、备份、last-known-good 和迁移报告。

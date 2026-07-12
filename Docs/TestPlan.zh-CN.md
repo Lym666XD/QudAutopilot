@@ -58,8 +58,8 @@
 | `charge_transaction` | 覆盖普通/堆叠 cell、损坏、锈蚀、EMP、socket 变化、`CanBeSlotted`/replace/remove veto、能量不足和异常。Auto Charge 每回合最多一个；手动 Run 可逐项处理候选，每项只提交一次原版 Replace Cell。以最小最终 socket、返回值、能量和事件 trace 结算；原版 partial 可保留，首错停批，不重试或手写修复。 | Batch 4B-2 Charge harness 33/33 pass：静态确认 stack `Count` 逐单位规划、手动逐项、Auto 每回合一个、普通 stale 跳过、请求级错误/原版 false/异常/最小结果失败首错停批，且没有手写 socket/cell/能量操作。真实对象、事件、能量和 partial trace 仍 `not verified`。 |
 | `safe_stack_transaction` | 准备普通同类堆叠、`AllowInventoryStack` veto、`SameAs` 边界、异常和第三方 mod 监听。每个 source 最多一次原版 `CheckStack`；同一 Run 只建立一次 settings/safety snapshot，不在原版扫描前多轮 O(n²) `SameAs` 扫描。每次调用后核对必要单位守恒；异常立即停批，不手写 Count 或回滚原版 partial state。 | Batch 4B-2 已静态确认线性 blueprint bucket、无手写 `SameAs` 预分组、live-peer gate、每 source 单一 `CheckStack` call site、单位守恒/stack reduction 与 possible-partial 报告；全 Scripts 编译通过。真实 veto、异常、原版目标选择与 N 组实测仍 `not verified`。 |
 | `unload_transaction` | ammo 覆盖原版 `UnloadMagazineAmmo` false/veto/异常；cell 覆盖 `AttemptRemoveCell` 的 `BeforeRemoveCell`、`CommandTakeObject`、能量和 stack。手动 Run 对快照中候选逐项提交；普通失效可跳过，原版 false/异常首错停批，已完成项保留。最终 loader/socket 结果和 cell 外层事件缺口要公开；不要求第三方 handler 后 blueprint/unit 必须与执行前精确同形。 | Batch 4B-2 合并 harness 34/34 pass：静态确认固定候选快照逐项执行、stale 跳过、单一 ammo/cell 原版调用点、无手写 payload/count transfer、false/异常/槽未空首错停批及 possible-partial 报告。真实事件、能量、equipped、同物品 ammo→cell 和异常矩阵仍 `not verified`。 |
-| `journal_display_reentrancy` | 开关 important note，重复查看显示名、换 zone、清理和重建；不得递归、重复写 note 或留下无法清理记录。 | `not verified` |
-| `zone_trade_merchant_signal` | 使用 vanilla merchant、restocker、modded merchant、Mehmet、watervine farmer、同伴、玩家拥有生物和普通 Commerce 对象；只纳入可靠 merchant 正例。 | `not verified` |
+| `journal_display_reentrancy` | 默认 note toggle 关闭时零 zone scan/零写；开启后重复查看显示名、行动、换 zone、切换 GameID、清理和重建，不得递归、重复 note、跨存档跳过或留下无法按 secret ID/prefix 清理的记录。Display 每次顶层请求只读一次已发布 snapshot，未预热时 fail-closed，不触发 faction/skill XML 懒加载。PlayerTurn/zone/game-load hook 异常不得中断原版流程。 | Batch 5 harness **50/50** 静态/纯逻辑确认 thread-static guard、cached settings/catalog、display 无日志/Observe/JournalAPI/ID、默认关闭先于扫描、turn/reference 去重、GameID session reset、direct-name note ID、no-throw hooks、core/settings/catalog 10-turn retry backoff、只保留不可安全重写的损坏外部 index；真实 note、跨存档和 1,000 次 display trace 仍 `not verified`。 |
+| `zone_trade_merchant_signal` | 使用 vanilla merchant、restocker、modded merchant、Wild Water Merchant、Mehmet、watervine farmer、同伴、玩家拥有生物和普通 Commerce/WillTrade 对象；只纳入 `IsMerchant()` 正例。Identity 成立后另查 phase、WillTrade、melee/on-fire readiness；列表必须过滤 `HiddenInInventory`。 | Batch 5 harness **50/50** 静态/纯逻辑确认无 Commerce/Restocker/name/裸 WillTrade 身份猜测，使用 `Inventory.GetObjects()`、vanilla accept relevance 与 readiness gate；真实 NPC、Trade UI 和 modded merchant 仍 `not verified`。 |
 | `hostile_scope` | 分别运行 autoexplore、butcher、harvest 和其他 AutoAct；忽略远敌只在真实探索上下文生效，返回值与 hostile 引用一致。 | exploration gate、ref result 和阈值纯逻辑断言 pass；实际 AutoAct 矩阵仍 `not verified`。 |
 | `invalid_config_fail_closed` | 覆盖空 match、null match、缺 action、错误 action、坏 JSON、旧 schema、未知字段和越界值；受影响破坏性动作拒绝执行并指出 rule ID/原因。 | 纯逻辑/反射检查 pass；真实动作入口仍 `not verified`。 |
 | `invalid_settings_profile_liquids` | 分别损坏 settings、profile、liquids；不得静默回落到更宽松默认值，允许只读诊断和恢复 last-known-good。 | schema 与 fail-closed 调用方静态检查 pass；游戏内故障注入仍 `not verified`。 |
@@ -198,6 +198,13 @@ Batch 4 的 40/40 与 Batch 4A 的 38/38 仍是对当时实现的真实历史证
 - `Tools/Batch4B3Harness` **72/72 pass**。覆盖一份已批准修改文件与另一份 pending 文件并行、有效/无效 Local、无效 Local + modified ambiguous legacy 必须 conflict/0 pending、Analyze 后原本有效的 packaged-equivalent Local 消失必须 force-withhold、single-candidate backup/target/diagnostic 故障、approval 子集与持久审阅、canonical dry-run 不提前写 ready 字段、v1 证据 hash 不变、markerless/marker-stale 幂等重跑、BOM/CRLF/无末尾换行的 settings 精确备份、损坏 backup 停止，以及源码中不存在旧全局 gate。
 - 回归：Batch 4B-0 **50/50**、Batch 4B-1 **66/66**、Batch 4B-2 Charge **33/33**、Liquid/Tidy **37/37**、Safe Stack/Unload **34/34**。全部 `Scripts/*.cs` Roslyn C# 编译通过；未启动 Caves of Qud，因此实际 `DataManager.LocalPath`、bootstrap 顺序、菜单审批、权限故障和 gameplay 都是 `not verified`。
 
+### 4.11 Batch 5 marker / journal / Zone Trade 静态证据（2026-07-12）
+
+- `Tools/Batch5Harness` **50/50 pass**：覆盖生产源码无活跃 `GameObject.ID` getter、对象引用去重、可靠 merchant/restocker/ritual/trainer/quest 信号及其负例、trainer raw-key/catalog preload、真实 active quest step、纯 display reentrancy 与 Zone Trade identity/readiness。
+- 5.4 断言覆盖默认关闭 toggle 在扫描前 fail-closed、每 turn/reference 去重、PlayerTurn preload→observation 顺序、settings/catalog 瞬态失败按 live game + GameID 以 10 turn backoff 重试、所有生命周期 hook no-throw、important/location transient cache 跨存档重置、location hook 单一 cached settings generation，以及 regional toggle 对同区 dedupe 的失效。
+- Vanilla note 只通过 `JournalAPI.AddMapNote` 写入；ID/text 不再请求事件化 display name。清理按 Qud Autopilot secret ID 与 text prefix 删除原版 note；外部 index 损坏时不覆盖原字节，并准确报告它仍被保留。
+- 全部 `Scripts/*.cs` 使用 Caves of Qud `2.0.214.66` Managed 引用、C# 9、warnings-as-errors 编译 exit 0；`git diff --check` pass。没有启动游戏，真实 journal API、1,000 次 display、切档、换区、merchant/UI 与第三方 mod 仍 `not verified`。
+
 ## 5. P1 永久回归矩阵
 
 | 测试 ID | 最小场景与通过条件 | 当前证据 |
@@ -206,7 +213,7 @@ Batch 4 的 40/40 与 Batch 4A 的 38/38 仍是对当时实现的真实历史证
 | `settings_single_source` | Options、外部 settings、菜单显示和实际 feature gate 一致；不存在不可操作但暗中生效的默认开关。同一 action/render request 必须使用同一 immutable settings snapshot；无文件变化时不重复 parse/deserialize/Normalize/migration-report check，显式 reload 或 snapshot SHA 变化后才整体替换。Legacy Options 不得修改 external settings 或阻断 runtime。 | Batch 4B-1 隔离 harness 66/66 覆盖私有 settings generation、深拷贝、SHA 冲突、显式 reload 与 request snapshot；4B-3 72/72 覆盖 Legacy Options 三 ID 只读诊断、无 gate，以及 settings v1/v2→v3 精确备份/SHA 重验/normal writer 边界。Options/菜单/真实动作和 bootstrap 一致性仍 `not verified`。 |
 | `wiki_disclosure_boundary` | 已理解/未理解物品分别测试普通模式和 spoiler toggle；关闭时 context action、直接命令和最终 renderer 都不能泄露完整 blueprint/XML。 | `not verified` |
 | `psychometry_activation_gate` | 覆盖 confused、cooldown、Reality Distortion、能力不可用、空候选、过难对象、已知对象和 recipe 缺失；批量入口保留原版激活限制。 | `not verified` |
-| `marker_signal_matrix` | merchant、restocks、trainer、ritual、active quest、quest-giver 分别准备正负例；没有可靠信号时不猜测，显示路径不写对象状态，且任何 preview/scan/display 不得通过惰性 `GameObject.ID` getter 分配对象 ID。 | Batch 5.1 harness 6/6 静态确认生产源码无活跃 `.ID` getter，四类集合按对象引用去重，诊断/creator 只读 `IDIfAssigned`；signal 与真实 display/gameplay 矩阵仍 `not verified`。 |
+| `marker_signal_matrix` | merchant、restocks、trainer、ritual、active quest、quest-giver 分别准备正负例；没有可靠信号时不猜测，显示路径不写对象状态，且任何 preview/scan/display 不得通过惰性 `GameObject.ID` getter 分配对象 ID。Trainer override 与 quest step key 必须 raw/exact，不 trim、不把 missing 当 unfinished。 | Batch 5 harness **50/50**：覆盖 ID、merchant/restocker/ritual、trainer preload/property/NoSell/xTag/WaterRitualRecord/faction-alt、quest giver state、真实 active step/missing/raw key 与 display/Zone Trade/observation source gates。真实对象和 gameplay 矩阵仍 `not verified`。 |
 | `footprint_loaded_scope` | 检查 blueprint、递归库存、journal 前缀、当前 zone 和 loaded systems；报告明确列出 unloaded zone 等未覆盖范围。 | `not verified` |
 | `protected_storage_retired` | 旧 true 状态被安全关闭，运行时不再创建新文件或 hook 行为；需要的兼容清理入口仍可用。 | 静态检查 pass：活跃实现/路径/hook 已移除，v2 不含该设置；旧存档/配置游戏内回归仍 `not verified`。 |
 | `tidy_event_trigger` | 手动按钮始终存在；默认关闭 toggle；真实换区及 `r`/`r+`/`z` 完成或手动取消后各触发一次；普通 Wait/Make Camp/读档/同 zone 不触发；敌对打断清 pending。 | `not verified` |
@@ -218,7 +225,7 @@ Batch 4 的 40/40 与 Batch 4A 的 38/38 仍是对当时实现的真实历史证
 Batch 0A 的历史封锁仍要保留回归，避免后续恢复旧危险实现：
 
 - 自动换电池不得进入旧手写 replacement；当前应进入 Batch 4 的单次原版 action，而不是继续显示固定 `safe-paused`。
-- important-target note 自动写入被封锁，note 清理仍可用。
+- important-target note 的历史 display-path 自动写入必须继续不可达；当前正式路径只允许默认关闭 toggle 启用后的独立 PlayerTurn observation，并保留 manual scan、index 与 cleanup，不再显示固定 `safe-paused`。
 - liquid 不得恢复 caller-side 预拆分、字段级 rollback 或 process lock。Batch 4B-2 已改为 `possible-partial` + 首错停批，后续回归应防止这些旧机制重新进入源码。
 - enabled 但缺精确 action 或有效 match 的规则被拒绝；规则文件本身不被删除或重写。
 - 真正被封锁的路径使用 `safe-paused`；已恢复的原版动作/子事务路径报告真实结果或 `possible-partial`，不得伪装为强原子成功。

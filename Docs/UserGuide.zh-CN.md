@@ -208,6 +208,7 @@ Batch 4B-2 已删除 liquid 字段级 rollback/process-lock，并完成 Charge�
 - `[ritual]`：水仪式 NPC。
 - `[merchant]`：商人。
 - `[quest]`：任务对象。
+- `[quest-giver]`：当前可可靠识别的任务提供者；不会与 active `[quest]` 重复显示。
 - `[trainer]`：稳定训练者信号。
 - `[restocks]`：会补货商人。
 
@@ -218,7 +219,9 @@ Batch 4B-2 已删除 liquid 字段级 rollback/process-lock，并完成 Charge�
 - `Record important target journal notes`
 - `Record current location journal note`
 
-Important-target 新 note 创建当前额外处于 `safe-paused`，避免 display-name 递归；preview、index 和既有 note 清理仍可用。Current-location note 未使用该危险 display 路径，仍按原开关工作。启用过后，卸载前用对应菜单清理 Qud Autopilot note。
+Batch 5 已把 important-target observation 完全移出 display-name 格式化：显示 marker 不创建 note、不写外部 index，也不分配对象 ID。`Manage important target notes` 保留自动 toggle、一次性可见目标扫描、index 和 cleanup；自动 toggle 默认关闭，开启后在独立 player-turn boundary 扫描可见目标。`Manage current-location note` 同样提供默认关闭的自动 toggle、区域标记 toggle、一次更新和 cleanup；自动更新只在真实换区后运行。
+
+两类 note 都是带固定 Qud Autopilot secret ID/text prefix 的原版 map note。Important-target 外部 index 只是 best-effort 诊断；即使 index 损坏也不覆盖原字节，cleanup 仍以 journal text prefix 兜底。清理前应先关闭对应自动 toggle，否则下一 player turn 或换区可能按启用语义重新创建。上述路径已通过静态/隔离检查，真实 journal、切档和换区仍待 disposable-save 验证。
 
 ### Psychometry
 

@@ -152,7 +152,9 @@ namespace QudAutopilot
                 }
 
                 Inventory inventory = obj.GetPart<Inventory>();
-                List<GameObject> items = inventory.GetObjectsDirect();
+                // Match the original Trade UI inventory surface. GetObjects filters
+                // HiddenInInventory without marking anything Seen.
+                List<GameObject> items = inventory.GetObjects();
                 List<AutopilotZoneTradeItem> tradeItems = new List<AutopilotZoneTradeItem>();
                 for (int j = 0; j < items.Count; j++)
                 {
@@ -317,7 +319,9 @@ namespace QudAutopilot
             builder.AppendLine();
             builder.AppendLine("Merchant safety filters:");
             builder.AppendLine("- only creatures in current zone");
-            builder.AppendLine("- requires WillTrade/Commerce/Restocker/Merchant marker");
+            builder.AppendLine("- merchant identity requires vanilla IsMerchant");
+            builder.AppendLine("- WillTrade and phase matching are current-readiness vetoes, never merchant identity signals");
+            builder.AppendLine("- mirrors vanilla melee/on-fire refusal and excludes HiddenInInventory stacks");
             builder.AppendLine("- excludes player, same-party companions, player-owned creatures, slaves/companion parts, hostiles, and non-merchants");
             builder.AppendLine("- only direct merchant inventory items passing TradeUI.ValidForTrade are listed");
 
@@ -510,6 +514,11 @@ namespace QudAutopilot
                 reason = "not in actor current zone";
                 return false;
             }
+            if (!SafePhaseMatches(candidate, actor))
+            {
+                reason = "phase mismatch";
+                return false;
+            }
             if (SafeInSameParty(candidate, actor) || candidate.PartyLeader == actor)
             {
                 reason = "same party or player-led companion";
@@ -530,14 +539,23 @@ namespace QudAutopilot
                 reason = "hostile to player";
                 return false;
             }
-            if (!IsMerchantLike(candidate))
+            if (!AutopilotImportantTargetSignals.IsMerchantIdentity(candidate))
             {
-                reason = "not a merchant/trader";
+                reason = "not a vanilla merchant identity";
+                return false;
+            }
+            if (!SafeWillTrade(candidate))
+            {
+                reason = "merchant is not currently willing/able to trade";
+                return false;
+            }
+            if (!SafeTradeUiReady(candidate, out reason))
+            {
                 return false;
             }
 
             Inventory inventory = candidate.GetPart<Inventory>();
-            if (inventory == null || inventory.GetObjectsDirect().Count == 0)
+            if (inventory == null || inventory.GetObjects().Count == 0)
             {
                 reason = "no direct inventory";
                 return false;
@@ -603,27 +621,6 @@ namespace QudAutopilot
             return player != null && IsSafeTradeItem(player, merchant, item, out reason);
         }
 
-        private static bool IsMerchantLike(GameObject obj)
-        {
-            if (obj == null)
-            {
-                return false;
-            }
-            if (SafeWillTrade(obj))
-            {
-                return true;
-            }
-            return obj.HasPart("Commerce")
-                || obj.HasPart("GenericInventoryRestocker")
-                || obj.HasPart("Restocker")
-                || obj.HasTagOrProperty("Merchant")
-                || BlueprintEquals(obj, "Mafeo")
-                || BlueprintEquals(obj, "MafeoCopy")
-                || BlueprintEquals(obj, "Wild Water Merchant")
-                || BlueprintEquals(obj, "Wild Watervine Merchant")
-                || BlueprintEquals(obj, "Tillifergaewicz");
-        }
-
         private static bool SafeWillTrade(GameObject obj)
         {
             try
@@ -636,11 +633,56 @@ namespace QudAutopilot
             }
         }
 
+        private static bool SafeTradeUiReady(GameObject merchant, out string reason)
+        {
+            reason = string.Empty;
+            try
+            {
+                if (merchant != null
+                    && merchant.Brain != null
+                    && merchant.IsEngagedInMelee())
+                {
+                    reason = "merchant is engaged in melee";
+                    return false;
+                }
+                if (merchant != null
+                    && merchant.Brain != null
+                    && merchant.IsAflame())
+                {
+                    reason = "merchant is on fire";
+                    return false;
+                }
+                return merchant != null;
+            }
+            catch
+            {
+                reason = "merchant readiness could not be verified";
+                return false;
+            }
+        }
+
+        private static bool SafePhaseMatches(GameObject merchant, GameObject actor)
+        {
+            try
+            {
+                return merchant != null && actor != null && merchant.PhaseMatches(actor);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         private static bool SafeValidForTrade(GameObject item, GameObject merchant, GameObject actor)
         {
             try
             {
-                return AutopilotTradePromptFilter.IsValidForTradeInTradeMode(item, merchant, actor, 1f, true);
+                return AutopilotTradePromptFilter.IsValidForTradeInTradeMode(
+                    item,
+                    merchant,
+                    actor,
+                    1f,
+                    CanAcceptObjectEvent.Relevant(actor));
             }
             catch (Exception exception)
             {
@@ -700,23 +742,19 @@ namespace QudAutopilot
         private static string MerchantReason(GameObject merchant)
         {
             List<string> reasons = new List<string>();
+            if (AutopilotImportantTargetSignals.IsRestocker(merchant))
+            {
+                reasons.Add("GenericInventoryRestocker");
+            }
+            if (reasons.Count == 0)
+            {
+                reasons.Add("vanilla IsMerchant");
+            }
             if (SafeWillTrade(merchant))
             {
-                reasons.Add("WillTrade");
+                reasons.Add("WillTrade ready");
             }
-            if (merchant != null && merchant.HasPart("Commerce"))
-            {
-                reasons.Add("Commerce");
-            }
-            if (merchant != null && (merchant.HasPart("GenericInventoryRestocker") || merchant.HasPart("Restocker")))
-            {
-                reasons.Add("restocker");
-            }
-            if (merchant != null && merchant.HasTagOrProperty("Merchant"))
-            {
-                reasons.Add("Merchant tag/property");
-            }
-            return reasons.Count == 0 ? "explicit merchant blueprint" : string.Join(", ", reasons.ToArray());
+            return string.Join(", ", reasons.ToArray());
         }
 
         private static string FormatItem(AutopilotZoneTradeItem item)
@@ -741,13 +779,6 @@ namespace QudAutopilot
         private static string GetName(GameObject obj)
         {
             return obj == null ? "<null>" : AutopilotItemFacts.GetCleanDisplayName(obj);
-        }
-
-        private static bool BlueprintEquals(GameObject obj, string blueprint)
-        {
-            return obj != null
-                && !string.IsNullOrEmpty(obj.Blueprint)
-                && string.Equals(obj.Blueprint, blueprint, StringComparison.OrdinalIgnoreCase);
         }
 
         private static string SortLabel(SortMode mode)

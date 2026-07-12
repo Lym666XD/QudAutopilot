@@ -164,5 +164,5 @@ Batch 4B 是一个伞形验收名称，不得压成一个大提交。
 ## 建议验收顺序
 
 1. M-01/M-04 已在 Batch 4B-0 完成；M-02/request snapshot 已在 4B-1 完成；liquid、Charge、Safe Stack、Unload 已在 4B-2 完成静态验证；M-03 已在 4B-3 完成隔离验证。
-2. 下一步实施 Batch 5 的 marker、Zone Trade、observation 与 journal 修复，继续使用独立可 review/回滚的提交。
+2. Batch 5 的 marker、Zone Trade、observation 与 journal 已完成静态收口；下一步按同样独立可 review/回滚的方式实施 Batch 6 Wiki/Psychometry。
 3. 按 `TestPlan.zh-CN.md` 运行 config migration、settings/request snapshot、disposable-save 与卸载矩阵；静态 harness 不替代 gameplay 证据。

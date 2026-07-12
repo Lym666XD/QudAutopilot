@@ -6,5 +6,12 @@
     <Nullable>disable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <RollForward>Major</RollForward>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="Stubs.cs" />
+    <Compile Include="../../Scripts/AutopilotImportantSignalCatalog.cs" Link="Production/AutopilotImportantSignalCatalog.cs" />
+    <Compile Include="../../Scripts/AutopilotImportantTargetSignals.cs" Link="Production/AutopilotImportantTargetSignals.cs" />
+  </ItemGroup>
 </Project>

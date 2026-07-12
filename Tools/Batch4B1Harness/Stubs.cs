@@ -34,16 +34,19 @@ namespace XRL
     }
 }
 
-namespace XRL.World
+namespace XRL.Core
 {
-    public sealed class TestGame
+    public sealed class XRLGame
     {
         public string GameID;
     }
+}
 
+namespace XRL.World
+{
     public static class The
     {
-        public static TestGame Game;
+        public static XRL.Core.XRLGame Game;
     }
 
     public class GameObject
