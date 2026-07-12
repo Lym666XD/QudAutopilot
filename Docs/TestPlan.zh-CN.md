@@ -245,6 +245,13 @@ Batch 4 的 40/40 与 Batch 4A 的 38/38 仍是对当时实现的真实历史证
 - 第二次 bump 由已装备工具/原版 `Digging` 使 wrapper 让步，完整 `GameObject.Move -> Combat.AttackObject -> BeginAttack -> PerformMeleeAttack/Drill` 保留；没有 `PathAsBurrower` patch、自定义 part/effect/ability/token 或手写 damage/charge。Contextual unequipped-tool attack spike 因无法同时指定背包工具并保留完整原版选择/事件链而正式 `deferred`；默认关闭配置不进入生产执行。
 - 实机仍需：分别用 Pickaxe、Nanopneumatic Jackhammer 等合法对象覆盖普通/多手/满槽/不可卸或诅咒装备、工具被其他 mod veto/移走、AutoEquip true/false/exception、每次 bump 的能量、提示次数与装备结果；覆盖墙、门、creature、敌对建筑/财产确认、Drill readiness/电池/EMP/损坏/HitsRequired/penetration，以及第二次 bump 前改装备/移动目标。另需验证 AutoMove、Confused、AutoAct、autoexplore、`CmdAttackNearest` 负例和 Workshop `3602041641` 单独/共存/禁用；记录 `Player.log` 是否出现 fail-open 警告。
 
+### 4.16 main 游戏加载边界（2026-07-12）
+
+- 首次启动日志已复现失败：manifest 未声明 `Directories` 时记录 `Loading path: /`、`Compiling 106 files...`、`Failure :(`。265 个编译错误全部来自 `Tools/**/obj`：105 个 `CS8652` global-using 错误与 160 个 `CS0579` 重复 assembly attribute；前一份日志还记录 tracked harness `Program.cs` 的 `CS0101`。生产 `Scripts/` 没有出现在错误列表。
+- `main` 已 fast-forward 到 Batch 8A 顶端并在 manifest 中精确声明 `Scripts`、`XML` 两个加载根。静态枚举为 65 个生产 `.cs`、两个 XML；Tools 中数量会随 harness 构建变化的 tracked/ignored `.cs` 全部位于加载根之外。JSON 精确结构、两份 XML、`git diff --check` 均通过。
+- 65 个 `Scripts/*.cs` 使用当前游戏 Managed 引用 warnings-as-errors 编译 exit 0。回归结果：4B-0 50/50、4B-1 66/66、4B-2 Charge 33/33、Liquid 37/37、Stack/Unload 34/34、4B-3 72/72、Batch 5 50/50、Batch 6 66/66、Batch 7 56/56、Batch 8 59/59、Batch 8A 53/53。
+- 下一次重启的最小通过条件：`build_log.txt` 对 Qud Autopilot 只显示 `Loading path: Scripts` 与 `Loading path: XML`，编译 65 个文件且 `Success :)`；`Player.log` 不再有 Qud Autopilot `MODERROR`，Harmony patches 成功，主菜单命令/Options 可见。只有取得这些日志与 UI 证据后才标记真实 mod load `verified`。
+
 ## 5. P1 永久回归矩阵
 
 | 测试 ID | 最小场景与通过条件 | 当前证据 |

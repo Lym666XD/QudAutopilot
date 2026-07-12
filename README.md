@@ -44,6 +44,8 @@ Batch 8 zone/rest Tidy scheduling is implemented and passes 59/59 isolated/sourc
 
 Batch 8A manual-bump Auto-dig assistance is implemented and passes 53/53 isolated/IL/source-boundary assertions, with all production scripts compiling against the current game assemblies. The current game build has exactly twelve matching `GameObject.Move` calls in `XRLCore.PlayerTurn`; only the first ten direct player-movement sites are wrapped, while the final two `CmdAttackNearest` sites remain vanilla. Any call-count/signature drift fails open. The first eligible bump delegates only to vanilla `AutoEquip`; once that transaction starts, success, decline, exception, and reporting/UI exceptions all stop the triggering Move. The next bump follows the unmodified vanilla wall-attack chain. AutoMove, Confused movement, AutoAct, autoexplore, contextual unequipped-tool attacks, and custom Digging/Drill parts remain outside the implementation. Caves of Qud was not launched, so real equipment, energy, wall, Drill, other-mod, and uninstall behavior remain unverified.
 
+The local `main` branch is now the game-test branch. Its manifest explicitly loads only `Scripts` and `XML`, so tracked harness source and ignored `Tools/**/obj` build products cannot enter the Caves of Qud mod compilation. The preflight sees 65 production C# files and two XML files; all production scripts compile against the current game assemblies with warnings as errors, and every committed Batch 4B–8A harness passes. A fresh game restart must still confirm the real loader log and Harmony application before gameplay is marked verified.
+
 ## Design Rule
 
 Default modules should not add Qud Autopilot custom objects, parts, effects, game systems, or object blueprints to saved game state.

@@ -1043,6 +1043,8 @@ Rest 语义：
 
 ### Batch 9：卸载与发布候选
 
+- 状态：`in progress`。`main` 已收纳 Batch 0–8A；manifest 只声明 `Scripts`/`XML` 加载根，修复游戏递归编译 Tools harness/obj 导致整包无法加载的 P0。65 个生产脚本编译及全部既有 harness 已通过，真实游戏重启日志仍待验证。
+- `Directories` 只约束游戏 loader，不约束 Workshop uploader；正式发布必须从 staging/preflight 仅打包运行资产，不能把 `Tools` 或本地 `bin/obj` 当作可发布内容。
 - 扩展有限 footprint scan 并修正文档措辞。
 - 执行三类卸载存档矩阵。
 - 重新核对默认配置、manifest 版本和 release notes。

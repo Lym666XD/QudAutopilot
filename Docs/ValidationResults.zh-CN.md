@@ -500,3 +500,12 @@ Patch 与作用域：
 | Batch 8A 总计 | **53/53 pass** |
 
 尚缺 Pickaxe/Jackhammer 的真实装备槽、不可卸/诅咒/其他 mod veto、两次 bump 能量和提示次数、墙/门/creature、敌对建筑确认、Drill 电池/EMP/损坏/HitsRequired/penetration、AutoMove/Confused/AutoAct/autoexplore 负例，以及 Workshop `3602041641` 单独/共存、禁用和物理卸载证据。
+
+## main Mod Load Boundary
+
+状态：2026-07-12 完成静态修复，真实重启待验证。
+
+- 失败现场：Qud Autopilot manifest 使用默认根目录加载，游戏编译 106 个 `.cs` 后失败。日志内 265 个错误全部来自 `Tools/**/obj`，另一次启动还证明 tracked harness `Program.cs` 会产生重复类型；`.gitignore` 不能限制游戏 loader。
+- 修复：本地 `main` fast-forward 到 Batch 8A 顶端；manifest 的 `Directories` 精确限定为 `Scripts`、`XML`。当前加载根包含 65 个生产 C# 与两份 XML，不包含 Tools 中数量会随 harness 构建变化的 tracked/ignored C# 文件。
+- 静态证据：manifest JSON 精确结构、两份 XML、diff check 均通过；65 个生产脚本针对当前 Managed 程序集 warnings-as-errors 编译 exit 0；4B-0 至 Batch 8A 的 11 个 harness 全部回归通过。
+- 尚缺证据：没有由 Codex 启动或重启游戏。下一次真实加载必须记录两个 expected loading paths、65-file compile success、无 Qud Autopilot MODERROR、Harmony success，以及主菜单/Options 可见性。

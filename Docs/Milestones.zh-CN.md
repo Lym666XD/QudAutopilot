@@ -39,7 +39,7 @@
 | Batch 7 日志与性能 | `implemented`；56/56 隔离/源码边界通过，游戏内待验证 | 外部 log dedup 与两个独立 default-off vanilla filter 拆开；routine `Watervine`（exact + 无 seen/important/Brain）、3-turn same-context blocked-path 和 duplicate hot path 已收口，全 Scripts 编译通过。 |
 | Batch 8 Tidy | `implemented`；59/59 隔离/源码边界通过，游戏内待验证 | 保留手动按钮；一个默认关闭 toggle 控制真实 playable ZoneID 变化与经过玩家 `PassTurn` 的 `r`/`r+`/`z` 休息。威胁/hostile/成功正伤害只取消 rest reason，pending 在下一 PlayerTurn 单次消费且不重试；busy AutoAct 边界消费后直接跳过。 |
 | Batch 8A Auto-dig | `implemented`；53/53 隔离/IL/源码边界通过，游戏内待验证 | 手动 bump 相邻可挖墙时，第一次只调用原版 `AutoEquip` 并截断该次 Move，下一次 bump 放行完整 vanilla 挖掘链；当前 DLL 的 12 个 exact Move call 只替换前 10 个直接玩家移动，最后 2 个 `CmdAttackNearest` 保持原版，签名/数量漂移 fail-open。contextual attack 研究结论为 `deferred`。 |
-| Batch 9 卸载与 RC | 待实施 | 三类存档完成禁用/物理移除矩阵；所有 P0/P1 有证据或公开限制。 |
+| Batch 9 卸载与 RC | `in progress`；main 加载边界静态收口，游戏重启待验证 | `main` 已包含 Batch 0–8A，并由 manifest 只加载 `Scripts`/`XML`；测试源码与 `obj/bin` 不再进入游戏编译。仍需真实启动、三类存档禁用/物理移除矩阵，以及所有 P0/P1 的最终证据或公开限制。 |
 
 ## 已实现但需要重新验证的能力
 
@@ -73,6 +73,7 @@
 - Batch 8A 已删除旧 `CommandEvent` 自动挖掘死路，改在当前 DLL 已核对的 `XRLCore.PlayerTurn` IL 边界包装前 10 个直接玩家 Move call；最后 2 个 `CmdAttackNearest` call 保持原版，exact overload 或 call 数漂移时整组不替换。wrapper 还会拒绝非默认参数，因此 AutoMove、Confused、AutoAct 与 autoexplore 不命中。
 - 第一次手动水平 bump 只有在相邻格无 creature/door，且存在 `IsWall` + `IsDiggable` + `ConsiderSolidFor(player)` 的墙时才考虑 direct inventory。工具必须 valid、非 hidden、已鉴定，并同时有原版 `MeleeWeapon`/`DiggingTool`/`Drill`；`Drill.IsReady(UseCharge:false, IgnoreSubject:true)` 必须通过。随后只调用原版 `AutoEquip(false, true, false)`；一旦事务开始，无论返回 true/false、抛异常或成功后的日志/玩家消息失败，当前 Move 都被截断。成功时由原版 Equip Item 消耗动作并提示再次 bump；下一次 bump 因原版装备/`Digging` 状态直接走 `GameObject.Move -> Combat.AttackObject -> BeginAttack -> PerformMeleeAttack/Drill`，不自动换回。
 - 首次 bump 不预调 `OkayToDamage`，避免同一玩家输入触发两次伤害许可事件；敌对财产/墙的原版确认只在第二次 bump 的唯一 vanilla 链发生。contextual attack spike 证明无法在不改装备/对象结构的情况下安全指定背包工具并保留完整原版事务，因此保持默认关闭且生产执行不可达；没有自定义 part/effect/token。Batch 8A harness 53/53、全 Scripts 编译通过；游戏未启动，真实槽位/诅咒装备、能量、墙、Drill、确认、其他 mod 和卸载均 `not verified`。
+- 2026-07-12 首次真实启动尝试暴露发布布局 P0：无 `Directories` 的 manifest 令游戏递归编译 `Tools` harness 与 SDK `obj` 生成源码，产生 265 个编译错误。`main` 已快进到完整开发历史并把加载根限定为 `Scripts`、`XML`；当前选择集合为 65 个生产 `.cs` 与两个 XML，Tools 中数量会随构建变化的 tracked/ignored `.cs` 均不属于加载根。全 Scripts warnings-as-errors 编译及 Batch 4B-0 至 8A 全 harness 回归通过；尚未重启游戏，因此真实 `Loading path`、assembly/Harmony 成功与菜单可用性仍 `not verified`。
 - Footprint audit 是有限 loaded-scope 扫描，不能证明完整卸载安全。
 
 这些是已知审计结果，不得用旧的“已完成”清单覆盖。
