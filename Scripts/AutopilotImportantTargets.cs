@@ -397,7 +397,7 @@ namespace QudAutopilot
         private static List<GameObject> CollectVisibleTargets(GameObject actor)
         {
             List<GameObject> targets = new List<GameObject>();
-            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            HashSet<GameObject> seen = new HashSet<GameObject>();
             if (actor == null || actor.CurrentZone == null)
             {
                 return targets;
@@ -418,8 +418,7 @@ namespace QudAutopilot
                     continue;
                 }
 
-                string key = obj.ID ?? obj.Blueprint + ":" + AutopilotItemFacts.GetCleanDisplayName(obj);
-                if (seen.Add(key))
+                if (seen.Add(obj))
                 {
                     targets.Add(obj);
                 }

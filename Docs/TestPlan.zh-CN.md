@@ -206,7 +206,7 @@ Batch 4 的 40/40 与 Batch 4A 的 38/38 仍是对当时实现的真实历史证
 | `settings_single_source` | Options、外部 settings、菜单显示和实际 feature gate 一致；不存在不可操作但暗中生效的默认开关。同一 action/render request 必须使用同一 immutable settings snapshot；无文件变化时不重复 parse/deserialize/Normalize/migration-report check，显式 reload 或 snapshot SHA 变化后才整体替换。Legacy Options 不得修改 external settings 或阻断 runtime。 | Batch 4B-1 隔离 harness 66/66 覆盖私有 settings generation、深拷贝、SHA 冲突、显式 reload 与 request snapshot；4B-3 72/72 覆盖 Legacy Options 三 ID 只读诊断、无 gate，以及 settings v1/v2→v3 精确备份/SHA 重验/normal writer 边界。Options/菜单/真实动作和 bootstrap 一致性仍 `not verified`。 |
 | `wiki_disclosure_boundary` | 已理解/未理解物品分别测试普通模式和 spoiler toggle；关闭时 context action、直接命令和最终 renderer 都不能泄露完整 blueprint/XML。 | `not verified` |
 | `psychometry_activation_gate` | 覆盖 confused、cooldown、Reality Distortion、能力不可用、空候选、过难对象、已知对象和 recipe 缺失；批量入口保留原版激活限制。 | `not verified` |
-| `marker_signal_matrix` | merchant、restocks、trainer、ritual、active quest、quest-giver 分别准备正负例；没有可靠信号时不猜测，显示路径不写对象状态。 | `not verified` |
+| `marker_signal_matrix` | merchant、restocks、trainer、ritual、active quest、quest-giver 分别准备正负例；没有可靠信号时不猜测，显示路径不写对象状态，且任何 preview/scan/display 不得通过惰性 `GameObject.ID` getter 分配对象 ID。 | Batch 5.1 harness 6/6 静态确认生产源码无活跃 `.ID` getter，四类集合按对象引用去重，诊断/creator 只读 `IDIfAssigned`；signal 与真实 display/gameplay 矩阵仍 `not verified`。 |
 | `footprint_loaded_scope` | 检查 blueprint、递归库存、journal 前缀、当前 zone 和 loaded systems；报告明确列出 unloaded zone 等未覆盖范围。 | `not verified` |
 | `protected_storage_retired` | 旧 true 状态被安全关闭，运行时不再创建新文件或 hook 行为；需要的兼容清理入口仍可用。 | 静态检查 pass：活跃实现/路径/hook 已移除，v2 不含该设置；旧存档/配置游戏内回归仍 `not verified`。 |
 | `tidy_event_trigger` | 手动按钮始终存在；默认关闭 toggle；真实换区及 `r`/`r+`/`z` 完成或手动取消后各触发一次；普通 Wait/Make Camp/读档/同 zone 不触发；敌对打断清 pending。 | `not verified` |

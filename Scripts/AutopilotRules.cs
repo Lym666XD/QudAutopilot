@@ -626,7 +626,7 @@ namespace QudAutopilot
             string creator = ReadStringMember(item, "Creator");
             if (!string.IsNullOrEmpty(creator))
             {
-                string actorId = actor == null ? string.Empty : actor.ID;
+                string actorId = AutopilotObjectIdentity.GetExistingId(actor) ?? string.Empty;
                 string actorBlueprint = actor == null ? string.Empty : actor.Blueprint;
                 string actorName = actor == null ? string.Empty : GetCleanDisplayName(actor);
                 if ((!string.IsNullOrEmpty(actorId) && creator.Equals(actorId, StringComparison.OrdinalIgnoreCase))

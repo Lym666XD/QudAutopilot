@@ -133,7 +133,7 @@ namespace QudAutopilot
 
             List<GameObject> objects = actor.CurrentZone.GetObjects();
             report.ObjectsScanned = objects.Count;
-            HashSet<string> seenMerchants = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            HashSet<GameObject> seenMerchants = new HashSet<GameObject>();
 
             for (int i = 0; i < objects.Count; i++)
             {
@@ -146,8 +146,7 @@ namespace QudAutopilot
                 }
 
                 report.CreaturesScanned++;
-                string key = string.IsNullOrEmpty(obj.ID) ? obj.Blueprint + ":" + AutopilotItemFacts.GetCleanDisplayName(obj) : obj.ID;
-                if (!seenMerchants.Add(key))
+                if (!seenMerchants.Add(obj))
                 {
                     continue;
                 }

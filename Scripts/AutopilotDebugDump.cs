@@ -176,7 +176,7 @@ namespace QudAutopilot
             StringBuilder builder = new StringBuilder();
             builder.Append(AutopilotItemFacts.Describe(item));
             builder.Append(" id=");
-            builder.Append(item.ID ?? "<none>");
+            builder.Append(AutopilotObjectIdentity.GetExistingId(item) ?? "<none>");
             builder.Append(" cell=");
             builder.Append(FormatCell(item.CurrentCell));
             if (item.InInventory != null)

@@ -155,7 +155,7 @@ namespace QudAutopilot
         private static GameObject PickTarget(GameObject actor)
         {
             List<GameObject> objects = new List<GameObject>();
-            HashSet<string> seen = new HashSet<string>();
+            HashSet<GameObject> seen = new HashSet<GameObject>();
             AddObject(objects, seen, actor);
 
             if (actor != null)
@@ -200,15 +200,14 @@ namespace QudAutopilot
                 ShortDisplayNames: true);
         }
 
-        private static void AddObject(List<GameObject> objects, HashSet<string> seen, GameObject item)
+        private static void AddObject(List<GameObject> objects, HashSet<GameObject> seen, GameObject item)
         {
             if (item == null)
             {
                 return;
             }
 
-            string key = item.ID ?? item.Blueprint + ":" + objects.Count;
-            if (seen.Add(key))
+            if (seen.Add(item))
             {
                 objects.Add(item);
             }
