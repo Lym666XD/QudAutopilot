@@ -20,6 +20,12 @@ namespace QudAutopilot
         public int ItemsWithCells;
         public int AmmoUnloaded;
         public int CellsEjected;
+        public int CandidatesPlanned;
+        public int CandidatesSkipped;
+        public int ActionsSubmitted;
+        public int ActionsReturnedFalse;
+        public int ActionExceptions;
+        public bool PossiblePartial;
         public bool ActionSubmitted;
         public string ActionKind;
         public bool ActionReturnObserved;
@@ -38,16 +44,20 @@ namespace QudAutopilot
                 {
                     if (ActionSubmitted)
                     {
-                        return "stopped after original " + (string.IsNullOrEmpty(ActionKind) ? "unload action" : ActionKind)
-                            + " (verified: " + AmmoUnloaded + " ammo stack(s), " + CellsEjected + " cell(s)): " + BlockReason;
+                        return "stopped after " + ActionsSubmitted + " original unload action(s)"
+                            + " (observed removed: " + AmmoUnloaded + " ammo stack(s), "
+                            + CellsEjected + " cell(s)): " + BlockReason
+                            + (PossiblePartial ? " Possible partial result; inspect inventory before retrying." : string.Empty);
                     }
                     return "blocked: " + BlockReason;
                 }
                 if (!Executed)
                 {
-                    return WeaponsWithAmmo + " weapon(s) with ammo and " + ItemsWithCells + " item(s) with cells.";
+                    return WeaponsWithAmmo + " weapon(s) with ammo and " + ItemsWithCells
+                        + " item(s) with cells.";
                 }
-                return "unloaded " + AmmoUnloaded + " ammo stack(s) and ejected " + CellsEjected + " cell(s).";
+                return "unloaded " + AmmoUnloaded + " ammo stack(s) and ejected "
+                    + CellsEjected + " cell(s); skipped " + CandidatesSkipped + " stale candidate(s).";
             }
         }
 
@@ -62,18 +72,25 @@ namespace QudAutopilot
             builder.AppendLine("Items scanned: " + ItemsScanned);
             builder.AppendLine("Weapons with ammo: " + WeaponsWithAmmo);
             builder.AppendLine("Items with cells: " + ItemsWithCells);
+            builder.AppendLine("Candidates planned: " + CandidatesPlanned);
+            builder.AppendLine("Stale candidates skipped: " + CandidatesSkipped);
             builder.AppendLine("Ammo unloaded: " + AmmoUnloaded);
             builder.AppendLine("Cells ejected: " + CellsEjected);
-            builder.AppendLine("Original action submitted: " + ActionSubmitted);
-            builder.AppendLine("Original action kind: " + (string.IsNullOrEmpty(ActionKind) ? "<none>" : ActionKind));
-            builder.AppendLine("Original action return observed: " + ActionReturnObserved);
-            builder.AppendLine("Original action returned: " + ActionReturned);
-            builder.AppendLine("Postcondition satisfied: " + PostconditionSatisfied);
+            builder.AppendLine("Original actions submitted: " + ActionsSubmitted);
+            builder.AppendLine("Original actions returned false: " + ActionsReturnedFalse);
+            builder.AppendLine("Original action exceptions: " + ActionExceptions);
+            builder.AppendLine("Possible partial result: " + PossiblePartial);
+            builder.AppendLine("Last original action kind: "
+                + (string.IsNullOrEmpty(ActionKind) ? "<none>" : ActionKind));
+            builder.AppendLine("Last original action return observed: " + ActionReturnObserved);
+            builder.AppendLine("Last original action returned: " + ActionReturned);
+            builder.AppendLine("Last minimal removal observation satisfied: " + PostconditionSatisfied);
             if (!string.IsNullOrEmpty(ActionFailure))
             {
                 builder.AppendLine("Action failure: " + ActionFailure);
             }
             builder.AppendLine("Filtered by rule: " + RuleFiltered);
+            builder.AppendLine("Risk model: each planned candidate gets at most one vanilla ammo action or cell-removal subtransaction; completed earlier items are retained, and the mod does not rewrite payloads, counts, or container shapes.");
             if (Blocked)
             {
                 builder.AppendLine("Blocked: " + BlockReason);
@@ -110,12 +127,19 @@ namespace QudAutopilot
             public readonly List<AutopilotItemRule> EquippedContainers = new List<AutopilotItemRule>();
         }
 
-        private sealed class TransferSnapshot
+        private enum UnloadCandidateKind
         {
-            public string Blueprint;
-            public int Units;
-            public long DirectInventoryUnitsBefore;
-            public bool WasEquipped;
+            Ammo,
+            Cell
+        }
+
+        private sealed class UnloadCandidate
+        {
+            public UnloadCandidateKind Kind;
+            public GameObject Item;
+            public GameObject Payload;
+            public MagazineAmmoLoader Loader;
+            public EnergyCellSocket Socket;
         }
 
         public static AutopilotUnloadReport Preview(GameObject actor)
@@ -149,10 +173,7 @@ namespace QudAutopilot
                 {
                     Executed = context != null && context.Execute,
                     Blocked = true,
-                    BlockReason = "unload inspection failed closed: " + exception.Message,
-                    AmmoUnloaded = 0,
-                    CellsEjected = 0,
-                    ActionSubmitted = false
+                    BlockReason = "unload inspection failed closed: " + exception.Message
                 };
             }
         }
@@ -163,10 +184,7 @@ namespace QudAutopilot
             GameObject actor = context == null ? null : context.Actor;
             AutopilotUnloadReport report = new AutopilotUnloadReport
             {
-                Executed = execute,
-                AmmoUnloaded = 0,
-                CellsEjected = 0,
-                ActionSubmitted = false
+                Executed = execute
             };
 
             if (context == null)
@@ -175,7 +193,6 @@ namespace QudAutopilot
                 report.BlockReason = "missing safety context";
                 return report;
             }
-
             if (context.Blocked)
             {
                 report.Blocked = true;
@@ -194,10 +211,10 @@ namespace QudAutopilot
             report.AmmoRulesLoaded = CountEnabled(rules.Ammo);
             report.CellRulesLoaded = CountEnabled(rules.Cells);
             report.EquippedContainerRulesLoaded = CountEnabled(rules.EquippedContainers);
-            report.RulesLoaded = report.AmmoRulesLoaded + report.CellRulesLoaded + report.EquippedContainerRulesLoaded;
+            report.RulesLoaded = report.AmmoRulesLoaded + report.CellRulesLoaded
+                + report.EquippedContainerRulesLoaded;
 
-            Inventory inventory = actor.GetPart<Inventory>();
-            if (inventory == null)
+            if (actor.GetPart<Inventory>() == null)
             {
                 report.Blocked = true;
                 report.BlockReason = "actor has no inventory";
@@ -206,29 +223,12 @@ namespace QudAutopilot
 
             List<GameObject> items = GetUniqueInventoryAndEquipment(actor);
             report.ItemsScanned = items.Count;
-
-            for (int i = 0; i < items.Count; i++)
+            List<UnloadCandidate> candidates = PlanCandidates(actor, items, report, rules);
+            report.CandidatesPlanned = candidates.Count;
+            if (execute)
             {
-                GameObject item = items[i];
-                string skipReason;
-                if (!IsSafeInventoryItem(actor, item, rules, out skipReason))
-                {
-                    AddSkip(report, item, skipReason);
-                    continue;
-                }
-
-                bool attempted = HandleAmmo(context, item, report, rules);
-                if (execute && attempted)
-                {
-                    return report;
-                }
-                attempted = HandleCell(context, item, report, rules);
-                if (execute && attempted)
-                {
-                    return report;
-                }
+                RunCandidates(context, candidates, report, rules);
             }
-
             return report;
         }
 
@@ -265,70 +265,183 @@ namespace QudAutopilot
             return count;
         }
 
-        private static bool HandleAmmo(
-            AutopilotSafetyContext context,
-            GameObject item,
+        private static List<UnloadCandidate> PlanCandidates(
+            GameObject actor,
+            List<GameObject> items,
             AutopilotUnloadReport report,
             UnloadRules rules)
         {
-            GameObject actor = context.Actor;
-            bool execute = context.Execute;
+            List<UnloadCandidate> candidates = new List<UnloadCandidate>();
+            for (int i = 0; i < items.Count; i++)
+            {
+                GameObject item = items[i];
+                try
+                {
+                    string skipReason;
+                    if (!IsSafeInventoryItem(actor, item, rules, out skipReason))
+                    {
+                        AddSkip(report, item, skipReason);
+                        continue;
+                    }
+                    PlanAmmoCandidate(actor, item, report, rules, candidates);
+                    PlanCellCandidate(actor, item, report, rules, candidates);
+                }
+                catch (Exception exception)
+                {
+                    AddSkip(report, item, "candidate inspection failed closed: "
+                        + exception.GetType().Name + ": " + exception.Message);
+                }
+            }
+            return candidates;
+        }
+
+        private static void PlanAmmoCandidate(
+            GameObject actor,
+            GameObject item,
+            AutopilotUnloadReport report,
+            UnloadRules rules,
+            List<UnloadCandidate> candidates)
+        {
             MagazineAmmoLoader loader = item.GetPart<MagazineAmmoLoader>();
             if (loader == null)
             {
-                return false;
+                return;
             }
-
             GameObject ammo = loader.Ammo;
             if (!GameObject.Validate(ref ammo))
             {
-                return false;
-            }
-            string payloadReason;
-            if (!IsSafeContainedPayload(actor, item, ammo, out payloadReason))
-            {
-                AddSkip(report, item, "loaded ammo is not safe: " + payloadReason);
-                return false;
+                return;
             }
 
-            string filterReason;
-            if (!MatchesOptionalFilter(ammo, rules.Ammo, out filterReason))
+            string reason;
+            if (!IsSafeContainedPayload(actor, item, ammo, out reason))
+            {
+                AddSkip(report, item, "loaded ammo is not safe: " + reason);
+                return;
+            }
+            if (!MatchesOptionalFilter(ammo, rules.Ammo, out reason))
             {
                 report.RuleFiltered++;
                 AddSkip(report, item, "ammo filtered by unload rules: " + DescribeNoThrow(ammo));
-                return false;
+                return;
             }
 
             report.WeaponsWithAmmo++;
-            report.Items.Add(DescribeNoThrow(item) + " has ammo: " + DescribeNoThrow(ammo) + " (" + filterReason + ")");
-            if (!execute)
+            report.Items.Add(DescribeNoThrow(item) + " has ammo: " + DescribeNoThrow(ammo)
+                + " (" + reason + ")");
+            candidates.Add(new UnloadCandidate
             {
-                return false;
+                Kind = UnloadCandidateKind.Ammo,
+                Item = item,
+                Payload = ammo,
+                Loader = loader
+            });
+        }
+
+        private static void PlanCellCandidate(
+            GameObject actor,
+            GameObject item,
+            AutopilotUnloadReport report,
+            UnloadRules rules,
+            List<UnloadCandidate> candidates)
+        {
+            EnergyCellSocket socket = item.GetPart<EnergyCellSocket>();
+            if (socket == null)
+            {
+                return;
+            }
+            GameObject cell = socket.Cell;
+            if (!GameObject.Validate(ref cell))
+            {
+                return;
             }
 
-            string preflightReason;
-            if (!TryValidateAmmoExecution(context, item, loader, ammo, rules, out preflightReason))
+            string reason;
+            if (!IsSafeContainedPayload(actor, item, cell, out reason))
             {
-                BlockBeforeAction(report, "ammo unload execution preflight failed closed: " + preflightReason);
-                return true;
+                AddSkip(report, item, "slotted cell is not safe: " + reason);
+                return;
+            }
+            if (!MatchesOptionalFilter(cell, rules.Cells, out reason))
+            {
+                report.RuleFiltered++;
+                AddSkip(report, item, "cell filtered by unload rules: " + DescribeNoThrow(cell));
+                return;
             }
 
-            TransferSnapshot snapshot;
-            if (!TryCaptureTransferSnapshot(actor, item, ammo, out snapshot, out preflightReason))
+            report.ItemsWithCells++;
+            report.Items.Add(DescribeNoThrow(item) + " has cell: " + DescribeNoThrow(cell)
+                + " (" + reason + ")");
+            candidates.Add(new UnloadCandidate
             {
-                BlockBeforeAction(report, "ammo unload could not establish a postcondition baseline: " + preflightReason);
-                return true;
-            }
+                Kind = UnloadCandidateKind.Cell,
+                Item = item,
+                Payload = cell,
+                Socket = socket
+            });
+        }
 
-            report.ActionKind = "UnloadMagazineAmmo";
-            report.ActionSubmitted = true;
+        private static void RunCandidates(
+            AutopilotSafetyContext context,
+            List<UnloadCandidate> candidates,
+            AutopilotUnloadReport report,
+            UnloadRules rules)
+        {
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                UnloadCandidate candidate = candidates[i];
+                try
+                {
+                    string reason;
+                    if (!TryValidateExecutionActor(context, out reason))
+                    {
+                        StopBeforeAction(report, "unload actor preflight failed: " + reason);
+                        return;
+                    }
+
+                    bool valid = candidate.Kind == UnloadCandidateKind.Ammo
+                        ? TryValidateAmmoCandidate(context.Actor, candidate, rules, out reason)
+                        : TryValidateCellCandidate(context.Actor, candidate, rules, out reason);
+                    if (!valid)
+                    {
+                        report.CandidatesSkipped++;
+                        AddSkip(report, candidate.Item, "planned candidate became stale: " + reason);
+                        continue;
+                    }
+
+                    bool completed = candidate.Kind == UnloadCandidateKind.Ammo
+                        ? ExecuteAmmoCandidate(context.Actor, candidate, report)
+                        : ExecuteCellCandidate(context.Actor, candidate, report);
+                    if (!completed)
+                    {
+                        return;
+                    }
+                }
+                catch (Exception exception)
+                {
+                    StopBeforeAction(
+                        report,
+                        "unload candidate preflight threw " + exception.GetType().Name + ": "
+                            + exception.Message);
+                    LogErrorNoThrow("Unload candidate preflight failed; earlier original actions were retained", exception);
+                    return;
+                }
+            }
+        }
+
+        private static bool ExecuteAmmoCandidate(
+            GameObject actor,
+            UnloadCandidate candidate,
+            AutopilotUnloadReport report)
+        {
+            BeginAction(report, "UnloadMagazineAmmo");
             string exceptionMessage = null;
             try
             {
                 report.ActionReturned = InventoryActionEvent.Check(
-                    item,
+                    candidate.Item,
                     actor,
-                    item,
+                    candidate.Item,
                     "UnloadMagazineAmmo",
                     Auto: true,
                     Silent: true);
@@ -336,128 +449,206 @@ namespace QudAutopilot
             }
             catch (Exception exception)
             {
+                report.ActionExceptions++;
                 exceptionMessage = exception.GetType().Name + ": " + exception.Message;
                 LogErrorNoThrow("Original UnloadMagazineAmmo action threw; no custom rollback was attempted", exception);
             }
 
-            string postReason;
-            try
-            {
-                report.PostconditionSatisfied = TryVerifyAmmoPostcondition(
-                    actor,
-                    item,
-                    loader,
-                    snapshot,
-                    out postReason);
-            }
-            catch (Exception exception)
-            {
-                report.PostconditionSatisfied = false;
-                postReason = "postcondition inspection threw " + exception.GetType().Name + ": " + exception.Message;
-                LogErrorNoThrow("Ammo unload postcondition inspection failed closed", exception);
-            }
+            bool removed;
+            string observation;
+            bool observationAvailable = TryObserveAmmoRemoval(candidate, out removed, out observation);
+            report.PostconditionSatisfied = observationAvailable && removed;
             if (report.PostconditionSatisfied)
             {
                 report.AmmoUnloaded++;
             }
-            FinishOriginalAction(report, exceptionMessage, postReason);
-            return true;
+            return FinishAction(report, exceptionMessage, observationAvailable, removed, observation);
         }
 
-        private static bool HandleCell(
-            AutopilotSafetyContext context,
-            GameObject item,
-            AutopilotUnloadReport report,
-            UnloadRules rules)
+        private static bool ExecuteCellCandidate(
+            GameObject actor,
+            UnloadCandidate candidate,
+            AutopilotUnloadReport report)
         {
-            GameObject actor = context.Actor;
-            bool execute = context.Execute;
-            EnergyCellSocket socket = item.GetPart<EnergyCellSocket>();
-            if (socket == null)
-            {
-                return false;
-            }
-
-            GameObject cell = socket.Cell;
-            if (!GameObject.Validate(ref cell))
-            {
-                return false;
-            }
-            string payloadReason;
-            if (!IsSafeContainedPayload(actor, item, cell, out payloadReason))
-            {
-                AddSkip(report, item, "slotted cell is not safe: " + payloadReason);
-                return false;
-            }
-
-            string filterReason;
-            if (!MatchesOptionalFilter(cell, rules.Cells, out filterReason))
-            {
-                report.RuleFiltered++;
-                AddSkip(report, item, "cell filtered by unload rules: " + AutopilotItemFacts.Describe(cell));
-                return false;
-            }
-
-            report.ItemsWithCells++;
-            report.Items.Add(DescribeNoThrow(item) + " has cell: " + DescribeNoThrow(cell) + " (" + filterReason + ")");
-            if (!execute)
-            {
-                return false;
-            }
-
-            string preflightReason;
-            if (!TryValidateCellExecution(context, item, socket, cell, rules, out preflightReason))
-            {
-                BlockBeforeAction(report, "cell removal execution preflight failed closed: " + preflightReason);
-                return true;
-            }
-
-            TransferSnapshot snapshot;
-            if (!TryCaptureTransferSnapshot(actor, item, cell, out snapshot, out preflightReason))
-            {
-                BlockBeforeAction(report, "cell removal could not establish a postcondition baseline: " + preflightReason);
-                return true;
-            }
-
-            report.ActionKind = "EnergyCellSocket.AttemptRemoveCell";
-            report.ActionSubmitted = true;
+            BeginAction(report, "EnergyCellSocket.AttemptRemoveCell");
             string exceptionMessage = null;
             try
             {
-                report.ActionReturned = SubmitOriginalCellRemoval(actor, item, socket);
+                report.ActionReturned = SubmitOriginalCellRemoval(actor, candidate.Item, candidate.Socket);
                 report.ActionReturnObserved = true;
             }
             catch (Exception exception)
             {
+                report.ActionExceptions++;
                 exceptionMessage = exception.GetType().Name + ": " + exception.Message;
                 LogErrorNoThrow("Original EnergyCellSocket.AttemptRemoveCell action threw; no custom rollback was attempted", exception);
             }
 
-            string postReason;
-            try
-            {
-                report.PostconditionSatisfied = TryVerifyCellPostcondition(
-                    actor,
-                    item,
-                    socket,
-                    snapshot,
-                    out postReason);
-            }
-            catch (Exception exception)
-            {
-                report.PostconditionSatisfied = false;
-                postReason = "postcondition inspection threw " + exception.GetType().Name + ": " + exception.Message;
-                LogErrorNoThrow("Cell removal postcondition inspection failed closed", exception);
-            }
+            bool removed;
+            string observation;
+            bool observationAvailable = TryObserveCellRemoval(candidate, out removed, out observation);
+            report.PostconditionSatisfied = observationAvailable && removed;
             if (report.PostconditionSatisfied)
             {
                 report.CellsEjected++;
             }
-            FinishOriginalAction(report, exceptionMessage, postReason);
-            return true;
+            return FinishAction(report, exceptionMessage, observationAvailable, removed, observation);
         }
 
-        private static bool SubmitOriginalCellRemoval(GameObject actor, GameObject item, EnergyCellSocket socket)
+        private static void BeginAction(AutopilotUnloadReport report, string kind)
+        {
+            report.ActionKind = kind;
+            report.ActionSubmitted = true;
+            report.ActionsSubmitted++;
+            report.ActionReturnObserved = false;
+            report.ActionReturned = false;
+            report.PostconditionSatisfied = false;
+            report.ActionFailure = null;
+        }
+
+        private static bool FinishAction(
+            AutopilotUnloadReport report,
+            string exceptionMessage,
+            bool observationAvailable,
+            bool removed,
+            string observation)
+        {
+            StringBuilder failure = new StringBuilder();
+            bool uncertainCurrentAction = false;
+            if (!string.IsNullOrEmpty(exceptionMessage))
+            {
+                failure.Append("original action threw ").Append(exceptionMessage);
+                uncertainCurrentAction = true;
+            }
+            else if (!report.ActionReturnObserved)
+            {
+                failure.Append("original action did not produce an observable return value");
+                uncertainCurrentAction = true;
+            }
+            else if (!report.ActionReturned)
+            {
+                report.ActionsReturnedFalse++;
+                failure.Append("original action returned false");
+                uncertainCurrentAction = removed || !observationAvailable;
+            }
+
+            if (!observationAvailable)
+            {
+                AppendFailure(failure, "minimal removal observation was unavailable: " + observation);
+                uncertainCurrentAction = true;
+            }
+            else if (!removed)
+            {
+                AppendFailure(failure, "the container is not empty after unload: " + observation);
+                uncertainCurrentAction = true;
+            }
+
+            if (failure.Length == 0)
+            {
+                return true;
+            }
+
+            report.ActionFailure = failure.ToString();
+            report.Blocked = true;
+            report.BlockReason = report.ActionFailure
+                + "; remaining planned candidates were not attempted and no handwritten rollback was used";
+            report.PossiblePartial = report.PossiblePartial
+                || uncertainCurrentAction
+                || report.AmmoUnloaded + report.CellsEjected > 0;
+            AutopilotLog.Warn("Unload stopped after " + report.ActionsSubmitted
+                + " original action(s): " + report.BlockReason);
+            return false;
+        }
+
+        private static void AppendFailure(StringBuilder failure, string text)
+        {
+            if (failure.Length > 0)
+            {
+                failure.Append("; ");
+            }
+            failure.Append(text);
+        }
+
+        private static bool TryObserveAmmoRemoval(
+            UnloadCandidate candidate,
+            out bool removed,
+            out string reason)
+        {
+            removed = false;
+            GameObject item = candidate.Item;
+            if (!GameObject.Validate(ref item))
+            {
+                reason = "container became invalid";
+                return false;
+            }
+            try
+            {
+                MagazineAmmoLoader liveLoader = item.GetPart<MagazineAmmoLoader>();
+                if (liveLoader == null)
+                {
+                    removed = true;
+                    reason = "the magazine loader was removed";
+                    return true;
+                }
+
+                GameObject liveAmmo = liveLoader.Ammo;
+                removed = !GameObject.Validate(ref liveAmmo);
+                reason = removed
+                    ? "the live magazine loader is empty"
+                    : ReferenceEquals(liveAmmo, candidate.Payload)
+                        ? "the planned payload remains in the live magazine loader"
+                        : "a different payload is installed in the live magazine loader";
+                return true;
+            }
+            catch (Exception exception)
+            {
+                reason = exception.GetType().Name + ": " + exception.Message;
+                return false;
+            }
+        }
+
+        private static bool TryObserveCellRemoval(
+            UnloadCandidate candidate,
+            out bool removed,
+            out string reason)
+        {
+            removed = false;
+            GameObject item = candidate.Item;
+            if (!GameObject.Validate(ref item))
+            {
+                reason = "container became invalid";
+                return false;
+            }
+            try
+            {
+                EnergyCellSocket liveSocket = item.GetPart<EnergyCellSocket>();
+                if (liveSocket == null)
+                {
+                    removed = true;
+                    reason = "the energy-cell socket was removed";
+                    return true;
+                }
+
+                GameObject liveCell = liveSocket.Cell;
+                removed = !GameObject.Validate(ref liveCell);
+                reason = removed
+                    ? "the live energy-cell socket is empty"
+                    : ReferenceEquals(liveCell, candidate.Payload)
+                        ? "the planned payload remains in the live energy-cell socket"
+                        : "a different payload is installed in the live energy-cell socket";
+                return true;
+            }
+            catch (Exception exception)
+            {
+                reason = exception.GetType().Name + ": " + exception.Message;
+                return false;
+            }
+        }
+
+        private static bool SubmitOriginalCellRemoval(
+            GameObject actor,
+            GameObject item,
+            EnergyCellSocket socket)
         {
             InventoryActionEvent action = InventoryActionEvent.FromPool();
             try
@@ -475,47 +666,11 @@ namespace QudAutopilot
             }
         }
 
-        private static void FinishOriginalAction(
-            AutopilotUnloadReport report,
-            string exceptionMessage,
-            string postReason)
-        {
-            StringBuilder failure = new StringBuilder();
-            if (!string.IsNullOrEmpty(exceptionMessage))
-            {
-                failure.Append("original action threw ").Append(exceptionMessage);
-            }
-            else if (!report.ActionReturnObserved)
-            {
-                failure.Append("original action did not produce an observable return value");
-            }
-            else if (!report.ActionReturned)
-            {
-                failure.Append("original action returned false");
-            }
-
-            if (!report.PostconditionSatisfied)
-            {
-                if (failure.Length > 0)
-                {
-                    failure.Append("; ");
-                }
-                failure.Append("postcondition failed: ").Append(postReason);
-            }
-
-            if (failure.Length > 0)
-            {
-                report.ActionFailure = failure.ToString();
-                report.Blocked = true;
-                report.BlockReason = report.ActionFailure + "; automation stopped without a handwritten rollback";
-            }
-        }
-
-        private static void BlockBeforeAction(AutopilotUnloadReport report, string reason)
+        private static void StopBeforeAction(AutopilotUnloadReport report, string reason)
         {
             report.Blocked = true;
             report.BlockReason = reason;
-            report.ActionSubmitted = false;
+            report.PossiblePartial = report.PossiblePartial || report.ActionsSubmitted > 0;
         }
 
         private static void LogErrorNoThrow(string message, Exception exception)
@@ -529,26 +684,22 @@ namespace QudAutopilot
             }
         }
 
-        private static bool TryValidateAmmoExecution(
-            AutopilotSafetyContext context,
-            GameObject item,
-            MagazineAmmoLoader loader,
-            GameObject ammo,
+        private static bool TryValidateAmmoCandidate(
+            GameObject actor,
+            UnloadCandidate candidate,
             UnloadRules rules,
             out string reason)
         {
-            GameObject actor = context == null ? null : context.Actor;
-            if (!TryValidateExecutionActor(context, out reason))
-            {
-                return false;
-            }
+            GameObject item = candidate.Item;
+            GameObject ammo = candidate.Payload;
             if (!IsSafeInventoryItem(actor, item, rules, out reason))
             {
                 return false;
             }
-            if (item.GetPart<MagazineAmmoLoader>() != loader || loader.Ammo != ammo)
+            if (item.GetPart<MagazineAmmoLoader>() != candidate.Loader
+                || candidate.Loader.Ammo != ammo)
             {
-                reason = "weapon loader or loaded ammo changed";
+                reason = "weapon loader or planned ammo changed";
                 return false;
             }
             if (!IsSafeContainedPayload(actor, item, ammo, out reason))
@@ -557,32 +708,28 @@ namespace QudAutopilot
             }
             if (!MatchesOptionalFilter(ammo, rules.Ammo, out reason))
             {
-                reason = "ammo no longer matches the immutable unload rule snapshot: " + reason;
+                reason = "ammo no longer matches the unload rule snapshot: " + reason;
                 return false;
             }
             return true;
         }
 
-        private static bool TryValidateCellExecution(
-            AutopilotSafetyContext context,
-            GameObject item,
-            EnergyCellSocket socket,
-            GameObject cell,
+        private static bool TryValidateCellCandidate(
+            GameObject actor,
+            UnloadCandidate candidate,
             UnloadRules rules,
             out string reason)
         {
-            GameObject actor = context == null ? null : context.Actor;
-            if (!TryValidateExecutionActor(context, out reason))
-            {
-                return false;
-            }
+            GameObject item = candidate.Item;
+            GameObject cell = candidate.Payload;
             if (!IsSafeInventoryItem(actor, item, rules, out reason))
             {
                 return false;
             }
-            if (item.GetPart<EnergyCellSocket>() != socket || socket.Cell != cell)
+            if (item.GetPart<EnergyCellSocket>() != candidate.Socket
+                || candidate.Socket.Cell != cell)
             {
-                reason = "energy-cell socket or slotted cell changed";
+                reason = "energy-cell socket or planned cell changed";
                 return false;
             }
             if (!IsSafeContainedPayload(actor, item, cell, out reason))
@@ -591,7 +738,7 @@ namespace QudAutopilot
             }
             if (!MatchesOptionalFilter(cell, rules.Cells, out reason))
             {
-                reason = "cell no longer matches the immutable unload rule snapshot: " + reason;
+                reason = "cell no longer matches the unload rule snapshot: " + reason;
                 return false;
             }
             return true;
@@ -611,6 +758,11 @@ namespace QudAutopilot
             if (!GameObject.Validate(actor) || !actor.IsPlayer())
             {
                 reason = "actor is no longer a valid player";
+                return false;
+            }
+            if (actor.GetPart<Inventory>() == null)
+            {
+                reason = "actor no longer has an inventory";
                 return false;
             }
             if (actor.IsInStasis())
@@ -692,197 +844,23 @@ namespace QudAutopilot
             return true;
         }
 
-        private static bool TryCaptureTransferSnapshot(
-            GameObject actor,
+        private static bool MatchesOptionalFilter(
             GameObject item,
-            GameObject payload,
-            out TransferSnapshot snapshot,
+            List<AutopilotItemRule> rules,
             out string reason)
-        {
-            snapshot = null;
-            reason = string.Empty;
-            if (payload.Count <= 0 || string.IsNullOrEmpty(payload.Blueprint))
-            {
-                reason = "payload blueprint or stack count is unavailable";
-                return false;
-            }
-
-            long inventoryUnits;
-            if (!TryCountDirectInventoryUnits(actor, payload.Blueprint, out inventoryUnits, out reason))
-            {
-                return false;
-            }
-
-            snapshot = new TransferSnapshot
-            {
-                Blueprint = payload.Blueprint,
-                Units = payload.Count,
-                DirectInventoryUnitsBefore = inventoryUnits,
-                WasEquipped = item.Equipped == actor
-            };
-            return true;
-        }
-
-        private static bool TryVerifyAmmoPostcondition(
-            GameObject actor,
-            GameObject item,
-            MagazineAmmoLoader loader,
-            TransferSnapshot snapshot,
-            out string reason)
-        {
-            if (!TryVerifyCommonPostcondition(actor, item, snapshot, out reason))
-            {
-                return false;
-            }
-            if (item.GetPart<MagazineAmmoLoader>() != loader)
-            {
-                reason = "weapon loader changed";
-                return false;
-            }
-            if (loader.Ammo != null)
-            {
-                reason = "weapon loader still contains ammo";
-                return false;
-            }
-            return true;
-        }
-
-        private static bool TryVerifyCellPostcondition(
-            GameObject actor,
-            GameObject item,
-            EnergyCellSocket socket,
-            TransferSnapshot snapshot,
-            out string reason)
-        {
-            if (!TryVerifyCommonPostcondition(actor, item, snapshot, out reason))
-            {
-                return false;
-            }
-            if (item.GetPart<EnergyCellSocket>() != socket)
-            {
-                reason = "energy-cell socket changed";
-                return false;
-            }
-            if (socket.Cell != null)
-            {
-                reason = "energy-cell socket still contains a cell";
-                return false;
-            }
-            return true;
-        }
-
-        private static bool TryVerifyCommonPostcondition(
-            GameObject actor,
-            GameObject item,
-            TransferSnapshot snapshot,
-            out string reason)
-        {
-            reason = string.Empty;
-            if (!GameObject.Validate(actor) || !GameObject.Validate(ref item))
-            {
-                reason = "actor or container became invalid";
-                return false;
-            }
-            if (item.Count != 1)
-            {
-                reason = "container stack count changed";
-                return false;
-            }
-            if (snapshot.WasEquipped)
-            {
-                if (item.Equipped != actor)
-                {
-                    reason = "container is no longer equipped by the actor";
-                    return false;
-                }
-            }
-            else if (item.InInventory != actor)
-            {
-                reason = "container is no longer in the actor's direct inventory";
-                return false;
-            }
-
-            long directUnitsAfter;
-            if (!TryCountDirectInventoryUnits(actor, snapshot.Blueprint, out directUnitsAfter, out reason))
-            {
-                return false;
-            }
-
-            long expected;
-            try
-            {
-                expected = checked(snapshot.DirectInventoryUnitsBefore + snapshot.Units);
-            }
-            catch (OverflowException)
-            {
-                reason = "expected inventory unit count overflowed";
-                return false;
-            }
-            if (directUnitsAfter != expected)
-            {
-                reason = "direct inventory contains " + directUnitsAfter + " matching unit(s), expected " + expected;
-                return false;
-            }
-            return true;
-        }
-
-        private static bool TryCountDirectInventoryUnits(
-            GameObject actor,
-            string blueprint,
-            out long units,
-            out string reason)
-        {
-            units = 0;
-            reason = string.Empty;
-            try
-            {
-                Inventory inventory = actor.GetPart<Inventory>();
-                if (inventory == null)
-                {
-                    reason = "actor has no inventory";
-                    return false;
-                }
-                List<GameObject> objects = inventory.GetObjectsDirect();
-                for (int i = 0; i < objects.Count; i++)
-                {
-                    GameObject current = objects[i];
-                    if (current == null || !GameObject.Validate(ref current))
-                    {
-                        continue;
-                    }
-                    if (!string.Equals(current.Blueprint, blueprint, StringComparison.Ordinal))
-                    {
-                        continue;
-                    }
-                    if (current.Count <= 0)
-                    {
-                        reason = "matching inventory stack has a non-positive count";
-                        return false;
-                    }
-                    units = checked(units + current.Count);
-                }
-                return true;
-            }
-            catch (Exception exception)
-            {
-                reason = "direct inventory count failed closed: " + exception.Message;
-                units = 0;
-                return false;
-            }
-        }
-
-        private static bool MatchesOptionalFilter(GameObject item, List<AutopilotItemRule> rules, out string reason)
         {
             if (CountEnabled(rules) == 0)
             {
                 reason = "no active type filter";
                 return true;
             }
-
             return MatchesRequiredFilter(item, rules, out reason);
         }
 
-        private static bool MatchesRequiredFilter(GameObject item, List<AutopilotItemRule> rules, out string reason)
+        private static bool MatchesRequiredFilter(
+            GameObject item,
+            List<AutopilotItemRule> rules,
+            out string reason)
         {
             for (int i = 0; i < rules.Count; i++)
             {
@@ -891,22 +869,23 @@ namespace QudAutopilot
                 {
                     continue;
                 }
-
                 if (rule.Matches(item, out reason))
                 {
                     reason = "via " + rule.Id + ": " + reason;
                     return true;
                 }
             }
-
             reason = "no enabled unload rule matched";
             return false;
         }
 
-        private static bool IsSafeInventoryItem(GameObject actor, GameObject item, UnloadRules rules, out string reason)
+        private static bool IsSafeInventoryItem(
+            GameObject actor,
+            GameObject item,
+            UnloadRules rules,
+            out string reason)
         {
             reason = string.Empty;
-
             if (item == null)
             {
                 reason = "null item";
@@ -984,7 +963,6 @@ namespace QudAutopilot
                 reason = "unidentified item";
                 return false;
             }
-
             return true;
         }
 
@@ -1014,21 +992,11 @@ namespace QudAutopilot
 
         private static void AddSkip(AutopilotUnloadReport report, GameObject item, string reason)
         {
-            if (report.Skips.Count >= 20)
+            if (report.Skips.Count >= 40)
             {
                 return;
             }
-
-            AddSkipLabel(report, DescribeNoThrow(item), reason);
-        }
-
-        private static void AddSkipLabel(AutopilotUnloadReport report, string label, string reason)
-        {
-            if (report.Skips.Count >= 20)
-            {
-                return;
-            }
-            report.Skips.Add((string.IsNullOrEmpty(label) ? "<unreadable item>" : label) + ": " + reason);
+            report.Skips.Add(DescribeNoThrow(item) + ": " + reason);
         }
 
         private static string DescribeNoThrow(GameObject item)

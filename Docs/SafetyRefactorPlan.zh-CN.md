@@ -1,7 +1,7 @@
 # Qud Autopilot 安全修复与重构方案
 
 - 更新日期：2026-07-12
-- 文档状态：实施中；Batch 0–4A 已提交；Batch 4B-0 已通过 50/50 隔离断言，Batch 4B-1 已通过 66/66 隔离/静态断言，4B-2/4B-3 待实施
+- 文档状态：实施中；Batch 0–4A 已提交；Batch 4B-0 为 50/50、4B-1 为 66/66、4B-2 三组事务 harness 共 104/104，4B-3 待实施
 - 基线提交：`90058f8 Simplify QudAutopilot documentation`
 - 方案分支：`audit/safety-refactor-plan`
 - 实施分支：`refactor/safety-hardening`
@@ -64,7 +64,7 @@ Qud Autopilot 的总体方向可以保留：运行时主要通过 Harmony、外�
 
 完整证据、保留/删除边界和四个独立实施门见 `Docs/MaintainabilityAudit.zh-CN.md`。不整体 revert 或重写旧 commit；以 `9e65136` 为回滚锚点，在后续独立小提交中前向简化。
 
-当前进度：4B-1 已把 settings 私有发布代/编辑深拷贝、来源 SHA 冲突、显式 reload、path+kind repository cache、readiness fingerprint cache、按需目录、并发 logger 和显式 request-scoped `SafetyContext` 落地。该结论来自隔离 harness 与全量静态编译；没有启动 Caves of Qud，不能据此标记 gameplay `verified`。4B-2 的事务语义和 4B-3 的迁移模型没有提前改变。
+当前进度：4B-1 已把 settings 私有发布代/编辑深拷贝、来源 SHA 冲突、显式 reload、path+kind repository cache、readiness fingerprint cache、按需目录、并发 logger 和显式 request-scoped `SafetyContext` 落地。4B-2 已按独立提交瘦身 Liquid、Charge、Safe Stack、Unload，并保留原版事务、首错停批与 partial 报告。上述结论来自隔离/静态 harness 与全量编译；没有启动 Caves of Qud，不能据此标记 gameplay `verified`。4B-3 的迁移模型尚未改变。
 
 ## 3. 不可妥协的设计约束
 
@@ -413,7 +413,7 @@ Qud Autopilot 的总体方向可以保留：运行时主要通过 Harmony、外�
 
 - 审计起点的液体移动通常先 `Split(amount)`，再对目标执行 `MixWith(...)`。
 - 审计起点在 split 成功后若 mix 或后续上下文操作抛出异常，回滚是 best effort，并会吞掉部分恢复异常。
-- 审计起点没有统一验证源和目标在失败前后的总 volume/composition 守恒；Batch 4 已加入 snapshot、postcondition、rollback 与 process lock。
+- 审计起点没有统一验证源和目标在失败前后的总 volume/composition 守恒；Batch 4 当时加入 snapshot、postcondition、rollback 与 process lock，后由 4B-2 改为必要结果观察和 partial 报告。
 
 风险：
 
@@ -424,7 +424,7 @@ Batch 0A 历史策略与 Batch 4 当前实施：
 
 - Batch 0A 在完整事务落地前执行第 5.1 节的安全封锁；Batch 4 已取代固定封锁。
 - 本体 API 调查没有找到比 `LiquidVolume.MixWith` 更完整的受控容器间 transfer 入口。
-- Batch 4 已抽出显式故障注入 adapter，并实现 snapshot、postcondition、字段恢复和 rollback-failure process lock；这些是当前源码事实，但不再是未来验收合同。
+- Batch 4 曾抽出显式故障注入 adapter，并实现 snapshot、postcondition、字段恢复和 rollback-failure process lock；4B-2 已删除这些机制，它们只保留为历史审计事实。
 - 2026-07-12 维护性复审确认，字段恢复无法撤销已发送的事件或第三方状态，反而可造成 observer 与最终对象状态不一致；Batch 4B 将用原版风险等价语义取代它。
 - 稀有、反应型、未知和 mod-provided liquid 不属于产品范围：代码只允许 `water`、`blood`、`oil`、`honey`、`cider`、`acid` 六个常见 ID；其他 ID 不建组、不预览 transfer、不进入事务，配置中的 `other` 不能放宽该边界。
 - 调用方不预先 `Split`；每笔执行只调用一次原版 `MixWith(... Amount, UseTempSplit:false)`，并在 veto 后、Mix 前再次重验证。
@@ -656,6 +656,8 @@ QudAutopilot/state/<GameID>/...
 - Safe Stack 删除多轮 O(n²) grouping/目标扫描，保留每次原版 `CheckStack()` 后的守恒异常停批。
 - Unload 删除不可回滚的精确 blueprint/unit 基线，逐项调用原版 ammo/cell 事务。
 - Batch 4A 保留其逐项部分提交核心；preview 可直接接受原版确定性 `RepairCost/RustedRepairCost` cache，不复制原版生成算法。
+
+实施结果：Batch 4B-2 已完成上述 Charge、Safe Stack、Unload 与 liquid wrapper 前向瘦身；生产事务代码净减少约 700 行。Charge 33/33、Liquid/Tidy 37/37、Safe Stack/Unload 34/34，真实 gameplay 仍待永久矩阵。
 
 ## 8. 功能专项方案
 
@@ -947,7 +949,7 @@ Rest 语义：
 - 液体仅处理 common allowlist，并使用带守恒验证和进程锁的受限原版 MixWith 事务。
 - 所有执行路径在 preview 后重新验证。
 
-历史静态完成条件：Charge/Safe Stack/ammo unload 不扩大原版风险并按最终状态结算；cell unload 只承诺原版 removal 子事务语义；当前 liquid 实现以 snapshot/rollback/process-lock 处理失败。这些 40/40 静态断言仍是当时实现证据，但不是 Batch 4B 必须保留内部形状的契约。Gameplay `verified` 仍取决于四个永久回归 ID。
+历史静态完成条件：Batch 4 当时要求 Charge/Safe Stack/ammo unload 不扩大原版风险并按最终状态结算；cell unload 只承诺原版 removal 子事务语义；当时 liquid 以 snapshot/rollback/process-lock 处理失败。这些 40/40 静态断言仍是历史证据；当前实现已由 Batch 4B-2 的原版风险等价语义取代。Gameplay `verified` 仍取决于四个永久回归 ID。
 
 ### Batch 4A：交易入口与商人批量服务
 
@@ -965,11 +967,11 @@ Rest 语义：
 
 ### Batch 4B：维护性校正与原版风险等价简化
 
-- 状态：4B-0/4B-1 `implemented`；4B-2/4B-3 待实施。P0-11 已消除，settings/request hot-path 隔离验证通过；真实游戏仍待验证。
+- 状态：4B-0/4B-1/4B-2 `implemented`；4B-3 待实施。P0-11、settings/request hot path 与事务包装瘦身已通过隔离/静态验证；真实游戏仍待验证。
 - 回滚锚点：`9e65136`；不整体 revert 或重写旧历史。
 - 4B-0：已修复 fresh-install 模板指纹与 primary/LKG/备份清理成功语义；隔离 harness 50/50，全 Scripts 编译 0 warning。
 - 4B-1：已缓存 settings/migration readiness/core directory initialization；专用目录按需创建，并发 logger 可重入地串行写入；每个同步 request 只取同代 settings/rules 和一份显式 SafetyContext，安全模式最多扫描一次 hostile；隔离/静态 harness 66/66。
-- 4B-2：删除 liquid 字段 rollback/process-lock；瘦身 Charge/Safe Stack/Unload，恢复手动 Charge 与 Unload 的真正逐项批量语义。
+- 4B-2：已删除 liquid 字段 rollback/process-lock；已瘦身 Charge/Safe Stack/Unload，恢复手动 Charge 与 Unload 的真正逐项批量语义。三组 harness 共 104/104。
 - 4B-3：将全局迁移改为逐文件幂等，压缩 settings schema migration，删除无效 Legacy Options gate。
 - 四个子门必须独立 review/测试/提交；完整边界见 `Docs/MaintainabilityAudit.zh-CN.md`。
 

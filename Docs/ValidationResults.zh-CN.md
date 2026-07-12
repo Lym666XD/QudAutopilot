@@ -144,7 +144,7 @@ Crash 边界：正常 TOCTOU 路径已使用确认指纹、immutable snapshot �
 
 未验证：当前没有启动 Caves of Qud。墙/门/绕路/飞行/`PathAsBurrower`、真实 vanilla 和其他 mod veto、敌人或用户中断、能量 trace、运行中关闭总开关，以及 100 目标 pathfinding 计数均保持 `not verified`。
 
-## Batch 4
+## Batch 4（历史实现，事务细节已由 4B-2 取代）
 
 状态：实现、全量静态编译和 40/40 IL/源码/模板断言通过；没有启动游戏，所有 runtime 事务矩阵仍是 `not verified`。
 
@@ -169,7 +169,7 @@ Crash 边界：正常 TOCTOU 路径已使用确认指纹、immutable snapshot �
 | 永久 Test Matrix 26 个唯一 ID、17 个 P0 | pass |
 | `git diff --check` | pass |
 
-未验证：真实 Replace/Unload/CheckStack/MixWith 的 veto、能量、声音、事件计数、堆叠对象身份、第三方 mod handler、异常/partial failure、liquid fault adapter 与 rollback process-lock 均需 disposable save。静态结果不得改写为 gameplay `verified`。
+当时未验证：真实 Replace/Unload/CheckStack/MixWith 的 veto、能量、声音、事件计数、堆叠对象身份、第三方 mod handler、异常/partial failure、liquid fault adapter 与 rollback process-lock。4B-2 已删除 fault adapter 与 rollback process-lock；其当前静态证据见后文，gameplay 结果仍不得由静态断言推导。
 
 ## Batch 4A
 
@@ -248,7 +248,7 @@ Batch 4 的 40/40 和 Batch 4A 的 38/38 作为历史证据保留，但 Batch 4B
 
 ## Batch 4B-1 运行时快照与 guard 去重
 
-状态：2026-07-12 实施完成；隔离 harness、全 Scripts 编译和源码形状断言通过。没有启动 Caves of Qud，不标记 gameplay `verified`；Batch 4B-2 正在按独立子提交实施，4B-3 的逐文件迁移仍未实施。
+状态：2026-07-12 实施完成；隔离 harness、全 Scripts 编译和源码形状断言通过。没有启动 Caves of Qud，不标记 gameplay `verified`。本节记录 4B-1 当时的边界；4B-2 后续已实施，4B-3 的逐文件迁移仍未实施。
 
 Settings/repository/readiness：
 
@@ -283,7 +283,7 @@ Request snapshot：
 
 编译：Caves of Qud `2.0.211.50` Managed 引用、C# 9、全部 `Scripts/*.cs`，exit 0、0 warning。`git diff --check` pass。4B-1 文件系统测试只使用 `/tmp/qud-autopilot-4b1-*` 并清理，没有读写真实 Local。真实 DataManager 生命周期、logger 并发、OngoingAction turn 边界、hostile scan trace、菜单保存冲突和坏配置修复仍需 disposable-save/性能验证。
 
-## Batch 4B-2 原版风险等价事务（实施中）
+## Batch 4B-2 原版风险等价事务
 
 Charge 子步已完成：手动 Charge 逐项处理规划候选，Auto Charge 每回合最多提交一个原版 Replace Cell action；每个候选只尝试一次，普通 stale 可跳过，请求级错误或原版 false/异常/最小 socket 结果失败会首错停批。报告保留已完成数与 `possible-partial`，不重试、不手写拆 stack/socket/cell/能量，也不再要求 blueprint、charge、Count 与 context 精确同形。
 
@@ -291,4 +291,6 @@ Liquid/Tidy 子步已完成：collection 只接受六种 common ID 且当前 reg
 
 Safe Stack 子步已完成：候选按 ordinal blueprint 线性分桶，不再调用 `SameAs` 预分组或逐 source 扫全背包；每次原版 `CheckStack` 前要求计划 bucket 仍有第二个 live safe peer。每次调用后观察 direct-inventory 总单位与 stack reduction，异常/不守恒/返回矛盾首错停批并保留原版结果；不写 Count、不销毁、不回滚。
 
-证据：Charge harness 33/33、Liquid harness 37/37、全 Scripts C# 9 warnings-as-errors 编译、Batch 4B-0 50/50 与 4B-1 66/66 回归均通过。未启动 Caves of Qud，真实对象、事件、能量、veto、其他 mod handler 和 partial failure 尚未验证。Unload 子步仍在实施；Safe Stack/Unload 的合并静态边界 harness 将随最后一个子步提交。
+Unload 子步已完成：执行前固定 ammo/cell 候选快照，逐项重验后调用完整 `UnloadMagazineAmmo` action 或 `AttemptRemoveCell` 子事务。普通 stale 跳过；false、异常、观察不可用或 live loader/socket 未清空首错停批，不同新 payload 不算卸载成功。已完成项保留并准确报告 possible-partial；无精确 blueprint/unit 基线或手写 payload transfer。
+
+证据：Charge harness 33/33、Liquid harness 37/37、Safe Stack/Unload harness 34/34，共 104/104；Batch 4B-0 50/50 与 4B-1 66/66 回归通过。全部 Scripts 使用 Caves of Qud `2.0.214.66` Managed 引用、C# 9 warnings-as-errors 编译成功，`git diff --check` pass。未启动 Caves of Qud；这些 harness 主要是源码边界断言，真实对象、事件、能量、veto、其他 mod handler、CheckStack 目标选择和 partial failure 尚未验证。

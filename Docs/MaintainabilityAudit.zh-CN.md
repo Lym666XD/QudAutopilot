@@ -4,7 +4,7 @@
 
 审计基线：`refactor/safety-hardening` @ `9e65136`
 
-审计状态：只读审计完成；Batch 4B-0/4B-1 已实施，4B-2 正在按独立子提交实施，4B-3 待实施。
+审计状态：只读审计完成；Batch 4B-0/4B-1/4B-2 已按独立子提交实施，4B-3 待实施。
 
 ## 结论
 
@@ -83,7 +83,7 @@
 
 目标语义：每个顶层 Run 只取一次 settings/safety snapshot；对象只重验有效性、持有关系和当前原版 action 的必要条件。Auto Charge 每回合仍最多一个；手动 Charge 和 Unload 可逐项处理全部候选，首错停批。Safe Stack 保留每次原版调用后的守恒异常检测，不手写回滚。
 
-实施状态：Batch 4B-1 已建立 request-scoped `AutopilotSafetyContext`。Batch 4B-2 Charge 已恢复手动逐项处理，Auto Charge 每回合一个；候选重验区分普通 stale 与请求级停止，最小 socket 观察不要求 blueprint、charge、Count 或 context 精确同形，静态 harness 33/33。Safe Stack 已删除 O(n²) `SameAs` 预分组/逐 source 全背包 target scan，改为线性 blueprint bucket；每次调用前要求计划 bucket 尚有第二个 live safe peer，最终兼容性仍交给原版 `CheckStack`，并保留逐次单位守恒、stack reduction、首错停批和 partial 报告。Unload 子步仍待提交。
+实施状态：Batch 4B-1 已建立 request-scoped `AutopilotSafetyContext`。Batch 4B-2 Charge 已恢复手动逐项处理，Auto Charge 每回合一个；候选重验区分普通 stale 与请求级停止，最小 socket 观察不要求 blueprint、charge、Count 或 context 精确同形，静态 harness 33/33。Safe Stack 已删除 O(n²) `SameAs` 预分组/逐 source 全背包 target scan，改为线性 blueprint bucket + live-peer gate，最终兼容性仍交给原版 `CheckStack`。Unload 先建立固定候选快照，再逐项调用完整 ammo action 或 cell removal 子事务；普通 stale 跳过，false/异常/非空结果首错停批并保留已完成项，不再建立精确 blueprint/unit 基线。Safe Stack/Unload 合并边界 harness 34/34；真实事件与 partial 行为待游戏内验证。
 
 ### M-07 Batch 4A 核心正确，只做局部瘦身（P2）
 
@@ -126,16 +126,18 @@ Batch 4B 是一个伞形验收名称，不得压成一个大提交。
 - Repository cache 以 path+kind 隔离有效/无效 generation；删除无区别调用方的 `ValidEmpty`。Migration readiness 以 resolved path+fingerprint 缓存，稳定有效/无效内容不重复 parse，临时 I/O 错误可重试。
 - 每个同步顶层 action 只建立一次 settings/rules/safety context；对象级 live revalidation 保留，只在真实 turn/action 边界重新扫描 hostile。
 - Core runtime/rules/state 目录按解析后的 Local root 一次初始化；logs、backup、migration、history 等专用目录在实际写入时创建。Logger 并发写串行化、session header 单次初始化；同线程递归日志才被抑制。
-- 没有改变存档类型或游戏对象事务语义；4B-2/4B-3 均未提前实施。
+- 本子批没有改变存档类型或游戏对象事务语义；4B-2 后续独立实施，4B-3 仍待实施。
 
 ### 4B-2 原版风险等价事务
 
+- 状态：`implemented`；Charge 33/33、Liquid/Tidy 37/37、Safe Stack/Unload 34/34，当前游戏程序集下全 Scripts C# 9 warnings-as-errors 编译通过。没有启动游戏，不标 gameplay `verified`。
 - 删除 liquid snapshot/field-restore/rollback/process-lock/fault adapter，保留一次原版 `MixWith` 和 partial 报告。
 - Charge 保留一次原版 Replace Cell、必要 `CanBeSlotted` 与最小 socket 后检查；删除过度精确后置条件。
 - Safe Stack 使用 blueprint bucket/简单候选遍历；保留原版 `CheckStack` 和守恒异常停批。
 - Unload 使用原版 ammo/cell 子事务逐项处理全部候选；删除不可回滚的精确 blueprint/unit 基线。
 - Auto Charge 每回合最多一个；手动 Charge/Unload 首错停批但允许前面项保留。
 - Tidy 的 Liquids 与 Safe Stack 独立报告；液体步失败不必然封锁已排除液体容器的 Safe Stack。
+- 四个生产事务子步合计净删除约 700 行；测试 harness 与文档单独增加，不把删行数作为正确性证据。
 
 ### 4B-3 逐文件幂等迁移
 
@@ -155,7 +157,6 @@ Batch 4B 是一个伞形验收名称，不得压成一个大提交。
 
 ## 建议验收顺序
 
-1. M-01/M-04 已在 Batch 4B-0 完成；M-02 与 request snapshot 已在 Batch 4B-1 完成静态/隔离验证，均没有改变游戏对象事务。
-2. 分别提交 liquid、Charge、Safe Stack、Unload 简化，不压成单一巨型 diff。
-3. 再做迁移状态机瘦身，使用复制的 Local/legacy 树做故障注入，不在原始用户文件上试验。
-4. 按 `TestPlan.zh-CN.md` 运行 settings/request snapshot、disposable-save 与卸载矩阵，再继续 Batch 5。
+1. M-01/M-04 已在 Batch 4B-0 完成；M-02/request snapshot 已在 4B-1 完成；liquid、Charge、Safe Stack、Unload 已在 4B-2 分提交完成静态验证。
+2. 下一步只做 4B-3 迁移状态机瘦身，使用复制的 Local/legacy 树做故障注入，不在原始用户文件上试验。
+3. 按 `TestPlan.zh-CN.md` 运行 settings/request snapshot、disposable-save 与卸载矩阵，再继续 Batch 5。

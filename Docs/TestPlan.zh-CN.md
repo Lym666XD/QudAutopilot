@@ -57,7 +57,7 @@
 | `pickup_topology` | 覆盖同格、合法相邻、隔墙、关闭/打开门、绕路、目标消失、超重、敌人出现和用户中断；每个回调最多一个耗能动作，退出后清理状态。 | 静态编译与动作结构断言 pass；实际 topology、energy trace、敌对/用户中断及 N=100 计数仍 `not verified`。 |
 | `charge_transaction` | 覆盖普通/堆叠 cell、损坏、锈蚀、EMP、socket 变化、`CanBeSlotted`/replace/remove veto、能量不足和异常。Auto Charge 每回合最多一个；手动 Run 可逐项处理候选，每项只提交一次原版 Replace Cell。以最小最终 socket、返回值、能量和事件 trace 结算；原版 partial 可保留，首错停批，不重试或手写修复。 | Batch 4B-2 Charge harness 33/33 pass：静态确认 stack `Count` 逐单位规划、手动逐项、Auto 每回合一个、普通 stale 跳过、请求级错误/原版 false/异常/最小结果失败首错停批，且没有手写 socket/cell/能量操作。真实对象、事件、能量和 partial trace 仍 `not verified`。 |
 | `safe_stack_transaction` | 准备普通同类堆叠、`AllowInventoryStack` veto、`SameAs` 边界、异常和第三方 mod 监听。每个 source 最多一次原版 `CheckStack`；同一 Run 只建立一次 settings/safety snapshot，不在原版扫描前多轮 O(n²) `SameAs` 扫描。每次调用后核对必要单位守恒；异常立即停批，不手写 Count 或回滚原版 partial state。 | Batch 4B-2 已静态确认线性 blueprint bucket、无手写 `SameAs` 预分组、live-peer gate、每 source 单一 `CheckStack` call site、单位守恒/stack reduction 与 possible-partial 报告；全 Scripts 编译通过。真实 veto、异常、原版目标选择与 N 组实测仍 `not verified`。 |
-| `unload_transaction` | ammo 覆盖原版 `UnloadMagazineAmmo` false/veto/异常；cell 覆盖 `AttemptRemoveCell` 的 `BeforeRemoveCell`、`CommandTakeObject`、能量和 stack。手动 Run 对快照中候选逐项提交；普通失效可跳过，原版 false/异常首错停批，已完成项保留。最终 loader/socket 结果和 cell 外层事件缺口要公开；不要求第三方 handler 后 blueprint/unit 必须与执行前精确同形。 | Batch 4 旧实现静态/IL 断言 pass；4B-1 静态确认同一同步 Run 固定 settings/rules/SafetyContext。当前一次只卸一个；4B-2 批量恢复与游戏内事件/能量/equipped/异常待验证。 |
+| `unload_transaction` | ammo 覆盖原版 `UnloadMagazineAmmo` false/veto/异常；cell 覆盖 `AttemptRemoveCell` 的 `BeforeRemoveCell`、`CommandTakeObject`、能量和 stack。手动 Run 对快照中候选逐项提交；普通失效可跳过，原版 false/异常首错停批，已完成项保留。最终 loader/socket 结果和 cell 外层事件缺口要公开；不要求第三方 handler 后 blueprint/unit 必须与执行前精确同形。 | Batch 4B-2 合并 harness 34/34 pass：静态确认固定候选快照逐项执行、stale 跳过、单一 ammo/cell 原版调用点、无手写 payload/count transfer、false/异常/槽未空首错停批及 possible-partial 报告。真实事件、能量、equipped、同物品 ammo→cell 和异常矩阵仍 `not verified`。 |
 | `journal_display_reentrancy` | 开关 important note，重复查看显示名、换 zone、清理和重建；不得递归、重复写 note 或留下无法清理记录。 | `not verified` |
 | `zone_trade_merchant_signal` | 使用 vanilla merchant、restocker、modded merchant、Mehmet、watervine farmer、同伴、玩家拥有生物和普通 Commerce 对象；只纳入可靠 merchant 正例。 | `not verified` |
 | `hostile_scope` | 分别运行 autoexplore、butcher、harvest 和其他 AutoAct；忽略远敌只在真实探索上下文生效，返回值与 hostile 引用一致。 | exploration gate、ref result 和阈值纯逻辑断言 pass；实际 AutoAct 矩阵仍 `not verified`。 |
@@ -163,9 +163,9 @@ Batch 4 的 40/40 与 Batch 4A 的 38/38 仍是对当时实现的真实历史证
 - Path/logger 覆盖 Local root 切换、core runtime/rules/state 一次初始化、logs/backup/migration/validation 按需、8 个并发 writer 共 800 行且只有一个 session header、recent buffer 上限、日志目录删除后重建和新 Local root 跟随。
 - `AutopilotSafetyContext` 纯逻辑计数确认：feature gate 和 settings 各取一次，安全模式 Run 只调用一次 hostile scan；Preview 与 settings-disabled request 不扫描。源码形状断言确认 context 没有 ambient/thread-static storage，13 个公开/turn 边界显式 capture，Tidy、Auto Charge、liquid transaction 和 Pickup 内层复用父 context。
 - Harness **66/66 pass**；Batch 4B-0 harness 仍为 50/50。全 `Scripts/*.cs` 使用 Caves of Qud `2.0.211.50` Managed 引用以 C# 9 编译 exit 0、0 warning；`git diff --check` pass。
-- 没有启动 Caves of Qud；并发 logger、真实 DataManager 路径切换、OngoingAction turn 边界和 hostile scan 次数仍需游戏内/性能 trace，不能标 gameplay `verified`。4B-2/4B-3 仍未实施。
+- 没有启动 Caves of Qud；并发 logger、真实 DataManager 路径切换、OngoingAction turn 边界和 hostile scan 次数仍需游戏内/性能 trace，不能标 gameplay `verified`。这是 4B-1 当时的证据；4B-2 后续已实施，4B-3 仍未实施。
 
-### 4.9 Batch 4B-2 原版风险等价事务证据（2026-07-12，实施中）
+### 4.9 Batch 4B-2 原版风险等价事务证据（2026-07-12）
 
 - Charge 手动 Run 遍历固定规划快照，replacement stack 的 `Count` 只作为逐候选容量；Auto Charge 显式使用 `maxVanillaActions: 1`。
 - 每个尝试仅提交一次原版 Replace Cell action。普通候选失效跳过；actor/context 错误、最终检查异常、原版 false/异常或最小 socket 结果不符会停止后续候选，不重试、不拆 stack、不写 socket、不额外耗能。
@@ -176,6 +176,10 @@ Batch 4 的 40/40 与 Batch 4A 的 38/38 仍是对当时实现的真实历史证
 - `Tools/Batch4B2LiquidHarness` **37/37 pass**。静态证据不覆盖真实 liquid handler、事件、声音或原版 partial failure，仍需 disposable save。
 - Safe Stack 使用 stable ordinal blueprint bucket，不再以 `SameAs` 做 O(n²) 预分组，也不在每个 source 前重扫整个 inventory。提交前若计划 bucket 已无第二个 live safe peer则跳过；否则最终兼容目标仍由原版 `CheckStack` 选择。
 - 每次原版调用后观察 direct-inventory unit total 与 stack reduction；异常、不守恒或返回/数量明显矛盾时首错停批并报告可能半提交，不直接写 Count、销毁对象或回滚。
+- Unload 在执行前建立 ammo/cell 候选快照，然后逐项重验并调用一次完整原版 `UnloadMagazineAmmo` action 或一次 `EnergyCellSocket.AttemptRemoveCell` 子事务。普通 stale 跳过；false、异常、观察不可用或 live loader/socket 未清空时停止剩余批次。不同新 payload 不再误判为成功。
+- Unload 不手写移动 payload、不写 loader/socket、不额外 `CheckStack`，也不要求卸载后的 blueprint/unit 与执行前精确同形；已完成项与不确定当前项通过 `possible-partial` 报告。
+- `Tools/Batch4B2StackUnloadHarness` **34/34 pass**。三组 4B-2 harness 共 **104/104**；4B-0 **50/50**、4B-1 **66/66** 回归通过。全部 `Scripts/*.cs` 使用当前 Caves of Qud `2.0.214.66` Managed 引用、C# 9、warnings-as-errors 编译 exit 0；`git diff --check` pass。
+- 没有启动 Caves of Qud。上述 harness 主要验证源码边界和调用形状，不替代真实 veto、能量、事件、声音、堆叠身份、第三方 handler、CheckStack 目标选择和 partial-failure gameplay 矩阵。
 
 ## 5. P1 永久回归矩阵
 

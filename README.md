@@ -29,7 +29,7 @@ Batch 4B-0 has removed the fresh-install release blocker found by the 2026-07-12
 
 Batch 4B-1 is implemented and passes its 66/66 isolated/static assertions: settings now publish one cached private generation with deep-copy editing, source-SHA conflict protection, and explicit reload; repository entries are isolated by path and schema kind; migration readiness, core-directory setup, and logging no longer repeat their expensive work on stable hot paths. Synchronous automation requests reuse one explicit settings/rules/safety context and perform at most one hostile scan.
 
-Batch 4B-2 is in progress. Charge passes 33/33 static assertions: manual Charge walks its planned candidates, Auto Charge remains capped at one vanilla action per turn, and false/exception/minimum-socket failures stop the batch without retry or handwritten repair. Liquid/Tidy passes 37/37: only six common vanilla liquid definitions reach preview, each transfer uses one original `MixWith`, field rollback/process lock are gone, and liquid failure no longer suppresses the independently safe stack report. Safe Stack now uses linear blueprint buckets and delegates final compatibility to one original `CheckStack` per live source while retaining unit-conservation diagnostics. Unload, gameplay validation, and Batch 4B-3 remain pending, so this branch is not release-candidate ready.
+Batch 4B-2 is implemented. Charge passes 33/33 static assertions; Liquid/Tidy passes 37/37; the combined Safe Stack/Unload boundary harness passes 34/34. Manual Charge and Unload walk fixed candidate snapshots, Auto Charge remains capped at one vanilla action per turn, liquid uses one original `MixWith` without field rollback/process lock, and Safe Stack delegates compatibility to original `CheckStack` calls while retaining conservation diagnostics. All production scripts compile against the current game assemblies with warnings treated as errors. Gameplay validation and Batch 4B-3 remain pending, so this branch is not release-candidate ready.
 
 ## Design Rule
 
@@ -85,8 +85,7 @@ Release hygiene:
 
 ## Next Work
 
-1. Finish the remaining Unload vanilla-risk-equivalent, first-error-stop substep in Batch 4B-2.
-2. Replace the global migration gate with per-file idempotent migration in Batch 4B-3 while preserving all Local, legacy, report, and backup evidence.
-3. Validate the completed master-gate, request snapshots, autoget/pickup, revised Batch 4 transactions, and Batch 4A trade helpers in disposable saves.
-4. Rebuild marker/wiki/Tidy-trigger/Auto-dig behavior under the documented product decisions.
-5. Complete disposable-save and uninstall regression matrices.
+1. Replace the global migration gate with per-file idempotent migration in Batch 4B-3 while preserving all Local, legacy, report, and backup evidence.
+2. Validate the completed master-gate, request snapshots, autoget/pickup, revised Batch 4 transactions, and Batch 4A trade helpers in disposable saves.
+3. Rebuild marker/wiki/Tidy-trigger/Auto-dig behavior under the documented product decisions.
+4. Complete disposable-save and uninstall regression matrices.

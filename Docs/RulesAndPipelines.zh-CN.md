@@ -126,7 +126,7 @@
 | 空交易入口过滤 | 玩家与非队友商人的对话交易能力 | settings v3 toggle | 只把原版 `CanTrade=true` 且商人没有任何逐项 `ValidForTrade` 物品的结果收紧为 false；异常 fail-open。 |
 | 商人批量服务 | 现代 TradeScreen；玩家可见持有树 | settings v3 toggles + 原版能力/价格 | 先 preview/总价确认，再逐项提交原版维修或充能；可部分完成。 |
 | Charge | 玩家直接背包和装备中的单件 socket 目标；replacement 来自直接背包 | `charge` | 手动 Run 逐项处理规划候选；Auto Charge 每回合最多一个原版 Replace Cell action。stack `Count` 只作为候选容量，最终按最小 socket 结果结算。 |
-| Unload | 玩家直接背包和规则明确允许的装备 | `unload` | 每次 Run 最多一个动作；ammo 走原版 inventory action，cell 走原版 `AttemptRemoveCell` 子事务。 |
+| Unload | 玩家直接背包和规则明确允许的装备 | `unload` | 固定候选快照后逐项执行；ammo 走原版 inventory action，cell 走原版 `AttemptRemoveCell` 子事务。普通 stale 跳过，首错停批。 |
 | 液体整理 | 玩家直接背包和装备 | `liquids.json` | 只为当前由原版注册的六种 common 纯液体建立 transfer；每笔一次原版 `MixWith`，失败报告 possible-partial 并首错停批，无字段回滚或进程锁。 |
 | Safe Stack | 玩家直接背包 | 无 | 每个重新验证的 source 最多一次原版 `CheckStack`；逐次核对总单位和 stack reduction。 |
 | Tidy Pack | 玩家直接背包和装备 | liquids + safe stack | 先执行受限 common-liquid 事务；随后独立运行排除所有液体对象的原版 restacking，两步分别报告。 |
@@ -157,7 +157,7 @@
 - D-07 入口过滤只运行于玩家 actor、非玩家队友的最终商人对象，并且只收紧原版已经返回 `true` 的 `CanTrade`。它尊重原版 `AllowTradeWithNoInventoryEvent`，否则逐件调用 Trade 模式下的 `TradeUI.ValidForTrade`；探测不调用会建立选择或标记 `Seen` 的列表 API。任何未知异常均 fail-open，保留原版结果。Workshop `3395418832` 启用时整条过滤让步。
 - D-08 只向现代 TradeScreen 添加 `Repair all` / `Recharge all` UI 入口，不 patch 单件物品菜单。遍历范围是玩家可见持有树：直接背包、装备和嵌套可见容器；引用去重，并有深度/对象数上限。隐藏 inventory、自然/默认身体对象、已植入义体及执行时不再由玩家持有的对象不进入提交。
 - 稀有液体从 D-08 的代码候选域完全排除：只做排除判定，不进入可服务对象、可充能部件枚举、估价、收费或转换。批量服务不复用可由配置扩大的液体列表，也不会以未知液体作“最佳努力”处理。
-- Preview 固定候选数和估算总价；若 `confirmBulkVendorServicesPrice=true`，执行前进行一次总价确认。维修 preview 用原版确定性规则的无缓存等价计算，避免只查看就写入原版 `RepairCost` cache。Run 对每项重验当前商人、持有关系、能力、对象状态和原版价格，然后沿用原版相同的支付、堆叠、充能和维修事件链顺序提交。它不承诺整批回滚：余额不足在下一项付款前停，异常首错停批，并报告 completed/skipped/failed、实际费用和 possible-partial 状态。
+- Preview 固定候选数和估算总价；若 `confirmBulkVendorServicesPrice=true`，执行前进行一次总价确认。维修 preview/execution 直接调用原版 `IsRepairableBy` 并接受其 vanilla repair-cost cache。Run 对每项重验当前商人、持有关系、能力、对象状态和原版价格，然后沿用原版相同的支付、堆叠、充能和维修事件链顺序提交。它不承诺整批回滚：余额不足在下一项付款前停，异常首错停批，并报告 completed/skipped/failed、实际费用和 possible-partial 状态。
 - Workshop `3424547553` 的同类批量服务启用时，D-08 UI 入口让步，避免重复按钮和双重执行。D-07/D-08 都只写运行时 UI/判定和原版交易结果，不向存档挂 Qud Autopilot 自定义对象。
 - D-07/D-08 源码实现已完成；交易对话、价格、余额不足、异常、嵌套容器、UI refresh 与 Workshop 共存矩阵仍待游戏内验证。
 
@@ -184,6 +184,7 @@
 - 原版 Replace Cell 可能在新 cell 安装失败时已经拆下旧 cell；Qud Autopilot 不尝试手写逆事务。详细上游报告见 `UpstreamEnergyCellReplacementBugReport.md`。
 - Ammo unload 使用完整 `InventoryActionEvent.Check(..., "UnloadMagazineAmmo")`。
 - Cell unload 的无 UI API 只有原版 `EnergyCellSocket.AttemptRemoveCell` 子事务。它保留 `BeforeRemoveCell`、`CommandTakeObject`、原版能量和 cell stack 链，但不发送 Replace Cell 外层的 `BeforeReplaceCell`、`CellChangedEvent`、`AfterInventoryActionEvent`/owner-after 事件。依赖这些外层事件的 mod 需要纳入兼容测试。
+- 手动 Unload 一次遍历规划快照；候选在 action 前重新验证。普通 stale 只跳过，原版 false/异常或 action 后 loader/socket 未清空会停止后续候选。此前完成的原版结果不回滚，报告标明可能半提交。
 
 ## 模拟和测试
 

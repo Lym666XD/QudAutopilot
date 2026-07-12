@@ -42,7 +42,7 @@
 | 自动拾取 | `implemented`，Batch 3 静态验证通过 | Autoget 服从 fresh vanilla capability veto；附近/区域拾取已单步化并限制 topology/path budget。墙门、能量与中断仍待游戏内验证；铜线特例已退役。 |
 | 自动拆解 | `implemented`，需要继续实测 | 手动预览/执行、最高 bit tier、玩家制作物保护、scrap key 归一保留；pickup 后同步批量触发因动作预算暂时 `safe-paused`。 |
 | 自动交易/商人服务 | `implemented`，Batch 4A 静态验证通过、游戏内待验证 | Trade UI 选择卖出/买入、Zone Trade 安全浏览且不自动确认 `Offer`；可选空交易入口过滤与现代 TradeScreen 批量维修/充能默认关闭，按原版链逐项提交。 |
-| 装备维护 | `implemented`；4B-2 Charge 完成，Unload 待提交 | reload 保留；Charge 手动逐项、Auto 每回合一个，采用最小 socket 观察和首错停批。Unload 同样复用一份 settings/rules/SafetyContext，其单对象退缩与精确 postcondition 仍待 4B-2 子步。 |
+| 装备维护 | `implemented`；4B-2 Charge/Unload 完成，游戏内待验证 | reload 保留；Charge 手动逐项、Auto 每回合一个，采用最小 socket 观察和首错停批。Unload 固定候选快照后逐项调用原版 ammo/cell 事务，普通 stale 跳过，失败保留此前结果并报告 partial。 |
 | 液体/Tidy Pack | `implemented`；4B-2 Liquid/Tidy 完成，游戏内待验证 | 只处理当前由原版注册的六种 common 纯液体；每笔一次 `MixWith`，无字段 rollback/process lock，失败首错停批。Safe Stack 排除所有液体对象并独立报告。手动按钮保留，zone/rest 调度待 Batch 8。 |
 | 本地信息/Wiki | `implemented`，披露边界待 Batch 6 | item action 已避免新增持久属性；未鉴定三层防剧透尚未完成。 |
 | Importance markers | `implemented`，信号矩阵待 Batch 5 | 显示路径已受总开关控制；merchant/quest/trainer/restocks 语义仍需重建。 |
@@ -54,7 +54,7 @@
 
 ## 近期开发顺序
 
-1. Batch 4B-2/4B-3：分提交瘦身 liquid/Charge/Safe Stack/Unload，再将全局迁移改为逐文件幂等；不删除 Local/legacy/backup 证据。
+1. Batch 4B-3：在已完成 4B-2 事务瘦身后，将全局迁移改为逐文件幂等；不删除 Local/legacy/backup 证据。
 
 2. 在 disposable save 验证 Batch 3、4B-1 request snapshot、修订后 Batch 4/4A，然后推进 Batch 5–6 的 marker、Wiki 与 Psychometry 边界。
 

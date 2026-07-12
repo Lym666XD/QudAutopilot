@@ -33,7 +33,7 @@
 | Batch 3 Pickup / Autoget | `implemented`；静态编译/断言通过，游戏内待验证 | Autoget 只在玩家 `AutoexploreObjectEvent` 偏好层增减 `Autoget`，每次重新服从 `CanAutoget`；Nearby/Zone Pickup 改为单步 `OngoingAction`，拓扑、路径预算、退出清理和 carry-limit 均 fail closed。 |
 | Batch 4 库存事务 | `implemented`；全量编译与 40/40 静态/IL 断言通过，游戏内待验证 | Charge 每次只提交一个原版 Replace Cell 并按最终 socket 结算；Safe Stack 调用原版 `CheckStack`；ammo unload 调用完整原版 inventory action，cell unload 调用原版 `AttemptRemoveCell` 子事务；液体只接受六种 common ID，并以单次原版 `MixWith`、守恒核验、回滚和进程锁执行。 |
 | Batch 4A 交易入口/商人批量服务 | `implemented`；全量编译与 38/38 静态/反射断言通过，游戏内待验证 | D-07 默认关闭地隐藏无有效条目的交易选项且不调用 `Seen()`；D-08 默认关闭地为现代 TradeScreen 提供玩家物品的批量维修/充能。逐项提交、允许部分完成，不依赖 Workshop 库；settings v3 严格迁移与两项 Workshop 让步已接入。 |
-| Batch 4B 维护性/原版风险等价简化 | 4B-0/4B-1 `implemented`；4B-2 `in progress`；4B-3 待实施 | Fresh-install/request snapshot 与 vendor preview 已收口。Charge 33/33；Liquid/Tidy 37/37；Safe Stack 已改为线性 blueprint bucket + live-peer gate，每个 source 最多一次原版 `CheckStack`，保留单位守恒与 partial 报告。Unload 子步仍待提交，尚未启动 gameplay。 |
+| Batch 4B 维护性/原版风险等价简化 | 4B-0/4B-1/4B-2 `implemented`；4B-3 待实施 | Fresh-install/request snapshot、vendor preview 与四条事务路径已收口。Charge 33/33、Liquid/Tidy 37/37、Safe Stack/Unload 34/34；全 Scripts 对当前游戏程序集 warnings-as-errors 编译通过。未启动 gameplay，4B-3 逐文件迁移仍待实施。 |
 | Batch 5 Markers / Zone Trade | 待实施 | 移除 display/note 递归，采用可靠 merchant、trainer、ritual 和 quest 信号。 |
 | Batch 6 Wiki / Psychometry | 待实施 | 实现未鉴定信息 toggle，恢复完整原版能力 gate。 |
 | Batch 7 日志与性能 | 待实施 | 精确 watervine/blocked-path 降噪；拆分开关并加入缓存/节流。 |
@@ -50,6 +50,7 @@
 - 发布规则模板污染已在 Batch 1 清理；当前 Local 仍保留原有 10 条个人规则，fresh-install 游戏内行为待验证。
 - liquids 发布模板指纹漂移 P0 已由 Batch 4B-0 修复，并以 50/50 隔离断言覆盖无/损坏 marker、有效 Local target、用户修改/损坏 legacy、stale fingerprint 拒绝与幂等重跑；真实游戏启动仍待验证。
 - Batch 4B-1 已消除稳定 settings/readiness generation 的重复解析和逐条日志的全目录初始化；同步 request 复用同代 settings/rules 与显式 `SafetyContext`，安全模式下每个 request 最多一次 hostile scan。隔离 harness 66/66 与全量静态编译通过，但路径切换、并发写日志和动作边界仍未在真实游戏中验证。
+- Batch 4B-2 已删除液体字段 rollback/process lock 与事务 fault adapter；Charge/Unload 恢复手动逐项语义，Safe Stack 删除 O(n²) `SameAs` 预分组。三组新 harness 共 104/104，通过全量编译；真实 veto、事件、能量、堆叠身份和 partial failure 仍需 disposable-save 回归。
 - Autoget/Pickup 的静态修复已进入 Batch 3；门、墙、飞行、其他 mod veto、敌人/用户中断和能量 trace 仍需 disposable-save 回归。自动换电池、Safe Stack、Unload 和 common-liquid transfer 已在 Batch 4 恢复执行，但原版事件、能量、veto、partial failure 与液体故障注入仍需游戏内回归。
 - CommandEvent、总开关和 hostile patch 已完成静态收口，但尚未用 vanilla baseline 做游戏内验证。
 - display marker / journal note 存在递归路径。
@@ -93,6 +94,6 @@
 
 ## 下一验收门
 
-1. 按 4B-2 至 4B-3 独立提交原版风险等价事务和逐文件幂等迁移；每个子提交都不得删除 Local/legacy/backup 证据。
+1. 实施 4B-3 逐文件幂等迁移；不得删除 Local/legacy/backup 证据。
 2. 随后在受控存档执行 `settings_single_source`、`charge_transaction`、`safe_stack_transaction`、`unload_transaction`、`liquid_transaction`、`trade_prompt_availability` 与 `bulk_vendor_services`，记录 request scan 次数、原版 partial-failure、cell-removal 子事务边界和现代 TradeScreen 可达性。
 3. 任何游戏内验证前先检查现有 Caves of Qud 进程，并明确 disposable save、其他 mod 集合和回滚边界。

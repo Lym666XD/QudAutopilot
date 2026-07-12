@@ -161,7 +161,7 @@ Batch 4A 的上述源码路径已实现，但价格、余额不足、异常中�
 - `Run charge maintenance once` 会按一次规划逐项提交；后台 Auto Charge 仍每回合最多一个原版 Replace Cell action。mod 不预拆 cell stack、不直接写 socket，也不额外消耗能量；最终 socket 必须装入有效、兼容且不是旧 cell 的 replacement 才计为完成。
 - 原版本体的 replacement 不是强原子事务：极端 veto/异常可能已经拆下旧 cell 却没有装入新 cell。遇到这种情况，Qud Autopilot 会停止并写明最终状态，不自动重试或手写复原。
 - 低电量阈值和“更换后至少增加多少百分点”可在 Equipment maintenance 菜单设置，范围 0–100%。
-- `Unload all` 只处理规则允许的 ammo/cell，默认跳过装备；为遵守一次一动作，每次点击最多卸载一个 ammo stack 或一个 cell，需要时可再次运行。
+- `Unload all` 只处理规则允许的 ammo/cell，默认跳过装备；一次点击会按开始时的候选快照逐项卸载。普通陈旧项跳过；原版 false、异常或卸载后槽位仍非空会停止剩余批次，并保留、报告此前已完成项。
 - Ammo 走完整原版 unload action。Cell 使用原版无 UI remove 子事务，保留 remove veto、原版能量和堆叠；但不会发送 Replace Cell 菜单外层的 cell-changed/after-inventory-action 事件，依赖这些事件的其他 mod 仍需兼容测试。
 
 ### Tidy Pack
@@ -174,9 +174,9 @@ Batch 4A 的上述源码路径已实现，但价格、余额不足、异常中�
 
 液体 preview 仍可使用，并会标明仅预览/仅目标的容器。Safe Stack 会跳过 data disk、未识别 artifact、液体容器、普通容器、有 cell 的物品；它不直接改 stack Count。
 
-上述 Batch 4 路径已通过编译和 40/40 静态/IL 断言，但尚未在游戏内完成 veto、事件、能量、原版 partial-failure 与 liquid fault-injection 矩阵；当前状态是 `implemented`，不是 gameplay `verified`。
+当前 4B-2 路径已通过 Charge 33/33、Liquid/Tidy 37/37、Safe Stack/Unload 34/34 静态边界断言及全量编译，但尚未在游戏内完成 veto、事件、能量和原版 partial-failure 矩阵；状态是 `implemented`，不是 gameplay `verified`。
 
-Batch 4B-2 已删除 liquid 字段级 rollback/process-lock，并完成 Charge 逐项语义；Safe Stack/Unload 的剩余瘦身状态见 `Docs/MaintainabilityAudit.zh-CN.md`。
+Batch 4B-2 已删除 liquid 字段级 rollback/process-lock，并完成 Charge、Safe Stack、Unload 的原版风险等价逐项语义；真实游戏事件与半提交矩阵仍待验证，详见 `Docs/MaintainabilityAudit.zh-CN.md`。
 
 旧的 `Auto tidy after Qud Autopilot pickup` 已退役。手动按钮保留，默认关闭的 `Auto tidy after zone change or rest` toggle 从 v2 起存在、现由 settings v3 保留；Batch 8 的 zone/rest 事件调度尚未实现，因此当前不会自动触发，也不会误用旧 pickup 值开启它。
 
