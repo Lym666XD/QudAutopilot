@@ -39,9 +39,10 @@ namespace QudAutopilot
 
                 AutopilotChargeReport report = AutopilotCharge.Run(
                     context,
-                    missingOrEmptyOnly: !autoMaintenance);
+                    missingOrEmptyOnly: !autoMaintenance,
+                    maxVanillaActions: 1);
 
-                if (report.ReplacementsDone <= 0)
+                if (report.ReplacementsDone <= 0 && !report.ReplacementAttempted)
                 {
                     return;
                 }

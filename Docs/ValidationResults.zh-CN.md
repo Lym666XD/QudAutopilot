@@ -248,7 +248,7 @@ Batch 4 的 40/40 和 Batch 4A 的 38/38 作为历史证据保留，但 Batch 4B
 
 ## Batch 4B-1 运行时快照与 guard 去重
 
-状态：2026-07-12 实施完成；隔离 harness、全 Scripts 编译和源码形状断言通过。没有启动 Caves of Qud，不标记 gameplay `verified`；Batch 4B-2 的事务瘦身和 4B-3 的逐文件迁移仍未实施。
+状态：2026-07-12 实施完成；隔离 harness、全 Scripts 编译和源码形状断言通过。没有启动 Caves of Qud，不标记 gameplay `verified`；Batch 4B-2 正在按独立子提交实施，4B-3 的逐文件迁移仍未实施。
 
 Settings/repository/readiness：
 
@@ -282,3 +282,9 @@ Request snapshot：
 | Batch 4B-0 回归 | **50/50 pass** |
 
 编译：Caves of Qud `2.0.211.50` Managed 引用、C# 9、全部 `Scripts/*.cs`，exit 0、0 warning。`git diff --check` pass。4B-1 文件系统测试只使用 `/tmp/qud-autopilot-4b1-*` 并清理，没有读写真实 Local。真实 DataManager 生命周期、logger 并发、OngoingAction turn 边界、hostile scan trace、菜单保存冲突和坏配置修复仍需 disposable-save/性能验证。
+
+## Batch 4B-2 原版风险等价事务（实施中）
+
+Charge 子步已完成：手动 Charge 逐项处理规划候选，Auto Charge 每回合最多提交一个原版 Replace Cell action；每个候选只尝试一次，普通 stale 可跳过，请求级错误或原版 false/异常/最小 socket 结果失败会首错停批。报告保留已完成数与 `possible-partial`，不重试、不手写拆 stack/socket/cell/能量，也不再要求 blueprint、charge、Count 与 context 精确同形。
+
+证据：`Tools/Batch4B2ChargeHarness` 33/33 pass；全 Scripts C# 9 warnings-as-errors 编译通过；Batch 4B-0 50/50 与 4B-1 66/66 回归通过。未启动 Caves of Qud，真实对象、事件、能量、veto、其他 mod handler 和 partial failure 尚未验证。Liquid、Safe Stack 与 Unload 子步仍在实施。

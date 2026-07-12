@@ -27,7 +27,9 @@ Batch 4A trade-entry and bulk-vendor-service paths compile cleanly and pass 38/3
 
 Batch 4B-0 has removed the fresh-install release blocker found by the 2026-07-12 maintainability audit: the current `liquids.json` packaged fingerprint now matches the shipped asset, and post-commit LKG/backup cleanup failures no longer misreport an already committed primary write as failed. Its isolated migration/write harness passes 50/50 assertions.
 
-Batch 4B-1 is implemented and passes its 66/66 isolated/static assertions: settings now publish one cached private generation with deep-copy editing, source-SHA conflict protection, and explicit reload; repository entries are isolated by path and schema kind; migration readiness, core-directory setup, and logging no longer repeat their expensive work on stable hot paths. Synchronous automation requests reuse one explicit settings/rules/safety context and perform at most one hostile scan. Gameplay validation, Batch 4B-2, and Batch 4B-3 are still pending, so this branch is not release-candidate ready.
+Batch 4B-1 is implemented and passes its 66/66 isolated/static assertions: settings now publish one cached private generation with deep-copy editing, source-SHA conflict protection, and explicit reload; repository entries are isolated by path and schema kind; migration readiness, core-directory setup, and logging no longer repeat their expensive work on stable hot paths. Synchronous automation requests reuse one explicit settings/rules/safety context and perform at most one hostile scan.
+
+Batch 4B-2 is in progress. Its Charge substep passes 33/33 static assertions: manual Charge now walks its planned candidates, Auto Charge remains capped at one vanilla action per turn, and false/exception/minimum-socket failures stop the batch without retry or handwritten repair. Liquid, Safe Stack, Unload, gameplay validation, and Batch 4B-3 remain pending, so this branch is not release-candidate ready.
 
 ## Design Rule
 
@@ -83,7 +85,7 @@ Release hygiene:
 
 ## Next Work
 
-1. Simplify liquid/charge/stack/unload wrappers to vanilla-risk-equivalent, first-error-stop behavior in separate Batch 4B-2 commits.
+1. Finish the remaining liquid/stack/unload vanilla-risk-equivalent, first-error-stop substeps in Batch 4B-2.
 2. Replace the global migration gate with per-file idempotent migration in Batch 4B-3 while preserving all Local, legacy, report, and backup evidence.
 3. Validate the completed master-gate, request snapshots, autoget/pickup, revised Batch 4 transactions, and Batch 4A trade helpers in disposable saves.
 4. Rebuild marker/wiki/Tidy-trigger/Auto-dig behavior under the documented product decisions.

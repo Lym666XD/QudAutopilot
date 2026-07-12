@@ -4,7 +4,7 @@
 
 审计基线：`refactor/safety-hardening` @ `9e65136`
 
-审计状态：只读审计完成；Batch 4B-0/4B-1 已实施，4B-2/4B-3 待实施。
+审计状态：只读审计完成；Batch 4B-0/4B-1 已实施，4B-2 正在按独立子提交实施，4B-3 待实施。
 
 ## 结论
 
@@ -83,7 +83,7 @@
 
 目标语义：每个顶层 Run 只取一次 settings/safety snapshot；对象只重验有效性、持有关系和当前原版 action 的必要条件。Auto Charge 每回合仍最多一个；手动 Charge 和 Unload 可逐项处理全部候选，首错停批。Safe Stack 保留每次原版调用后的守恒异常检测，不手写回滚。
 
-实施状态：Batch 4B-1 已为 Auto Charge、Charge、Unload、Safe Stack、Tidy、Liquids 与 Disassemble 建立显式 request-scoped `AutopilotSafetyContext`，同步 request 复用同代 settings，并把安全模式的 hostile scan 收敛为一次；Autoget/Pickup 与 inventory advisor/blueprint simulation 也在各自 request 中固定同代 settings/rules。逐项批量恢复、候选算法和 postcondition 瘦身仍属于 4B-2。
+实施状态：Batch 4B-1 已为 Auto Charge、Charge、Unload、Safe Stack、Tidy、Liquids 与 Disassemble 建立显式 request-scoped `AutopilotSafetyContext`，同步 request 复用同代 settings，并把安全模式的 hostile scan 收敛为一次；Autoget/Pickup 与 inventory advisor/blueprint simulation 也在各自 request 中固定同代 settings/rules。Batch 4B-2 的 Charge 子步已恢复手动逐项处理，Auto Charge 明确限制每回合一个原版 action；候选重验区分普通 stale 与请求级停止，最小 socket 观察不再要求 blueprint、charge、Count 或 context 精确同形。独立静态 harness 33/33 通过；Safe Stack 与 Unload 子步仍待提交。
 
 ### M-07 Batch 4A 核心正确，只做局部瘦身（P2）
 

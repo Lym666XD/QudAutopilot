@@ -24,6 +24,7 @@ namespace QudAutopilot
         public bool ExecutionRequested;
         public bool Executed;
         public bool ReplacementAttempted;
+        public bool PossiblePartial;
         public bool MissingOrEmptyOnly;
         public bool Blocked;
         public string BlockReason;
@@ -34,6 +35,7 @@ namespace QudAutopilot
         public int CellsScanned;
         public int TargetsNeedingCell;
         public int ReplacementsPlanned;
+        public int ReplacementAttempts;
         public int ReplacementsDone;
         public readonly List<AutopilotChargeCandidate> Candidates = new List<AutopilotChargeCandidate>();
         public readonly List<string> Skips = new List<string>();
@@ -44,7 +46,14 @@ namespace QudAutopilot
             {
                 if (Blocked)
                 {
-                    return "blocked: " + BlockReason;
+                    if (ReplacementAttempts == 0 && ReplacementsDone == 0 && !PossiblePartial)
+                    {
+                        return "blocked: " + BlockReason;
+                    }
+                    return "stopped after " + ReplacementAttempts + " vanilla Replace Cell action(s), "
+                        + ReplacementsDone + " completed"
+                        + (PossiblePartial ? "; possible-partial" : string.Empty)
+                        + ": " + BlockReason;
                 }
                 if (Executed)
                 {
@@ -66,6 +75,8 @@ namespace QudAutopilot
             builder.AppendLine("Risk model: " + AutopilotCharge.ExecutionRiskModel);
             builder.AppendLine("Execution requested: " + ExecutionRequested);
             builder.AppendLine("Vanilla replacement attempted: " + ReplacementAttempted);
+            builder.AppendLine("Vanilla replacement actions submitted: " + ReplacementAttempts);
+            builder.AppendLine("Possible partial result: " + PossiblePartial);
             builder.AppendLine("Execution performed: " + Executed);
             builder.AppendLine("Missing/empty only: " + MissingOrEmptyOnly);
             builder.AppendLine("Rules loaded: " + RulesLoaded);
@@ -141,7 +152,7 @@ namespace QudAutopilot
 
     internal static class AutopilotCharge
     {
-        internal const string ExecutionRiskModel = "vanilla-risk-equivalent: replacement is delegated once to the original Replace Cell inventory action; native partial failure is reported and never repaired or retried by the mod";
+        internal const string ExecutionRiskModel = "vanilla-risk-equivalent: each replacement is delegated exactly once to the original Replace Cell inventory action; native partial failure is reported and never repaired or retried by the mod";
 
         private sealed class ChargeRules
         {
@@ -178,9 +189,10 @@ namespace QudAutopilot
 
         internal static AutopilotChargeReport Run(
             AutopilotSafetyContext context,
-            bool missingOrEmptyOnly)
+            bool missingOrEmptyOnly,
+            int maxVanillaActions = int.MaxValue)
         {
-            return BuildReportNoThrow(context, missingOrEmptyOnly);
+            return BuildReportNoThrow(context, missingOrEmptyOnly, maxVanillaActions);
         }
 
         private static AutopilotChargeReport BuildReportNoThrow(GameObject actor, bool execute, bool missingOrEmptyOnly)
@@ -190,16 +202,18 @@ namespace QudAutopilot
                     actor,
                     AutopilotFeature.GameplayCommand,
                     execute),
-                missingOrEmptyOnly);
+                missingOrEmptyOnly,
+                int.MaxValue);
         }
 
         private static AutopilotChargeReport BuildReportNoThrow(
             AutopilotSafetyContext context,
-            bool missingOrEmptyOnly)
+            bool missingOrEmptyOnly,
+            int maxVanillaActions)
         {
             try
             {
-                return BuildReport(context, missingOrEmptyOnly);
+                return BuildReport(context, missingOrEmptyOnly, maxVanillaActions);
             }
             catch (Exception exception)
             {
@@ -217,7 +231,8 @@ namespace QudAutopilot
 
         private static AutopilotChargeReport BuildReport(
             AutopilotSafetyContext context,
-            bool missingOrEmptyOnly)
+            bool missingOrEmptyOnly,
+            int maxVanillaActions)
         {
             bool execute = context != null && context.Execute;
             GameObject actor = context == null ? null : context.Actor;
@@ -337,11 +352,27 @@ namespace QudAutopilot
                 return report;
             }
 
-            if (report.Candidates.Count > 0)
+            if (maxVanillaActions < 0)
             {
-                ExecuteFirstReplacement(context, report, report.Candidates[0], rules, missingOrEmptyOnly);
+                maxVanillaActions = 0;
             }
-            report.Executed = report.ReplacementsDone == 1;
+
+            for (int i = 0;
+                i < report.Candidates.Count && report.ReplacementAttempts < maxVanillaActions;
+                i++)
+            {
+                ReplacementOutcome outcome = TryExecuteReplacement(
+                    context,
+                    report,
+                    report.Candidates[i],
+                    rules,
+                    missingOrEmptyOnly);
+                if (outcome == ReplacementOutcome.Stop)
+                {
+                    break;
+                }
+            }
+            report.Executed = report.ReplacementsDone > 0;
 
             return report;
         }
@@ -424,7 +455,7 @@ namespace QudAutopilot
             }
             if (item.Count != 1)
             {
-                reason = "stacked target is not safe for an atomic replacement";
+                reason = "stacked target does not have one independent socket state per unit";
                 return false;
             }
             if (!IsUnderstood(item))
@@ -465,7 +496,7 @@ namespace QudAutopilot
                 }
                 if (current.Count != 1)
                 {
-                    reason = "stacked current cell";
+                    reason = "socket contains a stacked current cell";
                     return false;
                 }
                 if (!IsUnderstood(current))
@@ -604,7 +635,12 @@ namespace QudAutopilot
         }
 
 
-        private static bool CanBeSlotted(GameObject target, EnergyCellSocket socket, GameObject cell, out string reason)
+        private static bool CanBeSlotted(
+            GameObject target,
+            EnergyCellSocket socket,
+            GameObject cell,
+            out string reason,
+            bool throwOnInspectionFailure = false)
         {
             reason = string.Empty;
             try
@@ -629,6 +665,12 @@ namespace QudAutopilot
             }
             catch (Exception exception)
             {
+                if (throwOnInspectionFailure)
+                {
+                    throw new InvalidOperationException(
+                        "CanBeSlotted inspection threw during final execution revalidation.",
+                        exception);
+                }
                 reason = "CanBeSlotted check failed closed: " + exception.Message;
                 return false;
             }
@@ -716,7 +758,21 @@ namespace QudAutopilot
             }
         }
 
-        private static void ExecuteFirstReplacement(
+        private enum ReplacementOutcome
+        {
+            Skipped,
+            Completed,
+            Stop
+        }
+
+        private enum RevalidationOutcome
+        {
+            Ready,
+            Skipped,
+            Stop
+        }
+
+        private static ReplacementOutcome TryExecuteReplacement(
             AutopilotSafetyContext context,
             AutopilotChargeReport report,
             AutopilotChargeCandidate candidate,
@@ -726,19 +782,45 @@ namespace QudAutopilot
             GameObject actor = context.Actor;
             EnergyCellSocket socket;
             string revalidationReason;
-            if (!TryRevalidateCandidate(context, candidate, rules, missingOrEmptyOnly, out socket, out revalidationReason))
+            try
+            {
+                RevalidationOutcome revalidation = TryRevalidateCandidate(
+                    context,
+                    candidate,
+                    rules,
+                    missingOrEmptyOnly,
+                    out socket,
+                    out revalidationReason);
+                if (revalidation == RevalidationOutcome.Stop)
+                {
+                    StopReplacement(
+                        report,
+                        candidate == null ? null : candidate.Target,
+                        "request stopped before the next vanilla Replace Cell action: " + revalidationReason,
+                        null,
+                        possiblePartial: report.ReplacementAttempts > 0 || report.ReplacementsDone > 0);
+                    return ReplacementOutcome.Stop;
+                }
+                if (revalidation == RevalidationOutcome.Skipped)
+                {
+                    AddSkip(report, candidate == null ? null : candidate.Target,
+                        "candidate changed after planning; skipped before action: " + revalidationReason);
+                    return ReplacementOutcome.Skipped;
+                }
+            }
+            catch (Exception exception)
             {
                 StopReplacement(report, candidate == null ? null : candidate.Target,
-                    "stopped before the vanilla Replace Cell action: " + revalidationReason, null);
-                return;
+                    "candidate revalidation threw before the vanilla Replace Cell action",
+                    exception,
+                    possiblePartial: true);
+                return ReplacementOutcome.Stop;
             }
 
             GameObject replacement = candidate.ReplacementCell;
             GameObject oldCell = socket.Cell;
-            int replacementCount = replacement.Count;
-            int replacementPercent = GetChargePercent(replacement);
-            string replacementBlueprint = replacement.Blueprint;
             report.ReplacementAttempted = true;
+            report.ReplacementAttempts++;
 
             bool vanillaResult;
             try
@@ -755,61 +837,57 @@ namespace QudAutopilot
             catch (Exception exception)
             {
                 string postExceptionReason;
-                if (ReplacementPostconditionHolds(
-                    actor,
+                if (MinimumSocketResultHolds(
                     candidate.Target,
                     socket,
                     oldCell,
-                    replacement,
-                    replacementCount,
-                    replacementBlueprint,
-                    replacementPercent,
                     out postExceptionReason))
                 {
-                    report.ReplacementsDone = 1;
+                    report.ReplacementsDone++;
                 }
                 StopReplacement(report, candidate.Target,
-                    "the vanilla Replace Cell action threw; its actual socket state was left unchanged by the mod"
+                    "the vanilla Replace Cell action threw; its actual socket state was left as-is by the mod"
                     + (string.IsNullOrEmpty(postExceptionReason) ? string.Empty : ": " + postExceptionReason),
-                    exception);
-                return;
+                    exception,
+                    possiblePartial: true);
+                return ReplacementOutcome.Stop;
             }
 
             string postconditionReason;
-            bool installed = ReplacementPostconditionHolds(
-                actor,
+            bool installed = MinimumSocketResultHolds(
                 candidate.Target,
                 socket,
                 oldCell,
-                replacement,
-                replacementCount,
-                replacementBlueprint,
-                replacementPercent,
                 out postconditionReason);
             if (installed)
             {
-                report.ReplacementsDone = 1;
+                report.ReplacementsDone++;
             }
 
             if (!vanillaResult)
             {
                 StopReplacement(report, candidate.Target,
                     "the vanilla Replace Cell action returned false; no retry or repair was attempted"
-                    + (installed ? ", although the requested cell is installed" : ": " + postconditionReason),
-                    null);
-                return;
+                    + (installed ? ", although the socket now contains a replacement cell" : ": " + postconditionReason),
+                    null,
+                    possiblePartial: true);
+                return ReplacementOutcome.Stop;
             }
 
             if (!installed)
             {
                 StopReplacement(report, candidate.Target,
-                    "the vanilla Replace Cell action did not satisfy its socket postcondition: "
+                    "the vanilla Replace Cell action did not satisfy its minimum socket result: "
                     + postconditionReason + "; no retry or repair was attempted",
-                    null);
+                    null,
+                    possiblePartial: true);
+                return ReplacementOutcome.Stop;
             }
+
+            return ReplacementOutcome.Completed;
         }
 
-        private static bool TryRevalidateCandidate(
+        private static RevalidationOutcome TryRevalidateCandidate(
             AutopilotSafetyContext context,
             AutopilotChargeCandidate candidate,
             ChargeRules rules,
@@ -823,97 +901,97 @@ namespace QudAutopilot
             if (candidate == null)
             {
                 reason = "null candidate";
-                return false;
+                return RevalidationOutcome.Skipped;
             }
             if (context == null || context.Blocked)
             {
                 reason = context == null ? "missing safety context" : context.BlockReason;
-                return false;
+                return RevalidationOutcome.Stop;
             }
             AutopilotEquipmentAutomationSettings equipmentSettings = context.Settings.Equipment;
             if (!GameObject.Validate(actor) || !actor.IsPlayer())
             {
                 reason = "actor is no longer a valid player";
-                return false;
+                return RevalidationOutcome.Stop;
             }
 
             string targetReason;
             if (!IsSafeTarget(actor, candidate.Target, rules, out socket, out targetReason))
             {
                 reason = "target no longer eligible: " + targetReason;
-                return false;
+                return RevalidationOutcome.Skipped;
             }
             if (!ReferenceEquals(socket, candidate.Socket))
             {
                 reason = "target socket changed after planning";
-                return false;
+                return RevalidationOutcome.Skipped;
             }
             if (!ReferenceEquals(socket.Cell, candidate.CurrentCell))
             {
                 reason = "current cell changed after planning";
-                return false;
+                return RevalidationOutcome.Skipped;
             }
 
             int currentPercent = socket.Cell == null ? -1 : GetChargePercent(socket.Cell);
             if (socket.Cell != null && currentPercent < 0)
             {
                 reason = "current cell charge is no longer readable";
-                return false;
+                return RevalidationOutcome.Skipped;
             }
             if (socket.Cell != null && missingOrEmptyOnly && currentPercent > 0)
             {
                 reason = "current cell is no longer empty";
-                return false;
+                return RevalidationOutcome.Skipped;
             }
             if (socket.Cell != null && !missingOrEmptyOnly && currentPercent > equipmentSettings.ChargeLowThreshold)
             {
                 reason = "current cell is no longer below the configured threshold";
-                return false;
+                return RevalidationOutcome.Skipped;
             }
 
             string replacementReason;
             if (!IsSafeReplacementCell(actor, candidate.ReplacementCell, rules, out replacementReason))
             {
                 reason = "replacement cell no longer eligible: " + replacementReason;
-                return false;
+                return RevalidationOutcome.Skipped;
             }
             if (candidate.ReplacementCell.Count <= 0)
             {
                 reason = "replacement stack has no remaining capacity";
-                return false;
+                return RevalidationOutcome.Skipped;
             }
 
             int replacementPercent = GetChargePercent(candidate.ReplacementCell);
             if (replacementPercent <= currentPercent)
             {
                 reason = "replacement cell is no longer better than the current cell";
-                return false;
+                return RevalidationOutcome.Skipped;
             }
             if (socket.Cell != null
                 && replacementPercent < currentPercent + equipmentSettings.ChargeMinGain)
             {
                 reason = "replacement gain is now below the configured minimum";
-                return false;
+                return RevalidationOutcome.Skipped;
             }
 
             string slotReason;
-            if (!CanBeSlotted(candidate.Target, socket, candidate.ReplacementCell, out slotReason))
+            if (!CanBeSlotted(
+                candidate.Target,
+                socket,
+                candidate.ReplacementCell,
+                out slotReason,
+                throwOnInspectionFailure: true))
             {
                 reason = "replacement failed final CanBeSlotted validation: " + slotReason;
-                return false;
+                return RevalidationOutcome.Skipped;
             }
-            return true;
+            return RevalidationOutcome.Ready;
         }
 
-        private static bool ReplacementPostconditionHolds(
-            GameObject actor,
+        private static bool MinimumSocketResultHolds(
             GameObject target,
             EnergyCellSocket plannedSocket,
             GameObject oldCell,
-            GameObject replacementStack,
-            int replacementCountBefore,
-            string replacementBlueprint,
-            int replacementPercent,
             out string reason)
         {
             reason = string.Empty;
@@ -945,46 +1023,9 @@ namespace QudAutopilot
                     reason = "socket still contains the old cell";
                     return false;
                 }
-                if (installed.Count != 1)
-                {
-                    reason = "installed cell has unexpected stack count " + installed.Count;
-                    return false;
-                }
-                if (!string.Equals(installed.Blueprint, replacementBlueprint, StringComparison.Ordinal))
-                {
-                    reason = "socket contains a different cell blueprint";
-                    return false;
-                }
                 if (!liveSocket.CompatibleCell(installed))
                 {
-                    reason = "installed cell is no longer compatible with the socket";
-                    return false;
-                }
-                if (installed.GetObjectContext() != validatedTarget)
-                {
-                    reason = "installed cell is not in the target socket context";
-                    return false;
-                }
-                if (GetChargePercent(installed) != replacementPercent)
-                {
-                    reason = "installed cell charge does not match the selected replacement";
-                    return false;
-                }
-
-                if (replacementCountBefore > 1)
-                {
-                    GameObject remainingStack = replacementStack;
-                    if (!GameObject.Validate(ref remainingStack)
-                        || remainingStack.InInventory != actor
-                        || remainingStack.Count != replacementCountBefore - 1)
-                    {
-                        reason = "replacement stack capacity did not decrease by exactly one";
-                        return false;
-                    }
-                }
-                else if (!ReferenceEquals(installed, replacementStack))
-                {
-                    reason = "the selected single cell is not the cell installed in the socket";
+                    reason = "socket contains an incompatible replacement cell";
                     return false;
                 }
                 return true;
@@ -1000,12 +1041,15 @@ namespace QudAutopilot
             AutopilotChargeReport report,
             GameObject target,
             string reason,
-            Exception exception)
+            Exception exception,
+            bool possiblePartial)
         {
             report.Blocked = true;
             report.BlockReason = reason;
+            report.PossiblePartial = report.PossiblePartial || possiblePartial;
             AddSkip(report, target, reason);
-            string message = "Charge stopped after at most one vanilla-risk-equivalent Replace Cell submission for "
+            string message = "Charge stopped after " + report.ReplacementAttempts
+                + " vanilla-risk-equivalent Replace Cell submission(s) for "
                 + DescribeNoThrow(target) + ": " + reason;
             if (exception == null)
             {
