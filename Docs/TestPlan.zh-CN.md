@@ -234,6 +234,17 @@ Batch 4 的 40/40 与 Batch 4A 的 38/38 仍是对当时实现的真实历史证
 - 源码边界确认手动入口不依赖自动 toggle，pickup/pickup-entry 不再引用 Tidy，生产 settings/router 不再暴露 `AutoTidyAfterPickup`，但 repository 仍严格验证 v1 raw `autoTidyAfterPickup` 且 v1 迁移将新 toggle 置 false。PassTurn postfix 在加锁前跳过 NPC/非 rest 流量；pending 在任何 Tidy 调用前清除；scheduler 不添加 part/effect/ability/property/object ID。
 - 实机仍需：在 toggle off/on 两组下覆盖本地换区、上下楼、传送、world map 往返、读档/切档/同 zone 重建；三种 Rest 正常结束与手动取消；敌人出现、实际受伤/燃烧/持续伤害、普通 Wait/Make Camp；zone/rest 同时 pending、在入队后关开关、busy AutoAct 边界必须跳过且空闲后不补跑、settings/safety 拒绝及 Tidy partial-failure。记录每个逻辑事件的 Tidy/log 次数、背包结果、回合消耗和 `Player.log` patch 载入状态。
 
+### 4.15 Batch 8A 手动 bump Auto-dig 隔离证据（2026-07-12）
+
+- `Tools/Batch8AHarness` **53/53 pass**；全部 `Scripts/*.cs` 已使用当前 Caves of Qud Managed 引用编译通过。没有启动 Caves of Qud，所以本节不标 gameplay `verified`。
+- 当前 DLL 的 `XRLCore.PlayerTurn` 反射/IL 基线恰有 12 个 exact `GameObject.Move(string, bool, ... int)` call。Transpiler 只把前 10 个直接玩家移动 call 替换为等签名 wrapper，最后 2 个 `CmdAttackNearest` escape/path call 保留；目标 method/overload 缺失、call 数不是 12、opcode/operand 漂移或异常时返回整份原 IL。旧 `CommandEvent` Auto-dig 路由已从生产源码删除。
+- 参数/状态矩阵确认只有默认参数形状的玩家水平移动可进入 preflight。非玩家、非八方向、master/feature/auto-dig/原版 `Dig on move` 关闭、AutoAct action/attacking/active、玩家已有 `Digging`、AutoMove、Confused、AutoAct、autoexplore 与非默认 Move 参数均放行原版而不自动装备。
+- 目标矩阵覆盖相邻格缺失、empty、非墙、不可挖、对玩家不 solid、creature、door 负例；只有八方向相邻格无 creature/door，且至少一个对象同时满足 `IsWall`/`IsDiggable`/`ConsiderSolidFor(actor)` 才继续。首次 preflight 不调用 `OkayToDamage`，确保敌对/财产许可只在第二次 vanilla bump 发生一次。
+- 工具矩阵只接受 direct inventory 中 valid、非 hidden、epistemic status 2，且同时具备原版 `MeleeWeapon`、`DiggingTool`、`Drill` 的对象；装备中、嵌套 holder、未鉴定、invalid、缺任一 part，以及 `Drill.IsReady(UseCharge:false, IgnoreSubject:true)` 拒绝/异常均不触发。Readiness 观察不消耗 charge。
+- 原版事务矩阵确认第一次 bump 只调用一次 `AutoEquip(tool, Forced:false, ForceHeld:true, Silent:false)`。一旦调用开始，true/false/throw 都截断当前 Move；failure reporter、成功后的 Info/player message、decline Debug 任一抛错也不得落回 Move。true 仅报告“bump again”，能量与装备结果由 vanilla Equip Item 保持；不手写槽位、不自动恢复原武器。
+- 第二次 bump 由已装备工具/原版 `Digging` 使 wrapper 让步，完整 `GameObject.Move -> Combat.AttackObject -> BeginAttack -> PerformMeleeAttack/Drill` 保留；没有 `PathAsBurrower` patch、自定义 part/effect/ability/token 或手写 damage/charge。Contextual unequipped-tool attack spike 因无法同时指定背包工具并保留完整原版选择/事件链而正式 `deferred`；默认关闭配置不进入生产执行。
+- 实机仍需：分别用 Pickaxe、Nanopneumatic Jackhammer 等合法对象覆盖普通/多手/满槽/不可卸或诅咒装备、工具被其他 mod veto/移走、AutoEquip true/false/exception、每次 bump 的能量、提示次数与装备结果；覆盖墙、门、creature、敌对建筑/财产确认、Drill readiness/电池/EMP/损坏/HitsRequired/penetration，以及第二次 bump 前改装备/移动目标。另需验证 AutoMove、Confused、AutoAct、autoexplore、`CmdAttackNearest` 负例和 Workshop `3602041641` 单独/共存/禁用；记录 `Player.log` 是否出现 fail-open 警告。
+
 ## 5. P1 永久回归矩阵
 
 | 测试 ID | 最小场景与通过条件 | 当前证据 |
@@ -246,8 +257,8 @@ Batch 4 的 40/40 与 Batch 4A 的 38/38 仍是对当时实现的真实历史证
 | `footprint_loaded_scope` | 检查 blueprint、递归库存、journal 前缀、当前 zone 和 loaded systems；报告明确列出 unloaded zone 等未覆盖范围。 | `not verified` |
 | `protected_storage_retired` | 旧 true 状态被安全关闭，运行时不再创建新文件或 hook 行为；需要的兼容清理入口仍可用。 | 静态检查 pass：活跃实现/路径/hook 已移除，v2 不含该设置；旧存档/配置游戏内回归仍 `not verified`。 |
 | `tidy_event_trigger` | 手动按钮始终存在且不受默认关闭 toggle 影响；真实 playable ZoneID 改变及至少经过玩家一次 PassTurn 的 `r`/`r+`/`z` 完成/手动取消后各最多触发一次。普通 Wait/Make Camp/读档/同 ID/world-map 本身不触发；威胁/hostile/成功正伤害删 rest reason；关闭期间、非 playable 或 busy AutoAct 消费、settings/safety 拒绝与异常不延迟补跑；切换 live game 引用或 GameID 清全部进程状态。 | Batch 8 harness **59/59 pass** 覆盖状态机/源码边界，全 Scripts 手动编译通过且旧 harness 回归通过；真实 zone/rest/Harmony 顺序/inventory/卸载仍 `not verified`。 |
-| `autodig_vanilla_fallback` | 背包工具通过原版装备事务处理：第一次 bump 只装备并只耗一次动作，下一次 bump 走完整 vanilla Digging/Drill/Combat；不自动换回武器。 | `not verified` |
-| `autodig_context_spike` | 仅在实验 gate 开启时测试 readiness、charge、EMP、损坏、能量、异常清理、装备槽和卸载；若无法满足则状态为 `deferred` 或回退，不用伪造 pass。 | `not verified` |
+| `autodig_vanilla_fallback` | 背包工具通过原版装备事务处理：第一次 bump 只装备并只耗一次动作，下一次 bump 走完整 vanilla Digging/Drill/Combat；不自动换回武器。另覆盖 12→前 10 call-site IL 边界、所有首 bump 截断分支、AutoMove/Confused/AutoAct/autoexplore 负例。 | Batch 8A harness **53/53 pass**，全 Scripts 编译通过；真实装备/能量/墙/Drill/确认/其他 mod/卸载仍 `not verified`。 |
+| `autodig_context_spike` | 调查是否能在不修改对象/装备关系时指定 unequipped tool 并完整保留 readiness、charge、EMP、损坏、能量和原版攻击事件链；不能满足则保持默认关闭，且生产路径必须不可达。 | API/调用链 spike 结论为 `deferred`；生产源码没有 contextual token/执行路径，游戏内只需回归默认关闭且不接管。 |
 
 ## 6. 临时 `safe-paused` 验证
 

@@ -130,6 +130,7 @@
 | 液体整理 | 玩家直接背包和装备 | `liquids.json` | 只为当前由原版注册的六种 common 纯液体建立 transfer；每笔一次原版 `MixWith`，失败报告 possible-partial 并首错停批，无字段回滚或进程锁。 |
 | Safe Stack | 玩家直接背包 | 无 | 每个重新验证的 source 最多一次原版 `CheckStack`；逐次核对总单位和 stack reduction。 |
 | Tidy Pack | 玩家直接背包和装备 | liquids + safe stack | 手动入口始终可用；默认关闭的单一 toggle 可由真实 playable ZoneID 变化或有效 `r`/`r+`/`z` 休息排队。下一 PlayerTurn 单次消费后，先执行受限 common-liquid 事务，再独立运行排除所有液体对象的原版 restacking。 |
+| 手动 bump Auto-dig | 相邻目标格 + 玩家直接背包 | settings `autoDigging` + 原版 `Dig on move` | 第一次符合条件的玩家手动 bump 只调用原版 `AutoEquip` 并截断 Move；下一次 bump 原样进入 vanilla `GameObject.Move`/Combat/Drill 链。不自动换回。 |
 | Local Wiki / Structured Preview | 当前 action target、picker target 或 preview target | 总开关 + 默认关闭的未鉴定 spoiler toggle | action creation、handler 和 final renderer 三层重验；未鉴定 root 和 nested object 脱敏，显式授权时标记 `[SPOILER]`。 |
 | Mass Psychometry | 玩家可见的直接背包 | actor-specific 原版 action + epistemic/Sifrah/复杂度/exact recipe 语义 | 只从原版 ability command 进入；预飞 N→首次确认→恰一次原版 Activate→重新规划→集合变化才二次确认→逐项重验并提交原版 recipe state。 |
 
@@ -177,6 +178,17 @@
 - Zone/rest reason 在进程内合并；下一 `XRLCore.PlayerTurn` 在任何可失败自动化调用前清除 pending，最多尝试一次。只在 playable 且 `AutoAct.Setting` 为空时提交；如果该消费边界 AutoAct 忙，当次直接跳过。非 playable 上下文、busy AutoAct、settings/safety gate、异常或无实际变化都不会进入之后回合重试。静态状态绑定 live `XRLGame` 引用 + vanilla GameID，任一变化都整体重置；不写存档或外部 cooldown/state 文件。
 - Batch 8 harness 59/59 覆盖上述状态机与源码边界，全 Scripts 手动 C# 9 warnings-as-errors 编译通过；所有旧 harness 回归通过。没有启动游戏；真实 Harmony 调用顺序、zone/rest UI、中断、inventory 事务和长时热路径仍 `not verified`。
 
+### 手动 bump Auto-dig
+
+- 旧 `CommandEvent` 路由没有可靠的“玩家正在 bump 哪个相邻格”上下文，已经从自动挖掘路径删除。当前只包装 `XRLCore.PlayerTurn` 内当前 DLL 的 exact `GameObject.Move(string, ... 18 args)` call：静态 IL 核对必须恰有 12 个；只替换前 10 个直接玩家移动 call，最后 2 个 `CmdAttackNearest` 路径保持原版。overload 或数量漂移、反射失败、transpiler 异常都会整组返回原 IL，fail-open 为纯 vanilla 行为。
+- wrapper 只处理默认参数形状的玩家水平移动；总开关/auto-dig 开关、FeatureGate、原版 `Options.DigOnMove` 必须开启，且 `AutoAct.Action`、`AutoAct.Attacking`、`AutoAct.IsActive()` 均为空/false，玩家尚无原版 `Digging` part。AutoMove、Confused movement、AutoAct、autoexplore 与 `CmdAttackNearest` 因 call-site/参数/状态边界不命中。
+- 目标必须是相邻格；格内任何 creature 或 `Door` 都立即拒绝，且至少有一个对象同时满足 `IsWall()`、`IsDiggable()`、`ConsiderSolidFor(player)`。第一次 bump 不预调 `OkayToDamage`，避免与第二次真正攻击时的 vanilla 检查形成双事件。
+- 工具只从 direct inventory 选择，不从装备、嵌套容器或其他 holder 借用。它必须 valid、非 `HiddenInInventory`、epistemic status 2，并同时包含原版 `MeleeWeapon`、`DiggingTool`、`Drill`；`Drill.IsReady(UseCharge:false, IgnoreSubject:true)` 必须成功。此处 `UseCharge:false` 只用于不消耗电量的资格观察，实际 Drill 消耗留给第二次 bump 的原版事务。
+- 第一次 bump 调用 `actor.AutoEquip(tool, Forced:false, ForceHeld:true, Silent:false)`。从调用开始便无条件截断该次 Move：返回 true 时由原版 `Equip Item` 动作消耗能量并提示再次 bump；返回 false、异常、failure reporter、Info/player message/Debug 任一异常也不在同一输入中继续移动或攻击。它不手写装备槽、不恢复原武器，也不补偿原版或其他 mod 已形成的 partial equipment state。
+- 下一次 bump 时，合法的 vanilla 装备已经提供原版 `Digging`，wrapper 直接让步，完整执行 `GameObject.Move -> Combat.AttackObject -> BeginAttack -> PerformMeleeAttack/Drill`。墙的伤害许可、敌对后果、能量、电池、EMP、损坏、HitsRequired 和 penetration 都只由这条唯一 vanilla 链决定。
+- Contextual attack spike 证明：当前没有办法在不改变对象结构/装备关系的前提下指定背包中的 unequipped tool，同时保证完整原版 BeginAttack/Combat/Drill 选择与事件链。`autoDiggingContextExperimental` 保持默认 false，生产 Auto-dig 不读取它，也没有 thread-static token、自定义 part/effect/ability 或 `PathAsBurrower` patch。
+- Batch 8A harness 53/53 覆盖 IL 数量/替换边界、资格矩阵、原版事务委托和所有截断路径；全 Scripts 对当前游戏程序集编译通过。没有启动 Caves of Qud；真实槽位/不可卸装备、动作能量、墙/门/creature、Drill/EMP/电池、敌对确认、其他 mod Harmony 顺序与卸载仍 `not verified`。
+
 ### Local Wiki / Structured Preview 披露边界
 
 - `Local wiki/XML access and item action` 是 Local Wiki 总开关。`Allow full wiki/XML for unidentified items (spoiler)` 是默认关闭的额外授权，不是总开关的替代品。
@@ -209,7 +221,7 @@
 
 - Charge 的旧手写 cell replacement 已删除；当前执行单次原版 Replace Cell，不再固定 `safe-paused`。本体自身的 partial-failure 是公开限制，mod 只按最终 socket 报告并停止。
 - Important-target note preview/index/cleanup 保留；新 note 创建不可执行。
-- Liquid 不再维护进程内恢复锁；正常 common-liquid 路径可执行，失败只停止当前批次并报告。Auto-dig 和 pickup 后同步批量拆解仍各自保持暂停。
+- Liquid 不再维护进程内恢复锁；正常 common-liquid 路径可执行，失败只停止当前批次并报告。Auto-dig 的 contextual attack 优化和 pickup 后同步批量拆解仍保持暂停；Auto-dig 的原版 auto-equip/下一次 bump 回退已实现，不属于 `safe-paused`。
 
 > 维护性说明：`9e65136` 的 liquid snapshot/rollback/process-lock 已由 Batch 4B-2 前向替换为原版风险等价的单次 `MixWith` + `possible-partial` + 首错停批；Safe Stack 独立报告。详见 `Docs/MaintainabilityAudit.zh-CN.md`。
 - enabled 规则必须有唯一非空 ID、精确已知 action 和至少一个有效 item match constraint，否则整份规则配置 fail closed 并记录文件/规则位置。

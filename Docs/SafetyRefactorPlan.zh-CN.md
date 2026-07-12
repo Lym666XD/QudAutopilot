@@ -22,7 +22,7 @@
 
 ## 2. 审计结论
 
-Qud Autopilot 的总体方向可以保留：运行时主要通过 Harmony、外部 JSON 和原版对象 API 工作；当前活跃实现没有主动向玩家添加自定义 part、effect、activated ability 或 game system；Auto-dig 也已经停在不会执行挖掘的安全状态。
+Qud Autopilot 的总体方向可以保留：运行时主要通过 Harmony、外部 JSON 和原版对象 API 工作；当前活跃实现没有主动向玩家添加自定义 part、effect、activated ability 或 game system。Auto-dig 已从旧的 part/ability 方案收口为原版 `AutoEquip`/下一次 bump 回退，不保存自定义上下文；不安全的 contextual attack 仍不可达。
 
 但是，当前实现存在一组高优先级边界问题：
 
@@ -750,25 +750,26 @@ Rest 语义：
 
 本体 API 调查结论：
 
-- `DiggingTool.EquippedEvent` 本身会给装备者 `RequirePart<Digging>`，不能用于无持久副作用的模拟装备。
-- 原版装备工具后，移动撞墙会进入 `AttackDirection -> AttackCell -> BeginAttack -> PerformMeleeAttack`，由原版消耗 `Combat Melee` 能量。
+- `DiggingTool.EquippedEvent` 本身会给装备者 `RequirePart<Digging>`，因此不能被直接调用来模拟临时装备；通过完整原版 `AutoEquip` 建立真实装备关系时，这属于可保留的 vanilla 状态。
+- 原版装备工具后，手动移动撞墙会进入 `GameObject.Move -> Combat.AttackObject -> BeginAttack -> PerformMeleeAttack`，由原版消耗 `Combat Melee` 能量；`AttackDirection -> AttackCell` 是 AutoAct 的另一条路径。
 - `Drill` 在武器事件内执行 readiness、损坏、EMP、电池消耗、HitsRequired 和 penetration 逻辑。
 - 当前没有公开的一站式 API 能让背包内 Drill 直接进入这条完整链路。
 - 原版存在 `EquipObject`/`AutoEquip` 事务，可安全留下合法的 vanilla 装备状态。
 
-已确认的两级策略：
+实施结论：
 
-1. 稳定回退：玩家手动 bump 相邻可挖墙时，若合适工具在直接 inventory 中但未装备，使用原版装备事务装备工具；本次只完成原版装备动作，下一次 bump 再完全走原版挖掘链。初版不自动换回原武器。
-2. 实验优化：允许做默认关闭的非持久 contextual attack API spike。它只能用 thread-static/调用栈 token 指定 actor、tool、target，必须继续进入原版 BeginAttack/Combat/Drill readiness/能量链，并在 `finally` 清除上下文。
+1. 稳定回退已经实现。旧 `CommandEvent` 路由不能提供可靠 Move/target 上下文，已移除；当前对 `XRLCore.PlayerTurn` 做 exact IL 基线检查。当前 DLL 必须有 12 个同签名 `GameObject.Move` call，只包装前 10 个直接玩家移动，最后 2 个 `CmdAttackNearest` call 保持原版；数量/签名/反射/异常漂移时整组 fail-open。
+2. 玩家第一次手动 bump 相邻可挖墙时，若合适工具在 direct inventory 中但未装备，只调用原版 `AutoEquip(Forced:false, ForceHeld:true, Silent:false)`；无论 true/false/异常或之后的提示/日志异常，本次 Move 都截断。成功由原版 Equip Item 动作计费并提示再次 bump；下一次 bump 再完全走原版挖掘链。不会自动换回原武器。
+3. 非持久 contextual attack spike 已完成调查并判定失败：当前没有方法在不改对象结构/装备关系的前提下指定 unequipped 背包工具，同时完整保留原版攻击武器选择、BeginAttack/Combat/Drill readiness/能量/事件链。该优化保持默认关闭且生产路径不可达，不实现 thread-static token。
 
 产品边界：
 
-- 只响应玩家手动 bump 相邻可挖墙，不加入 autoexplore 自动挖掘。
-- 目标格存在 creature 时不触发；工具必须是已理解、兼容且可用的原版 digging tool。
-- 实验方案只在 readiness、charge、损坏、EMP、墙可挖性、能量、异常和卸载测试全部通过后才可替代稳定回退。
-- 若无法在不改变对象结构/装备关系的情况下指定背包工具，实验立即判定失败，回退原版自动装备或 safe-paused。
-- 战斗伤害开始后不做退款式回滚；异常时 fail-stop、清除上下文并禁止自动重试。
+- 只响应默认参数形状的玩家手动水平 bump，不加入 AutoMove、Confused movement、AutoAct、autoexplore 或 `CmdAttackNearest` 自动挖掘。
+- 目标格存在 creature/door 时不触发；必须有对玩家 `IsWall` + `IsDiggable` + solid 的对象。工具只从 direct inventory 选择，必须 valid、非 hidden、已理解，同时有原版 `MeleeWeapon`/`DiggingTool`/`Drill`，并通过 `Drill.IsReady(UseCharge:false, IgnoreSubject:true)`。
+- 第一次 bump 不调用 `OkayToDamage`；敌对/财产许可只在第二次 vanilla 攻击链检查一次。AutoEquip 开始后的任何结果都不落回同一次 Move，也不做退款式回滚或重试。
 - 不接受 Add/Require Digging part、ability/effect、PathAsBurrower patch、手写 TakeDamage/Drill 公式、临时修改 Drill 字段，或同一回调 equip + attack + restore。
+
+实施证据：`Tools/Batch8AHarness` 53/53，全 Scripts 对当前游戏程序集编译通过。游戏没有启动，因此真实装备槽、不可卸/诅咒装备、动作能量、墙/Drill/EMP/电池、敌对后果、其他 mod 和卸载仍 `not verified`。
 
 ### 8.4 液体整理事务
 
@@ -863,8 +864,8 @@ Rest 语义：
 | `footprint_loaded_scope` | blueprint、递归库存、journal 前缀和明确未覆盖范围 |
 | `protected_storage_retired` | 旧 true 状态被关闭、旧文件不再新建、兼容清理仍可用 |
 | `tidy_event_trigger` | 手动按钮、toggle、真实换区、三种 Rest、手动取消、敌对打断和普通 Wait |
-| `autodig_vanilla_fallback` | 原版装备事务只占一次动作，下一次 bump 走完整 vanilla Digging/Drill 链 |
-| `autodig_context_spike` | 非持久上下文的 readiness、charge、EMP、损坏、能量、异常清理与卸载安全 |
+| `autodig_vanilla_fallback` | 12→前 10 call-site 边界；第一次原版装备事务只占一次动作且所有结果截断 Move，下一次 bump 走完整 vanilla Digging/Drill 链 |
+| `autodig_context_spike` | 调用链调查结论为 `deferred`；默认关闭且生产执行不可达，无 contextual token/自定义 part/effect |
 
 ### 9.4 文档同步规则
 
@@ -1034,10 +1035,11 @@ Rest 语义：
 
 ### Batch 8A：Auto-dig API spike 与稳定回退
 
-- 先实现并验证原版 auto-equip assistance：一次 bump 只装备，下一次 bump 由 vanilla 挖掘。
-- 在独立、默认关闭的实验 gate 下调查 nonpersistent contextual attack。
-- 实验不能修改对象结构、pathability 或装备关系；失败立即回退 auto-equip 或 safe-paused。
-- 只在 disposable save 验证，覆盖装备槽、诅咒/不可卸装备、Pickaxe、Nanopneumatic Jackhammer、电池、EMP、损坏、敌对建筑后果和卸载。
+- 状态：`implemented`；Batch 8A harness 53/53、全 Scripts 编译通过，gameplay 待验证。
+- 原版 auto-equip assistance 已接入：当前 DLL 的 12 个 exact Move call 只包装前 10 个 direct player movement，后 2 个 `CmdAttackNearest` 保留，漂移 fail-open。一次 bump 只装备并无条件截断，下一次 bump 由 vanilla 挖掘。
+- 资格只覆盖手动默认水平 Move、无 creature/door 的 solid diggable wall，以及 direct inventory 中 valid/nonhidden/identified、ready 的原版 MeleeWeapon+DiggingTool+Drill。AutoMove/Confused/AutoAct/autoexplore 不命中。
+- Nonpersistent contextual attack 已调查并判定无法在既定边界内安全实现，保持默认关闭且无生产执行路径；没有修改对象结构、pathability、装备关系或引入 token。
+- Disposable-save 仍需覆盖装备槽、诅咒/不可卸装备、Pickaxe、Nanopneumatic Jackhammer、电池、EMP、损坏、敌对建筑后果、Workshop `3602041641` 和卸载。
 
 ### Batch 9：卸载与发布候选
 
@@ -1075,10 +1077,10 @@ Rest 语义：
 ### D-02 Auto-dig 产品范围与回退
 
 - 优先保留完整原版挖掘/Drill/Combat 事务。
-- 允许研究不写对象状态的单次 contextual attack，但必须默认关闭并通过完整安全测试。
-- 实验无法安全实现时，接受稳定回退：用原版事务自动装备工具，本次只装备，下一次 bump 再挖。
+- 单次 contextual attack 研究已经完成；因为无法在不改对象/装备关系时指定背包工具并完整保留原版攻击链，结论为 `deferred`，默认关闭字段不进入生产执行。
+- 稳定回退已实施：用原版事务自动装备工具，本次只装备，下一次 bump 再挖；AutoEquip 开始后所有返回/异常都截断当前 Move。
 - 不自动恢复原武器；如以后需要恢复，也必须是下一次独立的原版装备动作。
-- 始终保留 safe-paused 作为最终回退。
+- 当前 DLL call-site 数量/签名漂移时整组 fail-open 为纯 vanilla Move；这是版本升级的最终回退，不猜测未知 IL。
 
 ### D-03 Local Wiki 与未鉴定物品
 

@@ -28,7 +28,7 @@ Options 只保留总开关、安全、日志/诊断、两个原版消息过滤�
 - `Equipment maintenance`：装弹、换 cell、卸载、Psychometry prompt。
 - `Tidy pack`：液体集中 + Safe Stack。
 - `Information / wiki`：本地 XML 面板、物品 action、importance markers。
-- `Explore`：autoexplore prep、远处 hostile 忽略、auto-dig 安全暂停开关。
+- `Explore`：autoexplore prep、远处 hostile 忽略、手动 bump Auto-dig assistance 开关。
 - `Notes / safety`：journal note、安全报告、卸载审计。
 - `Testing / debug / uninstall`：debug dump、test matrix、prepare uninstall。
 
@@ -279,12 +279,16 @@ Protected Storage 已退役。运行时 hook、active state path 和新文件创
 
 若 prep 找到附近拾取候选，它会先启动逐回合 pickup 并消费当前这次 `CmdAutoExplore`；拾取结束后需要玩家再次启动 autoexplore。这个自动 prep 路径永远不采用 `PickupPlayerDropped` consent，不会自动捡回玩家故意丢下的物品。
 
-auto-dig 当前安全暂停：
+auto-dig 只辅助玩家的手动方向移动，流程是“两次 bump”：
 
-- 只检测背包/装备中的 `Drill` 工具并写日志。
-- 不再 patch `PathAsBurrower`。
-- 不再临时添加 `Digging` part。
-- 真正撞墙挖掘动作待实现。
+1. 打开 `Explore -> Auto digging (equip tool; bump again)`，并确保原版 `Dig on move` 也开启。
+2. 把一件已鉴定、当前可用的原版 digging tool 放在玩家直接背包中。工具必须同时具备原版 `MeleeWeapon`、`DiggingTool` 和 `Drill`；隐藏物品、嵌套容器内物品、未鉴定或当前不 ready 的工具不会使用。
+3. 第一次手动 bump 相邻可挖墙时，目标格必须没有 creature 或 door。Qud Autopilot 调用原版 `AutoEquip`，截断本次移动；装备成功会消耗原版 `Equip Item` 动作，并提示 `bump again to dig`。
+4. 再 bump 一次。此时 Qud Autopilot 不接管，原版 `GameObject.Move -> Combat/Drill` 链决定确认、伤害、能量、电池、EMP、损坏、命中次数和最终挖掘结果。
+
+第一次 `AutoEquip` 一旦开始，无论原版返回 false、其他 mod 中途 veto、抛异常，或提示/日志本身失败，当前 bump 都不会继续攻击墙；这样不会在同一玩家输入中同时装备和攻击。Qud Autopilot 不会自动换回原武器，玩家需要自行装备。
+
+该功能不会接管 AutoMove、Confused movement、AutoAct、autoexplore 或 `CmdAttackNearest`。Qud Autopilot 自身不 patch `PathAsBurrower`，不添加/移除 `Digging` part、ability、effect 或自定义 Drill，也不让背包工具进行 contextual attack；成功装备后，工具的原版 `EquippedEvent` 仍可像玩家手动装备时一样管理 vanilla `Digging`。当前实现已通过 Batch 8A 53/53 隔离/IL/源码边界检查和全 Scripts 编译，但尚未启动游戏验证；装备槽、不可卸/诅咒装备、敌对墙确认、能量/Drill 与其他 mod 行为仍为 `not verified`。
 
 ## macOS / Harmony
 

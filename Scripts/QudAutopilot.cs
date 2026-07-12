@@ -889,7 +889,7 @@ namespace QudAutopilot
                     Intro: "Autoexplore preparation and movement helpers.",
                     Options: new string[]
                     {
-                        CheckBox(settings.AutoDigging) + "Auto digging (safe-paused)",
+                        CheckBox(settings.AutoDigging) + "Auto digging (equip tool; bump again)",
                         CheckBox(settings.AutoexplorePrep) + "Prepare before autoexplore",
                         CheckBox(settings.AutoexplorePrepReload) + "Autoexplore prep reloads",
                         CheckBox(settings.AutoexplorePrepPickup) + "Autoexplore prep picks up allowlist",
@@ -1003,8 +1003,8 @@ namespace QudAutopilot
             GameObject diggingTool;
             string autoDig = AutopilotOption.IsAutoDigging
                 ? (AutopilotAutoDigging.TryFindDiggingTool(actor, out diggingTool)
-                    ? "auto-dig safe-paused; tool detected " + AutopilotItemFacts.GetCleanDisplayName(diggingTool)
-                    : "auto-dig safe-paused; no tool")
+                    ? "auto-dig ready; vanilla tool " + AutopilotItemFacts.GetCleanDisplayName(diggingTool)
+                    : "auto-dig on; no ready direct/equipped tool")
                 : "auto-dig off";
             string autoexplore = AutopilotOption.IsAutoexploreIgnoreDistantHostiles
                 ? "autoexplore ignores non-targeting hostiles beyond " + AutopilotOption.AutoexploreIgnoreDistantHostileRange
@@ -1452,14 +1452,6 @@ namespace QudAutopilot
                         return false;
                     }
                 }
-            }
-
-            bool autoDigResult;
-            if (AutopilotFeatureGate.CanRun(AutopilotFeature.GameplayCommand, Actor)
-                && AutopilotAutoDigging.TryHandleManualMove(Actor, Command, TargetCell, out autoDigResult))
-            {
-                __result = autoDigResult;
-                return false;
             }
 
             return true;

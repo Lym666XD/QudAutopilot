@@ -70,6 +70,10 @@ Batch 8 的 zone/rest Tidy scheduler 只把上一 playable ZoneID、rest 会话�
 
 Batch 8 当前只有 59/59 隔离/源码边界、全 Scripts 编译与旧 harness 回归证据。游戏没有启动；禁用 toggle、禁用 mod、物理移除 mod、保存/重载与回访旧 zone 的真实卸载矩阵仍 `not verified`。
 
+Batch 8A Auto-dig assistance 只在第一次玩家手动 bump 时调用原版 `AutoEquip`，不会向任何对象添加 Qud Autopilot part/effect/ability/property/token，也不 patch `PathAsBurrower`。成功后存档可以像普通手动装备一样留下原版装备关系；digging tool 的原版 `EquippedEvent` 也可能按本体规则让玩家持有原版 `Digging` part/ability。这不是 Qud Autopilot 自定义类型，移除 mod 后装备和原版挖掘仍可读取；本 mod 不自动换回或清除它，玩家可在卸载前按正常 UI 自行换回武器。
+
+Auto-dig 的 call-site 判断和“bump again”提示没有持久状态：当前实现只在 `XRLCore.PlayerTurn` 调用栈中决定是否委托 `AutoEquip`，结束后没有 pending、scheduler 或 token 要清理。旧 Qud Autopilot 开发方案曾直接添加/移除 `Digging`，该路径从当前生产源码不可达；历史 Qud Autopilot 存档仍要在三类迁移矩阵中检查异常 Dig ability，不能用新实现的无自定义类型边界推断旧痕迹不存在。Workshop `3602041641` 的自定义 command-listener 属于该 Workshop，不由 Qud Autopilot 清理。Batch 8A 只有 53/53 隔离/IL/源码边界与全 Scripts 编译证据；真实装备后保存/重载、禁用/物理移除、换回武器、旧存档和 Workshop 共存均 `not verified`。
+
 外部 log dedup 只写 `Local/QudAutopilot/logs/QudAutopilot.log` 与可选 `Player.log` mirror，这些不是存档数据。禁用/卸载 mod 不会删除外部日志；如不再需要，可在完成读档回归后按上文手动删除 Local 目录。Batch 7 只有 56/56 隔离/源码边界与全 Scripts 编译证据；真实禁用/物理移除、Workshop 共存和长时运行仍未验证。
 
 如果你手动打开过 `Record important target journal notes`，它会写原版 map note。卸载前建议：

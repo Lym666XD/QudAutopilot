@@ -471,3 +471,32 @@ Zone/rest 与中断：
 | Batch 8 总计 | **59/59 pass** |
 
 尚缺真实 local 换区/上下楼/传送/world map/读档，三种 Rest 与手动取消，敌人/伤害/燃烧/持续伤害中断，busy AutoAct 调度顺序，真实 liquid/stack 结果、热路径开销，以及禁用/物理卸载后读档证据。
+
+## Batch 8A Manual-bump Auto-dig
+
+状态：2026-07-12 完成原版 auto-equip/下一次 bump 稳定回退；`Tools/Batch8AHarness` 53/53，全部 `Scripts/*.cs` 对当前 Caves of Qud Managed 引用编译通过。未启动 Caves of Qud，不标记装备、动作能量、挖掘、其他 mod 共存或卸载 `verified`。
+
+Patch 与作用域：
+
+- 旧 `CommandEvent` 路由无法提供可靠的具体 Move/目标上下文，已从生产 Auto-dig 路径删除。当前只 transpile `XRLCore.PlayerTurn`，并用 exact 当前 DLL 基线验证同一 `GameObject.Move` overload 必须恰有 12 个 call。
+- 前 10 个 direct player-movement call 替换为堆栈等价 wrapper；最后 2 个属于 `CmdAttackNearest` 的 escape/path move，保持原 operand。method/overload 缺失、call 数/signature/opcode 漂移或 transpiler 异常时返回完整原 IL，Auto-dig assistance fail-open 为 inactive。
+- Wrapper 还要求默认玩家 Move 参数和八个水平方向，并拒绝非玩家、master/feature/auto-dig/原版 `DigOnMove` 关闭、AutoAct action/attacking/active，以及 actor 已有 `Digging` 的情况。因此 AutoMove、Confused movement、AutoAct、autoexplore、`CmdAttackNearest` 和非默认系统 Move 不会触发自动装备。
+
+资格与原版事务：
+
+- 目标格必须没有 creature/door，并至少包含一个对玩家同时 `IsWall()`、`IsDiggable()`、`ConsiderSolidFor(actor)` 的对象。首次 bump 不调用 `OkayToDamage`；敌对墙/财产许可只在下一次实际 vanilla attack 链发生。
+- 工具仅来自玩家 direct inventory，必须 valid、非 hidden、epistemic status 2，并有原版 `MeleeWeapon`、`DiggingTool`、`Drill`。资格观察调用 `Drill.IsReady(UseCharge:false, IgnoreSubject:true)`，不在预飞消耗电量；装备中、嵌套、未鉴定、缺 part 或不 ready 的对象不选。
+- 第一次 bump 只调用一次 `AutoEquip(Forced:false, ForceHeld:true, Silent:false)`。一旦该原版事务开始，无论返回 true/false、抛异常，或 failure reporter、成功 Info/player message、decline Debug 抛异常，当前 `Move` 都被截断；成功所消耗的 Equip Item 动作和装备状态由原版保留，不手写槽位或自动恢复原武器。
+- 第二次 bump 因原版装备/`Digging` 直接放行原 `GameObject.Move -> Combat.AttackObject -> BeginAttack -> PerformMeleeAttack/Drill`；readiness、charge、EMP、损坏、能量、HitsRequired、penetration、确认和伤害均由该唯一原版链负责。
+- Contextual unequipped-tool attack spike 无法在不改变装备/对象结构的同时指定背包工具并保证完整原版攻击选择和事件链，因此结论为 `deferred`。`autoDiggingContextExperimental` 保持默认 false 且生产执行不读取；不存在 contextual token、自定义 part/effect/ability、`PathAsBurrower` patch 或手写 Drill/damage。
+
+| 隔离检查 | 结果 |
+|---|---|
+| 当前 DLL 12 exact Move calls；前 10 wrapper / 后 2 `CmdAttackNearest` 原样；漂移 fail-open | pass |
+| default/manual-player scope 与 AutoMove/Confused/AutoAct/autoexplore 负例 | pass |
+| 相邻墙/door/creature/solid/diggable 和 direct identified ready vanilla tool 矩阵 | pass |
+| 单次原版 AutoEquip；true/false/throw/reporting 异常均截断首个 Move | pass |
+| 第二次 vanilla chain、无双 `OkayToDamage`、无 custom part/effect/token/restore | pass |
+| Batch 8A 总计 | **53/53 pass** |
+
+尚缺 Pickaxe/Jackhammer 的真实装备槽、不可卸/诅咒/其他 mod veto、两次 bump 能量和提示次数、墙/门/creature、敌对建筑确认、Drill 电池/EMP/损坏/HitsRequired/penetration、AutoMove/Confused/AutoAct/autoexplore 负例，以及 Workshop `3602041641` 单独/共存、禁用和物理卸载证据。

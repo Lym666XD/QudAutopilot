@@ -38,12 +38,12 @@
 | Batch 6 Wiki / Psychometry | `implemented`；66/66 隔离/源码边界通过，游戏内待验证 | Local Wiki 总开关与默认关闭 spoiler toggle 在 action/handler/final renderer 三层重验，Structured Preview/nested objects 脱敏或显式 `[SPOILER]`；Mass Psychometry 只从玩家原版 ability 入口触发，首次确认后恰调用一次 `Activate` gate。 |
 | Batch 7 日志与性能 | `implemented`；56/56 隔离/源码边界通过，游戏内待验证 | 外部 log dedup 与两个独立 default-off vanilla filter 拆开；routine `Watervine`（exact + 无 seen/important/Brain）、3-turn same-context blocked-path 和 duplicate hot path 已收口，全 Scripts 编译通过。 |
 | Batch 8 Tidy | `implemented`；59/59 隔离/源码边界通过，游戏内待验证 | 保留手动按钮；一个默认关闭 toggle 控制真实 playable ZoneID 变化与经过玩家 `PassTurn` 的 `r`/`r+`/`z` 休息。威胁/hostile/成功正伤害只取消 rest reason，pending 在下一 PlayerTurn 单次消费且不重试；busy AutoAct 边界消费后直接跳过。 |
-| Batch 8A Auto-dig | `deferred`（当前实现） | 先验证原版自动装备、下一次 bump 挖掘的稳定回退；实验 contextual attack 默认关闭。 |
+| Batch 8A Auto-dig | `implemented`；53/53 隔离/IL/源码边界通过，游戏内待验证 | 手动 bump 相邻可挖墙时，第一次只调用原版 `AutoEquip` 并截断该次 Move，下一次 bump 放行完整 vanilla 挖掘链；当前 DLL 的 12 个 exact Move call 只替换前 10 个直接玩家移动，最后 2 个 `CmdAttackNearest` 保持原版，签名/数量漂移 fail-open。contextual attack 研究结论为 `deferred`。 |
 | Batch 9 卸载与 RC | 待实施 | 三类存档完成禁用/物理移除矩阵；所有 P0/P1 有证据或公开限制。 |
 
 ## 已实现但需要重新验证的能力
 
-以下能力目前只能标记为 `implemented`：统一菜单、外部 JSON/日志、拾取和拆解规则、Trade UI 选择、Zone Trade、装弹/卸载/充能、Tidy Pack、本地 XML/Wiki、importance markers、可选 vanilla journal notes、Psychometry prompt、烹饪提示和 autoexplore 辅助。
+以下能力目前只能标记为 `implemented`：统一菜单、外部 JSON/日志、拾取和拆解规则、Trade UI 选择、Zone Trade、装弹/卸载/充能、Tidy Pack、本地 XML/Wiki、importance markers、可选 vanilla journal notes、Psychometry prompt、烹饪提示、autoexplore 辅助和手动 bump Auto-dig assistance。
 
 它们需要按永久 ID 重新验证，尤其是：
 
@@ -70,6 +70,9 @@
 - Batch 8 已将旧 pickup-finalization Tidy 调用与 `AutoTidyAfterPickup` 运行时符号删除；仅保留 v1 raw `autoTidyAfterPickup` 字段的严格读取/迁移边界，且旧 true 永不开启新 zone/rest toggle。手动入口不受自动开关影响。
 - Zone 信号来自 `ZoneManager.SetActiveZone(Zone)` 前后的 playable ZoneID；初次装载、同 ID 重建与 world map 本身不触发，world map 返回不同本地 ID 可触发。Rest 只认 `r`/`r+`/`z`，必须在会话内观察到玩家一次 `PassTurn`；正常结束和此后手动取消都排队，敌对/威胁中断与成功正伤害会移除 rest reason。
 - Zone/rest reason 可合并为一次请求。Pending 在下一 `XRLCore.PlayerTurn` 调用 Tidy 前已清除；关闭 toggle、非 playable 上下文、busy AutoAct、settings/safety gate 或异常都不会延迟重放。状态只保存在静态进程内并按 live game 引用 + vanilla GameID 切换重置，不序列化。Batch 8 harness 59/59，全 Scripts 手动 C# 9 warnings-as-errors 编译通过；所有旧 harness 同步回归通过。游戏未启动，真实 zone/rest/中断/inventory/卸载矩阵均 `not verified`。
+- Batch 8A 已删除旧 `CommandEvent` 自动挖掘死路，改在当前 DLL 已核对的 `XRLCore.PlayerTurn` IL 边界包装前 10 个直接玩家 Move call；最后 2 个 `CmdAttackNearest` call 保持原版，exact overload 或 call 数漂移时整组不替换。wrapper 还会拒绝非默认参数，因此 AutoMove、Confused、AutoAct 与 autoexplore 不命中。
+- 第一次手动水平 bump 只有在相邻格无 creature/door，且存在 `IsWall` + `IsDiggable` + `ConsiderSolidFor(player)` 的墙时才考虑 direct inventory。工具必须 valid、非 hidden、已鉴定，并同时有原版 `MeleeWeapon`/`DiggingTool`/`Drill`；`Drill.IsReady(UseCharge:false, IgnoreSubject:true)` 必须通过。随后只调用原版 `AutoEquip(false, true, false)`；一旦事务开始，无论返回 true/false、抛异常或成功后的日志/玩家消息失败，当前 Move 都被截断。成功时由原版 Equip Item 消耗动作并提示再次 bump；下一次 bump 因原版装备/`Digging` 状态直接走 `GameObject.Move -> Combat.AttackObject -> BeginAttack -> PerformMeleeAttack/Drill`，不自动换回。
+- 首次 bump 不预调 `OkayToDamage`，避免同一玩家输入触发两次伤害许可事件；敌对财产/墙的原版确认只在第二次 bump 的唯一 vanilla 链发生。contextual attack spike 证明无法在不改装备/对象结构的情况下安全指定背包工具并保留完整原版事务，因此保持默认关闭且生产执行不可达；没有自定义 part/effect/token。Batch 8A harness 53/53、全 Scripts 编译通过；游戏未启动，真实槽位/诅咒装备、能量、墙、Drill、确认、其他 mod 和卸载均 `not verified`。
 - Footprint audit 是有限 loaded-scope 扫描，不能证明完整卸载安全。
 
 这些是已知审计结果，不得用旧的“已完成”清单覆盖。
@@ -77,7 +80,7 @@
 ## 已确认产品决策
 
 - Tidy 永久保留手动按钮；一个默认关闭的 toggle 同时控制真实 zone change 与 `r`/`r+`/`z` 休息结束。运行至少一回合后手动取消也算，敌对打断清 pending。
-- Auto-dig 优先完整原版事务；实验不安全时采用“第一次 bump 原版自动装备、下一次 bump 原版挖掘”，最终可回退 `safe-paused`。
+- Auto-dig 已采用“第一次手动 bump 原版自动装备、下一次 bump 原版挖掘”的稳定回退；contextual attack 研究失败并保持关闭。任何未来 DLL call-site 漂移会 fail-open 为纯 vanilla Move，而不是继续套用不确定 IL。
 - Local Wiki 增加默认关闭的未鉴定物品完整信息 toggle。
 - `[quest]` 只用于当前已接任务的可靠直接关系；静态候选使用 `[quest-giver]`。
 - 可变配置迁到 `DataManager.LocalPath("QudAutopilot/...")`，先 dry-run、分类和备份，ambiguous 文件等待确认。
@@ -92,7 +95,7 @@
 - 当前 footprint audit 不覆盖 unloaded zones，不能代替实际卸载测试。
 - 旧 no-mod `Player.log` 是历史 smoke 迹象，但没有覆盖新的永久卸载矩阵，因此不标 `verified`。
 - legacy migration 不提供多文件全局原子性；每个 target 独立提交和恢复。诊断报告或 completion marker 写入失败不会否定已提交且严格有效的 Local target；无效 Local 仍会原字节保留并只暂停对应文件，必须由玩家修复或移走后再初始化。
-- Auto-dig contextual attack 没有已确认的安全 API，保持实验关闭。
+- Auto-dig contextual attack 没有可在不修改装备/对象结构时指定背包工具并完整保留 vanilla Drill/Combat 链的安全 API，保持实验关闭；当前已实现的是两次 bump 的原版 auto-equip 回退。
 - 原版 Replace Cell 本身可能在安装新 cell 失败时只拆下旧 cell 却返回成功；Qud Autopilot 按最终 socket 报告并停止，不提供强于原版的手写回滚。上游报告见 `Docs/UpstreamEnergyCellReplacementBugReport.md`。
 - 原版 `CheckStack()` 也可能先增加目标 Count、随后来源销毁被 veto，形成 partial/non-conserving 结果；Qud Autopilot 逐次检测后停批并报告，但不手写回滚原版状态。
 - cell 自动卸载只能无 UI 调用原版 `EnergyCellSocket.AttemptRemoveCell` 子事务：它保留 `BeforeRemoveCell`、`CommandTakeObject`、原版能量和 cell 堆叠，但不经过 Replace Cell 外层的 `BeforeReplaceCell`、`CellChangedEvent` 与 inventory-action after 事件。该边界必须在 mod 兼容测试中公开观察。
@@ -108,6 +111,5 @@
 
 ## 下一验收门
 
-1. 在受控存档补跑 Batch 5–8 的 journal/marker/Zone Trade、Wiki modern/classic/context、Psychometry confused/cooldown/Reality Distortion/Sundries、Watervine/blocked-path/Workshop `3395456880` 与 Tidy zone/rest/中断/无重放矩阵；同时执行既有配置/库存/交易和长时性能 trace。
-2. 实施 Batch 8A 原版 auto-equip/下一次 bump Auto-dig 回退，保持 contextual attack 实验默认关闭。
-3. 任何游戏内验证前先检查现有 Caves of Qud 进程，并明确 disposable save、其他 mod 集合和回滚边界。
+1. 在受控存档补跑 Batch 5–8A 的 journal/marker/Zone Trade、Wiki modern/classic/context、Psychometry confused/cooldown/Reality Distortion/Sundries、Watervine/blocked-path/Workshop `3395456880`、Tidy zone/rest/中断/无重放，以及 Auto-dig 两次 bump/装备/能量/Drill/确认/Workshop `3602041641` 矩阵；同时执行既有配置/库存/交易和长时性能 trace。
+2. 任何游戏内验证前先检查现有 Caves of Qud 进程，并明确 disposable save、其他 mod 集合和回滚边界。

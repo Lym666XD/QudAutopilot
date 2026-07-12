@@ -4,7 +4,7 @@
 
 审计基线：`refactor/safety-hardening` @ `9e65136`
 
-审计状态：只读审计完成；Batch 4B 的前向简化已实施，Batch 5–7 也已按独立边界完成静态/隔离实现。Batch 6 harness 66/66、Batch 7 harness 56/56；真实游戏 UI、Workshop 共存、长时性能、save 与卸载仍待验证。
+审计状态：只读审计完成；Batch 4B 的前向简化已实施，Batch 5–8A 也已按独立边界完成静态/隔离实现。Batch 6/7/8/8A harness 分别为 66/66、56/56、59/59、53/53；真实游戏 UI、Workshop 共存、长时性能、save 与卸载仍待验证。
 
 ## 结论
 
@@ -168,6 +168,15 @@ Batch 4B 是一个伞形验收名称，不得压成一个大提交。
 - 中断没有将所有无参 `AutoAct.Interrupt()` 粗暴归类为威胁；只监听明确 hostile/threat 路径和成功正伤害，从而保留“运行一回合后手动取消也算休息后”的产品语义。
 - Pending 为小型 process-only 状态机，按 live game 引用 + GameID 重置。PlayerTurn 在任何 Tidy 调用前清 pending；非 playable、busy AutoAct、settings/safety gate 或异常都一次性跳过，不需要 cooldown、retry queue、外部 state 或持久对象。
 
+### Batch 8A Auto-dig 原版事务回退
+
+- 状态：`implemented`；Batch 8A harness 53/53、全 Scripts 对当前游戏程序集编译通过。没有启动游戏，不把 IL/source 断言当作真实装备、能量、Drill、其他 mod 或卸载证据。
+- 删除了缺少具体 Move/target 上下文的旧 `CommandEvent` 死路，没有再堆叠 command listener、pending token 或跨回合状态机。当前只在 `XRLCore.PlayerTurn` 的直接玩家移动 call-site 上做等签名 wrapper：当前 DLL 必须恰有 12 个 exact call，只改前 10 个，最后 2 个 `CmdAttackNearest` 原样；任何签名/数量漂移都返回整组原 IL。
+- 资格层保持窄而可维护：默认参数手动水平 Move、玩家/feature/AutoAct 状态、相邻无 creature/door 的 solid diggable wall，以及 direct inventory 内 valid/nonhidden/identified、同时具有原版 `MeleeWeapon`/`DiggingTool`/`Drill` 且 ready 的工具。不复制墙伤害许可、Drill 电池/EMP/损坏/penetration 或装备槽算法。
+- 第一次 bump 只委托一次原版 `AutoEquip(false, true, false)`。事务开始后所有 true/false/异常及报告/UI 异常都截断当前 Move，避免一个输入中晚期 veto 后又攻击；成功的 Equip Item 能量与可能的 vanilla partial equipment state 均按本体真实结果保留，不实现 rollback。第二次 bump 完全让原版 `Move -> Combat -> Drill` 负责，也不自动恢复武器。
+- Contextual unequipped-tool attack spike 证明无法同时做到“指定背包工具”和“完整保留原版装备选择/事件链”；继续实现只会引入 thread-static token、攻击选择 patch 或手写 Drill 语义，因此明确 `deferred`。生产路径不读取默认关闭的实验字段，不添加 custom part/effect/ability、`PathAsBurrower` 或序列化状态。
+- 该实现的版本敏感点只有一个可观测 IL 基线；它以 fail-open 和 53 项回归管理，而不是用宽松 pattern 猜测新 build 的 call-site。升级游戏后必须先重跑反射/IL harness，再进行实际 Move/AutoEquip 回归。
+
 ## 非目标
 
 - 不回到 mod 安装目录作为可变配置源。
@@ -179,5 +188,5 @@ Batch 4B 是一个伞形验收名称，不得压成一个大提交。
 ## 建议验收顺序
 
 1. M-01/M-04 已在 Batch 4B-0 完成；M-02/request snapshot 已在 4B-1 完成；liquid、Charge、Safe Stack、Unload 已在 4B-2 完成静态验证；M-03 已在 4B-3 完成隔离验证。
-2. Batch 5 marker/Zone Trade/observation/journal、Batch 6 Wiki/Psychometry、Batch 7 精确消息/外部 logger 和 Batch 8 zone/rest Tidy 调度已完成静态收口；下一实施批次是 Batch 8A Auto-dig 原版回退。
-3. 按 `TestPlan.zh-CN.md` 运行 config migration、settings/request snapshot、Batch 5–8 disposable-save、Sundries/Workshop `3395456880` 共存、长时性能与卸载矩阵；静态 harness 不替代 gameplay 证据。
+2. Batch 5 marker/Zone Trade/observation/journal、Batch 6 Wiki/Psychometry、Batch 7 精确消息/外部 logger、Batch 8 zone/rest Tidy 和 Batch 8A manual-bump Auto-dig 均已完成静态收口。
+3. 按 `TestPlan.zh-CN.md` 运行 config migration、settings/request snapshot、Batch 5–8A disposable-save、Sundries/Workshop `3395456880` 与 Auto-dig Workshop `3602041641` 共存、长时性能及卸载矩阵；静态 harness 不替代 gameplay 证据。

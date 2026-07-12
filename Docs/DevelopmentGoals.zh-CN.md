@@ -22,7 +22,7 @@
    - 安全模式下遇到敌人或危险状态应停止。
 
 4. 功能不稳定时先安全暂停。
-   - auto-dig 已暂停旧方案，因为临时 `Digging` part 会反复授予原版 `Dig` ability。
+   - auto-dig 的旧临时 `Digging` part 方案已删除；当前只在第一次手动 bump 使用原版 `AutoEquip`，第二次 bump 由 vanilla 完成挖掘。无法安全保留完整原版链的 contextual attack 仍暂停。
    - ammo recovery 已取消，因为影响平衡。
 
 5. 游戏对象事务优先原版风险等价，不伪造强原子性。
@@ -49,14 +49,14 @@
 | Journal note | Batch 5 `implemented`；默认关闭，游戏内待验证 | important-target observation 已移出 display；两类 vanilla note 都有自动 toggle、手动入口、跨 GameID transient reset 与 prefix cleanup。 |
 | Psychometry/烹饪 | Batch 6 `implemented`，游戏内待验证 | 烹饪提示保留；Psychometry 仅从原版 ability 入口触发，按“预飞 N→首次确认→恰一次 Activate→重新规划→集合变化才二次确认→live revalidation/vanilla recipe state”处理，无独立菜单旁路。 |
 | 自动探索 | 静态作用域已收口，游戏内待验证 | 远敌过滤覆盖 autoexplore 及其嵌套 autoget，不覆盖 standalone AutoAct；停止原因与准备流程待回归。 |
-| 自动挖掘 | 安全暂停 | 只保留 carried Drill 工具检测；直接挖墙动作待实现。 |
+| 自动挖掘 | Batch 8A `implemented`；53/53 隔离/IL/源码边界证据，游戏内待验证 | 仅处理玩家手动 bump：direct inventory 中合格的已鉴定原版 Drill tool 在第一次 bump 通过原版 `AutoEquip` 装备并截断 Move，下一次 bump 走完整 vanilla Digging/Drill/Combat；不自动换回。AutoMove/Confused/AutoAct/autoexplore 和 contextual attack 均不接管。 |
 | 自动战斗 | 暂缓 | Milestone 9 暂不做。 |
 
 ## 近期开发顺序
 
-1. 在 disposable save 验证 Batch 3–8，新增 Tidy 的本地换区/上下楼/传送/world map 往返、三种 Rest、手动取消、威胁中断和无重放矩阵；同时继续 Wiki、Psychometry、Watervine/blocked-path 与 Workshop 共存验证。
+1. 在 disposable save 验证 Batch 3–8A，新增 Tidy 的本地换区/上下楼/传送/world map 往返、三种 Rest、手动取消、威胁中断和无重放矩阵，以及 Auto-dig 的两次 bump、装备槽/不可卸装备、墙/门/creature、能量/Drill/EMP、敌对财产确认和 Workshop `3602041641` 共存矩阵；同时继续 Wiki、Psychometry、Watervine/blocked-path 与其他 Workshop 共存验证。
 
-2. Batch 8A：优先用原版自动装备工具；第一次 bump 只装备，下一次 bump 再由 vanilla 挖掘，不安全的 contextual attack 保持关闭。
+2. 完成三类禁用/物理卸载存档矩阵，再进入发布候选收口。
 
 ## 暂不做
 
