@@ -205,14 +205,23 @@ Batch 4 的 40/40 与 Batch 4A 的 38/38 仍是对当时实现的真实历史证
 - Vanilla note 只通过 `JournalAPI.AddMapNote` 写入；ID/text 不再请求事件化 display name。清理按 Qud Autopilot secret ID 与 text prefix 删除原版 note；外部 index 损坏时不覆盖原字节，并准确报告它仍被保留。
 - 全部 `Scripts/*.cs` 使用 Caves of Qud `2.0.214.66` Managed 引用、C# 9、warnings-as-errors 编译 exit 0；`git diff --check` pass。没有启动游戏，真实 journal API、1,000 次 display、切档、换区、merchant/UI 与第三方 mod 仍 `not verified`。
 
+### 4.12 Batch 6 Local Wiki / Psychometry 隔离证据（2026-07-12）
+
+- `Tools/Batch6Harness` **66/66 pass**：Local Wiki 覆盖总开关、默认关闭 spoiler toggle、已/未鉴定 root，以及 action 创建、handler、最终 renderer 三层重验。
+- Structured Preview 的列表、搜索、详情、报告与外部日志共用 disclosure snapshot；已鉴定 root 中引用的未鉴定 ammo/cell/reflected object 独立脱敏。Toggle 开启时 root 和 nested 输出显式标注 `[SPOILER]`。
+- Mass Psychometry 没有独立 Preview/Run command。隔离流程覆盖预飞 `N` 后首次确认、取消时零 Activate/零写入、确认后恰一次原版 `Psychometry.Activate`、激活后重新规划，以及只在候选 identity/key 集合变化时第二次确认。
+- 候选边界覆盖 player/owner、visible direct inventory、actor-specific action、epistemic status 2、Sifrah/复杂度、exact `ActiveBlueprint ?? Blueprint`、exact learned/known recipe、sample/recipe 失败、逐项 live revalidation 和 reentrancy。提交只写原版 learned blueprint / known recipe 状态。
+- Harmony 共存形状为 Qud Autopilot 在自身开关启用时优先领取原版 Psychometry command，关闭时 fail-open 让 Sundries/原版继续处理。这一项只有源码边界证据，不是 Sundries 实机共存证明。
+- 没有启动 Caves of Qud。真实 modern/classic inventory/context 返回、ability/cooldown/confused、Reality Distortion、Sundries 单独/共存、recipe 存档与物理卸载后读档均为 `not verified`。
+
 ## 5. P1 永久回归矩阵
 
 | 测试 ID | 最小场景与通过条件 | 当前证据 |
 |---|---|---|
 | `trade_prompt_availability` | 总开关/功能开关关闭与 vanilla 一致；原版 false 不扫描；有商品保留、空库存隐藏、补货立即恢复、`AllowTradeWithNoInventoryEvent` 和 player-led 保留。覆盖最终 Trader 不同于 SpeakingWith、hidden item、陈旧 Container `ScreenMode`、异常 fail-open、Workshop 单独/共存及卸载。不得调用 `Seen()` 或把空仓用于 marker。 | Batch 4A 全量编译与静态断言 pass；游戏内矩阵仍 `not verified`。 |
 | `settings_single_source` | Options、外部 settings、菜单显示和实际 feature gate 一致；不存在不可操作但暗中生效的默认开关。同一 action/render request 必须使用同一 immutable settings snapshot；无文件变化时不重复 parse/deserialize/Normalize/migration-report check，显式 reload 或 snapshot SHA 变化后才整体替换。Legacy Options 不得修改 external settings 或阻断 runtime。 | Batch 4B-1 隔离 harness 66/66 覆盖私有 settings generation、深拷贝、SHA 冲突、显式 reload 与 request snapshot；4B-3 72/72 覆盖 Legacy Options 三 ID 只读诊断、无 gate，以及 settings v1/v2→v3 精确备份/SHA 重验/normal writer 边界。Options/菜单/真实动作和 bootstrap 一致性仍 `not verified`。 |
-| `wiki_disclosure_boundary` | 已理解/未理解物品分别测试普通模式和 spoiler toggle；关闭时 context action、直接命令和最终 renderer 都不能泄露完整 blueprint/XML。 | `not verified` |
-| `psychometry_activation_gate` | 覆盖 confused、cooldown、Reality Distortion、能力不可用、空候选、过难对象、已知对象和 recipe 缺失；批量入口保留原版激活限制。 | `not verified` |
+| `wiki_disclosure_boundary` | 已理解/未理解 root 分别测试普通模式和 spoiler toggle；关闭时 action、伪造 handler、direct panel、final renderer、Structured Preview 列表/搜索/详情/日志及 nested ammo/cell/reflection 都不能泄露完整 blueprint/parts/XML；开启时 root/nested 显式 `[SPOILER]`。 | Batch 6 隔离/源码边界 harness **66/66 pass**；真实物品、modern/classic UI 与其他 Wiki mod 仍 `not verified`。 |
+| `psychometry_activation_gate` | 只从玩家原版 ability command 进入；覆盖预飞 `N`→首次确认→恰一次原版 Activate→重新规划→只在候选集变化时二次确认→live revalidation/原版 recipe state；另覆盖 cancel、confused、cooldown、Reality Distortion、能力不可用、空/过难/已知对象、recipe/sample 缺失、reentrancy 与 Sundries 优先级。 | Batch 6 隔离/源码边界 harness **66/66 pass**；真实 ability/RD/Sundries/save 仍 `not verified`。 |
 | `marker_signal_matrix` | merchant、restocks、trainer、ritual、active quest、quest-giver 分别准备正负例；没有可靠信号时不猜测，显示路径不写对象状态，且任何 preview/scan/display 不得通过惰性 `GameObject.ID` getter 分配对象 ID。Trainer override 与 quest step key 必须 raw/exact，不 trim、不把 missing 当 unfinished。 | Batch 5 harness **50/50**：覆盖 ID、merchant/restocker/ritual、trainer preload/property/NoSell/xTag/WaterRitualRecord/faction-alt、quest giver state、真实 active step/missing/raw key 与 display/Zone Trade/observation source gates。真实对象和 gameplay 矩阵仍 `not verified`。 |
 | `footprint_loaded_scope` | 检查 blueprint、递归库存、journal 前缀、当前 zone 和 loaded systems；报告明确列出 unloaded zone 等未覆盖范围。 | `not verified` |
 | `protected_storage_retired` | 旧 true 状态被安全关闭，运行时不再创建新文件或 hook 行为；需要的兼容清理入口仍可用。 | 静态检查 pass：活跃实现/路径/hook 已移除，v2 不含该设置；旧存档/配置游戏内回归仍 `not verified`。 |

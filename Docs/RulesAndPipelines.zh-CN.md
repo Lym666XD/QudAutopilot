@@ -130,6 +130,8 @@
 | 液体整理 | 玩家直接背包和装备 | `liquids.json` | 只为当前由原版注册的六种 common 纯液体建立 transfer；每笔一次原版 `MixWith`，失败报告 possible-partial 并首错停批，无字段回滚或进程锁。 |
 | Safe Stack | 玩家直接背包 | 无 | 每个重新验证的 source 最多一次原版 `CheckStack`；逐次核对总单位和 stack reduction。 |
 | Tidy Pack | 玩家直接背包和装备 | liquids + safe stack | 先执行受限 common-liquid 事务；随后独立运行排除所有液体对象的原版 restacking，两步分别报告。 |
+| Local Wiki / Structured Preview | 当前 action target、picker target 或 preview target | 总开关 + 默认关闭的未鉴定 spoiler toggle | action creation、handler 和 final renderer 三层重验；未鉴定 root 和 nested object 脱敏，显式授权时标记 `[SPOILER]`。 |
+| Mass Psychometry | 玩家可见的直接背包 | actor-specific 原版 action + epistemic/Sifrah/复杂度/exact recipe 语义 | 只从原版 ability command 进入；预飞 N→首次确认→恰一次原版 Activate→重新规划→集合变化才二次确认→逐项重验并提交原版 recipe state。 |
 
 ## 关键边界
 
@@ -168,6 +170,24 @@
 - 每笔在原版 collection veto 后重验必要 live state，并核验 volume/composition 结果。false、异常、veto、state drift 或后置不符时停止整个 liquid 批次、报告 `possible-partial` 并保留原版状态；不恢复字段、不手写逆事务、不锁死后续运行。
 - Safe Stack 排除 data disk、未识别 artifact、液体容器、普通容器、有 cell 的物品；它不直接改 Count，只调用原版 `CheckStack`。本体 `CheckStack` 自身仍可能 partial/non-conserving，mod 只检测后停批并报告，不手写回滚。因为液体对象已硬排除，liquid step blocked 后本次 Tidy 仍可独立运行 Safe Stack。
 - 旧拾取后自动触发已退役；手动按钮与默认关闭的 zone/rest toggle 从 v2 起存在、现由 settings v3 保留。事件调度将在 Batch 8 实现，当前 toggle 不会自行运行整理。
+
+### Local Wiki / Structured Preview 披露边界
+
+- `Local wiki/XML access and item action` 是 Local Wiki 总开关。`Allow full wiki/XML for unidentified items (spoiler)` 是默认关闭的额外授权，不是总开关的替代品。
+- 构建 inventory/context action 时捕获一份已验证 disclosure snapshot。执行 handler 时再捕获，最终面板渲染前再捕获；中途设置改变不能借用旧 action 授权。
+- 已鉴定 root 可显示完整本地信息。未鉴定 root 在 spoiler toggle 关闭时不创建 Local Wiki action，direct handler/panel 也被最终 gate 拒绝。
+- Structured Preview 使用同一政策：关闭 spoiler 时使用未鉴定名与脱敏理由，不将 blueprint、bits、parts、XML 写入列表、搜索文本、详情、报告或外部日志。已鉴定 root 中的 ammo、cell、equipped/implantee/reflected `GameObject` 各自检查 `Understood()`，不继承 root 的披露权限。
+- Spoiler toggle 开启时，允许上述未鉴定信息，但 action title、panel title/body、Structured Preview 行/详情/报告及 nested object 都必须明确传播 `[SPOILER]`。
+- 这一边界只约束 Qud Autopilot 自己的本地面板和 preview；其他 mod 独立注册的网络 Wiki/action 不会自动经过该 gate。
+
+### Mass Psychometry
+
+- 唯一入口是玩家主动使用的原版 Psychometry ability command。Owner、actor、player、总开关和 `Mass psychometry prompt` 任一不匹配时 fail-open，让后续原版/其他 mod 处理；没有 Qud Autopilot 独立 Preview/Run command。
+- 预飞只遍历 visible direct inventory，要求 actor-specific `Psychometry` action、epistemic status 2、当前 Sifrah/复杂度允许、exact `ActiveBlueprint ?? Blueprint`、未学 blueprint 且没有 exact known recipe。候选按对象与 exact key 去重。
+- 预飞得到 `N` 后先询问玩家。No 立即结束，不触发原版 Activate。Yes 才对首个候选恰调用一次 `Psychometry.Activate`，保留 confused、ability availability/cooldown 和 Reality Distortion transit veto。
+- Activate 成功后废弃预飞计划并从 live inventory 重建。重建集为空时零写入结束；identity/key 集合变化时以新 `N` 二次确认，未变化时直接继续。
+- 每个候选提交前再次检查持有关系、action、epistemic/Sifrah/复杂度、exact blueprint 和 recipe 状态。Sample 建立、`MakeUnderstood()` 或 recipe 生成失败时跳过/停止并准确报告；成功只写原版 learned blueprint / known recipe 集合。
+- Harmony 指定 Qud Autopilot 在自身功能启用时优先于 `Ceres_Sundries` 处理精确 command，避免双弹窗/双提交；本功能关闭时不领取 command。真实 Sundries 共存仍需游戏内验证。
 
 ### 临时 `safe-paused`
 

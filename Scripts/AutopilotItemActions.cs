@@ -1,5 +1,6 @@
 using System;
 using HarmonyLib;
+using XRL.UI;
 using XRL.World;
 
 namespace QudAutopilot
@@ -24,16 +25,20 @@ namespace QudAutopilot
             {
                 return;
             }
-            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.LocalWiki, e.Actor)
-                || !AutopilotOption.IsBlueprintPanelModule
-                || !AutopilotOption.IsLocalXmlItemAction)
+            AutopilotLocalWikiAccessSnapshot access;
+            string denial;
+            bool spoiler;
+            if (!AutopilotLocalWikiAccess.TryCapture(e.Actor, out access, out denial)
+                || !access.TryAuthorize(e.Object, out spoiler, out denial))
             {
                 return;
             }
 
             e.AddAction(
                 Name: "Qud Autopilot Local Wiki/XML",
-                Display: "open local wiki/XML panel",
+                Display: spoiler
+                    ? "open local wiki/XML panel [spoiler]"
+                    : "open local wiki/XML panel",
                 Command: LocalXmlCommand,
                 PreferToHighlight: "local wiki",
                 Key: 'X',
@@ -45,7 +50,10 @@ namespace QudAutopilot
 
         public static void HandleRecognizedLocalXmlAction(InventoryActionEvent e, GameObject eventOwner)
         {
-            GameObject target = e == null ? null : e.Item ?? e.ObjectTarget ?? eventOwner;
+            // A real inventory action always identifies its item explicitly. Do not fall back
+            // to ObjectTarget/eventOwner for a forged or malformed direct command, which could
+            // otherwise turn the actor/owner into an unintended disclosure target.
+            GameObject target = e == null ? null : e.Item;
             CleanupLegacyFootprint(target);
             if (!ReferenceEquals(target, eventOwner)) CleanupLegacyFootprint(eventOwner);
 
@@ -57,15 +65,18 @@ namespace QudAutopilot
             {
                 return;
             }
-            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.LocalWiki, e.Actor)
-                || !AutopilotOption.IsBlueprintPanelModule
-                || !AutopilotOption.IsLocalXmlItemAction)
+            if (target == null)
             {
                 return;
             }
 
-            if (target == null)
+            AutopilotLocalWikiAccessSnapshot access;
+            string denial;
+            bool spoiler;
+            if (!AutopilotLocalWikiAccess.TryCapture(e.Actor, out access, out denial)
+                || !access.TryAuthorize(target, out spoiler, out denial))
             {
+                Popup.Show(denial ?? "Local wiki/XML access was denied.");
                 return;
             }
 
@@ -147,7 +158,22 @@ namespace QudAutopilot
                 return;
             }
 
-            AutopilotItemActions.AddLocalXmlAction(E);
+            try
+            {
+                AutopilotItemActions.AddLocalXmlAction(E);
+            }
+            catch (Exception exception)
+            {
+                // This is a postfix on vanilla action discovery: a mod failure must not
+                // invalidate the actions vanilla (or another mod) already supplied.
+                try
+                {
+                    AutopilotLog.Error("Local Wiki inventory-action discovery failed.", exception);
+                }
+                catch
+                {
+                }
+            }
         }
     }
 

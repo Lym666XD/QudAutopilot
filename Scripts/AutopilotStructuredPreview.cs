@@ -16,6 +16,9 @@ namespace QudAutopilot
         public string Bits;
         public int Weight;
         public double Value;
+        public bool DetailsRevealed;
+        public bool IsSpoiler;
+        public string DisclosureName;
 
         public double ValuePerWeight
         {
@@ -73,13 +76,23 @@ namespace QudAutopilot
                 return;
             }
 
-            List<AutopilotStructuredPreviewEntry> entries = Collect(actor, source);
+            AutopilotLocalWikiAccessSnapshot disclosure =
+                AutopilotLocalWikiAccess.CaptureDisclosure(actor);
+            List<AutopilotStructuredPreviewEntry> entries = Collect(
+                actor,
+                source,
+                disclosure);
             List<AutopilotStructuredPreviewEntry> filtered = Filter(entries, filter);
             Sort(filtered, sort);
 
             string report = BuildReport(source, sort, filter, entries.Count, filtered);
             AutopilotLog.Info(report);
-            AutopilotReportPopup.Show("Qud Autopilot: Structured Preview", report);
+            bool containsSpoiler = ContainsSpoiler(filtered);
+            AutopilotReportPopup.Show(
+                containsSpoiler
+                    ? "Qud Autopilot: Structured Preview [SPOILER]"
+                    : "Qud Autopilot: Structured Preview",
+                report);
 
             if (filtered.Count == 0)
             {
@@ -97,8 +110,12 @@ namespace QudAutopilot
             options[limit + 1] = "Cancel";
 
             int choice = Popup.PickOption(
-                Title: "Qud Autopilot Structured Preview",
-                Intro: "Choose an entry to inspect. This browser is read-only.",
+                Title: containsSpoiler
+                    ? "Qud Autopilot Structured Preview [SPOILER]"
+                    : "Qud Autopilot Structured Preview",
+                Intro: containsSpoiler
+                    ? "[SPOILER] Unidentified-item details are included. Choose an entry to inspect. This browser is read-only."
+                    : "Choose an entry to inspect. This browser is read-only.",
                 Options: options);
 
             if (choice < 0 || choice >= limit)
@@ -197,26 +214,31 @@ namespace QudAutopilot
             }
         }
 
-        private static List<AutopilotStructuredPreviewEntry> Collect(GameObject actor, SourceMode source)
+        private static List<AutopilotStructuredPreviewEntry> Collect(
+            GameObject actor,
+            SourceMode source,
+            AutopilotLocalWikiAccessSnapshot disclosure)
         {
             switch (source)
             {
                 case SourceMode.Disassemble:
-                    return CollectDisassemble(actor);
+                    return CollectDisassemble(actor, disclosure);
                 case SourceMode.Sell:
-                    return CollectSell(actor);
+                    return CollectSell(actor, disclosure);
                 case SourceMode.AdvisorRecommendations:
-                    return CollectAdvisor(actor, source, "advisor recommendation");
+                    return CollectAdvisor(actor, source, "advisor recommendation", disclosure);
                 case SourceMode.AdvisorHeaviest:
-                    return CollectAdvisor(actor, source, "advisor heavy");
+                    return CollectAdvisor(actor, source, "advisor heavy", disclosure);
                 case SourceMode.AdvisorValueWeight:
-                    return CollectAdvisor(actor, source, "advisor low value/weight");
+                    return CollectAdvisor(actor, source, "advisor low value/weight", disclosure);
                 default:
-                    return CollectInventory(actor);
+                    return CollectInventory(actor, disclosure);
             }
         }
 
-        private static List<AutopilotStructuredPreviewEntry> CollectInventory(GameObject actor)
+        private static List<AutopilotStructuredPreviewEntry> CollectInventory(
+            GameObject actor,
+            AutopilotLocalWikiAccessSnapshot disclosure)
         {
             List<AutopilotStructuredPreviewEntry> entries = new List<AutopilotStructuredPreviewEntry>();
             if (actor == null)
@@ -233,12 +255,14 @@ namespace QudAutopilot
                     continue;
                 }
 
-                entries.Add(BuildEntry("inventory", "review", item, string.Empty, LocationReason(item)));
+                entries.Add(BuildEntry("inventory", "review", item, string.Empty, LocationReason(item), disclosure));
             }
             return entries;
         }
 
-        private static List<AutopilotStructuredPreviewEntry> CollectDisassemble(GameObject actor)
+        private static List<AutopilotStructuredPreviewEntry> CollectDisassemble(
+            GameObject actor,
+            AutopilotLocalWikiAccessSnapshot disclosure)
         {
             List<AutopilotStructuredPreviewEntry> entries = new List<AutopilotStructuredPreviewEntry>();
             AutopilotDisassembleReport report = AutopilotDisassemble.Preview(actor);
@@ -250,12 +274,15 @@ namespace QudAutopilot
                     "disassemble",
                     candidate.Item,
                     candidate.Rule == null ? string.Empty : candidate.Rule.Id,
-                    candidate.Reason + "; " + candidate.YieldSummary));
+                    candidate.Reason + "; " + candidate.YieldSummary,
+                    disclosure));
             }
             return entries;
         }
 
-        private static List<AutopilotStructuredPreviewEntry> CollectSell(GameObject actor)
+        private static List<AutopilotStructuredPreviewEntry> CollectSell(
+            GameObject actor,
+            AutopilotLocalWikiAccessSnapshot disclosure)
         {
             List<AutopilotStructuredPreviewEntry> entries = new List<AutopilotStructuredPreviewEntry>();
             AutopilotSellReport report = AutopilotSell.Preview(actor);
@@ -267,12 +294,17 @@ namespace QudAutopilot
                     "sell",
                     candidate.Item,
                     candidate.Rule == null ? string.Empty : candidate.Rule.Id,
-                    candidate.Reason));
+                    candidate.Reason,
+                    disclosure));
             }
             return entries;
         }
 
-        private static List<AutopilotStructuredPreviewEntry> CollectAdvisor(GameObject actor, SourceMode source, string sourceLabel)
+        private static List<AutopilotStructuredPreviewEntry> CollectAdvisor(
+            GameObject actor,
+            SourceMode source,
+            string sourceLabel,
+            AutopilotLocalWikiAccessSnapshot disclosure)
         {
             List<AutopilotStructuredPreviewEntry> entries = new List<AutopilotStructuredPreviewEntry>();
             AutopilotInventoryAdvisorReport report = AutopilotInventoryAdvisor.Build(actor);
@@ -299,23 +331,39 @@ namespace QudAutopilot
                 {
                     reason = AppendReason(reason, "duplicate stacks=" + item.DuplicateGroupSize);
                 }
-                entries.Add(BuildEntry(sourceLabel, action, item.Item, string.Empty, reason));
+                entries.Add(BuildEntry(sourceLabel, action, item.Item, string.Empty, reason, disclosure));
             }
             return entries;
         }
 
-        private static AutopilotStructuredPreviewEntry BuildEntry(string source, string action, GameObject item, string ruleId, string reason)
+        private static AutopilotStructuredPreviewEntry BuildEntry(
+            string source,
+            string action,
+            GameObject item,
+            string ruleId,
+            string reason,
+            AutopilotLocalWikiAccessSnapshot disclosure)
         {
+            bool spoiler = false;
+            string denial;
+            bool reveal = item != null
+                && disclosure != null
+                && disclosure.TryAuthorize(item, out spoiler, out denial);
             return new AutopilotStructuredPreviewEntry
             {
                 Source = source,
                 Action = action,
                 Item = item,
-                RuleId = ruleId,
-                Reason = reason,
-                Bits = item == null ? string.Empty : AutopilotItemFacts.GetTinkerBits(item),
+                RuleId = reveal ? ruleId : string.Empty,
+                Reason = reveal ? reason : "unidentified; details hidden",
+                Bits = reveal ? AutopilotItemFacts.GetTinkerBits(item) : string.Empty,
                 Weight = item == null ? 0 : item.Weight,
-                Value = item == null ? 0 : item.Value
+                Value = item == null ? 0 : item.Value,
+                DetailsRevealed = reveal,
+                IsSpoiler = reveal && spoiler,
+                DisclosureName = reveal
+                    ? AutopilotItemFacts.GetCleanDisplayName(item)
+                    : GetUnidentifiedDisplayName(item)
             };
         }
 
@@ -420,6 +468,10 @@ namespace QudAutopilot
             builder.AppendLine("Total entries: " + total);
             builder.AppendLine("Shown entries: " + entries.Count);
             builder.AppendLine("Mode: read-only; selecting an entry shows details or opens local XML.");
+            if (ContainsSpoiler(entries))
+            {
+                builder.AppendLine("Disclosure: [SPOILER] unidentified-item details are included.");
+            }
             builder.AppendLine();
 
             int limit = Math.Min(entries.Count, 150);
@@ -444,9 +496,23 @@ namespace QudAutopilot
                 return;
             }
 
-            string detail = BuildEntryDetail(entry);
+            // Re-evaluate the live item and latest spoiler toggle at the final detail
+            // renderer. Never trust the disclosure decision captured for the list row.
+            AutopilotLocalWikiAccessSnapshot disclosure =
+                AutopilotLocalWikiAccess.CaptureDisclosure(actor);
+            AutopilotStructuredPreviewEntry liveEntry = BuildEntry(
+                entry.Source,
+                entry.Action,
+                entry.Item,
+                entry.RuleId,
+                entry.Reason,
+                disclosure);
+
+            string detail = BuildEntryDetail(liveEntry);
             int action = Popup.PickOption(
-                Title: "Qud Autopilot Structured Preview",
+                Title: liveEntry.IsSpoiler
+                    ? "Qud Autopilot Structured Preview [SPOILER]"
+                    : "Qud Autopilot Structured Preview",
                 Intro: detail,
                 Options: new string[]
                 {
@@ -456,21 +522,28 @@ namespace QudAutopilot
 
             if (action == 0)
             {
-                if (!AutopilotOption.IsBlueprintPanelModule)
+                if (!AutopilotOption.IsLocalXmlItemAction)
                 {
                     Popup.Show("Qud Autopilot local wiki/XML action is unavailable under the current gameplay/settings gate.");
                     return;
                 }
-                AutopilotBlueprintPanel.Show(actor, entry.Item);
+                // The panel performs its own fresh feature/settings/target authorization.
+                AutopilotBlueprintPanel.Show(actor, liveEntry.Item);
             }
         }
 
         private static string BuildEntryDetail(AutopilotStructuredPreviewEntry entry)
         {
             StringBuilder builder = new StringBuilder();
+            if (entry.IsSpoiler)
+            {
+                builder.AppendLine("[SPOILER] Unidentified-item details follow.");
+            }
             builder.AppendLine("Source: " + entry.Source);
             builder.AppendLine("Action: " + entry.Action);
-            builder.AppendLine("Item: " + AutopilotItemFacts.Describe(entry.Item));
+            builder.AppendLine("Item: " + (entry.DetailsRevealed
+                ? SpoilerPrefix(entry) + AutopilotItemFacts.Describe(entry.Item)
+                : entry.DisclosureName + " [unidentified; details hidden]"));
             builder.AppendLine("Rule: " + (string.IsNullOrEmpty(entry.RuleId) ? "<none>" : entry.RuleId));
             builder.AppendLine("Reason: " + (string.IsNullOrEmpty(entry.Reason) ? "<none>" : entry.Reason));
             builder.AppendLine("Bits: " + (string.IsNullOrEmpty(entry.Bits) ? "<none>" : entry.Bits));
@@ -482,7 +555,8 @@ namespace QudAutopilot
 
         private static string FormatLine(AutopilotStructuredPreviewEntry entry)
         {
-            return "[" + entry.Source + "] "
+            return SpoilerPrefix(entry)
+                + "[" + entry.Source + "] "
                 + entry.Action
                 + RuleSuffix(entry)
                 + " | w" + entry.Weight
@@ -503,12 +577,61 @@ namespace QudAutopilot
                 + " " + (entry.RuleId ?? string.Empty)
                 + " " + (entry.Reason ?? string.Empty)
                 + " " + (entry.Bits ?? string.Empty)
-                + " " + AutopilotItemFacts.Describe(entry.Item);
+                + " " + SpoilerPrefix(entry)
+                + " " + (entry.DetailsRevealed
+                    ? AutopilotItemFacts.Describe(entry.Item)
+                    : entry.DisclosureName);
+        }
+
+        private static string SpoilerPrefix(AutopilotStructuredPreviewEntry entry)
+        {
+            return entry != null && entry.IsSpoiler ? "[SPOILER] " : string.Empty;
+        }
+
+        private static bool ContainsSpoiler(List<AutopilotStructuredPreviewEntry> entries)
+        {
+            if (entries == null)
+            {
+                return false;
+            }
+            for (int i = 0; i < entries.Count; i++)
+            {
+                if (entries[i] != null && entries[i].IsSpoiler)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static string Name(AutopilotStructuredPreviewEntry entry)
         {
-            return entry == null || entry.Item == null ? string.Empty : AutopilotItemFacts.GetCleanDisplayName(entry.Item);
+            return entry == null ? string.Empty : (entry.DisclosureName ?? string.Empty);
+        }
+
+        private static string GetUnidentifiedDisplayName(GameObject item)
+        {
+            if (item == null)
+            {
+                return "<unidentified object>";
+            }
+            try
+            {
+                string name = item.GetDisplayName(
+                    int.MaxValue,
+                    null,
+                    null,
+                    AsIfKnown: false,
+                    Single: true,
+                    NoConfusion: true,
+                    NoColor: true,
+                    Stripped: true);
+                return string.IsNullOrEmpty(name) ? "<unidentified object>" : name;
+            }
+            catch
+            {
+                return "<unidentified object>";
+            }
         }
 
         private static string RuleSuffix(AutopilotStructuredPreviewEntry entry)

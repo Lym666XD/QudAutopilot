@@ -186,13 +186,18 @@ Batch 4B-2 已删除 liquid 字段级 rollback/process-lock，并完成 Charge�
 
 ### 本地 XML / Wiki
 
-`Local wiki/XML item action` 开启后，物品 action/context menu 会出现：
+`Local wiki/XML access and item action` 是整个本地信息入口的总开关。开启后，已鉴定物品的 action/context menu 会出现：
 
 `open local wiki/XML panel`
 
-这个面板只读本地 runtime object、blueprint 和 XML 数据，不访问网络 wiki，不修改物品。
+这个面板只读本地 runtime object、blueprint 和 XML 数据，不访问网络 wiki，不修改物品。总开关会在创建 action、处理 command 和最终渲染面板三层重新验证；即使其他 mod 或陈旧 UI 伪造了 command，也不能跳过最后一层。只读 popup 不主动请求退出 inventory，但现代/经典 UI 的实际返回行为仍待游戏内验证。
 
-菜单已有默认关闭的 `Allow full wiki/XML for unidentified items (spoiler)`。当前只完成了设置迁移、警告确认和 inventory command 的无持久属性处理；在 Batch 6 三层披露门实现前，未鉴定物品边界仍是 `known limitation`。不希望剧透时请暂时关闭整个 `Local wiki/XML item action`，不要把子开关为 No 当作已经完成的防泄露证明。
+菜单里的 `Allow full wiki/XML for unidentified items (spoiler)` 默认关闭：
+
+- 关闭时，未鉴定物品不获得 Local Wiki action，直接 handler 和最终 renderer 也会拒绝完整 blueprint/parts/XML。Structured Preview 的列表、搜索、详情和外部报告使用未鉴定名与脱敏文本；已鉴定 root 中引用的未鉴定 ammo、cell 或 reflected object 也独立脱敏。
+- 开启时，这些未鉴定 root 和 nested object 可以显示完整本地信息，但 action、面板、Structured Preview 和报告会显式标记 `[SPOILER]`。
+
+Batch 6 的隔离/源码边界检查已覆盖上述披露规则；真实物品、现代/经典 inventory UI 与其他 Wiki mod 共存仍是 `not verified`。
 
 旧版 Local Wiki inventory action 可能留下原版 bookkeeping 属性。新 handler 在原版处理前消费命令，不再新增这些属性；`Prepare uninstall` 会清理当前 loaded scope 内的旧属性。
 
@@ -225,11 +230,19 @@ Batch 5 已把 important-target observation 完全移出 display-name 格式化�
 
 ### Psychometry
 
-`Mass psychometry prompt` 开启后，玩家主动使用原版 Psychometry 时，会询问是否批量处理背包内有效 artifact。
+`Mass psychometry prompt` 开启后，只在玩家主动使用原版 Psychometry ability 的原版 command 时接管。Qud Autopilot 不再提供独立的 Preview/Run 菜单命令，因此不存在绕过 ability 入口的批量旁路。
 
-它不添加 Qud Autopilot 自定义 part，但会像原版 Psychometry 一样改变角色已学 recipe 状态。
+流程固定为：
 
-当前批量路径尚未完成 Batch 6 的原版 activation/cooldown/Reality Distortion 回归；严格测试期间建议关闭该 prompt。
+1. 用玩家当前可见的直接背包做预飞，只计算真正可学的 `N` 个候选。
+2. 先询问玩家是否处理这 `N` 件；取消时零激活、零配方修改。
+3. 确认后，对首个候选恰调用一次原版 `Psychometry.Activate`，保留 confused、ability 可用性/cooldown 和 Reality Distortion veto；失败时整批停止。
+4. Activate 后从当前状态重新规划。只有候选 identity/key 集合发生变化时，才以新的 `N` 再确认一次；未变化时不多弹第二个确认。
+5. 每件提交前再做 live revalidation，并在 sample/recipe 成功后只写原版 learned blueprint / known recipe 状态。
+
+候选使用 actor-specific 原版 inventory action、epistemic status 2、复杂度/Sifrah 限制、exact `ActiveBlueprint ?? Blueprint` 以及 exact learned/known recipe 语义。它不添加 Qud Autopilot 自定义 part/effect/system，但会像原版 Psychometry 一样改变角色已学 recipe 状态。
+
+Batch 6 隔离 harness 为 66/66，但真实 ability UI、Reality Distortion、Sundries 共存、recipe 存档和卸载后读档仍为 `not verified`。
 
 ### Protected Storage
 

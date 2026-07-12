@@ -35,7 +35,7 @@
 | Batch 4A 交易入口/商人批量服务 | `implemented`；全量编译与 38/38 静态/反射断言通过，游戏内待验证 | D-07 默认关闭地隐藏无有效条目的交易选项且不调用 `Seen()`；D-08 默认关闭地为现代 TradeScreen 提供玩家物品的批量维修/充能。逐项提交、允许部分完成，不依赖 Workshop 库；settings v3 严格迁移与两项 Workshop 让步已接入。 |
 | Batch 4B 维护性/原版风险等价简化 | 4B-0/4B-1/4B-2/4B-3 均 `implemented`；游戏内待验证 | Fresh-install/request snapshot、vendor preview、四条事务路径与逐文件迁移均已收口。4B-0 50/50、4B-1 66/66、4B-2 为 33/33 + 37/37 + 34/34、4B-3 为 72/72；全 Scripts 对当前游戏程序集 warnings-as-errors 编译通过。未启动 gameplay。 |
 | Batch 5 Markers / Zone Trade | `implemented`；5.1–5.4 静态收口，游戏内待验证 | 只读路径无惰性 `GameObject.ID`；可靠 vanilla signals、纯 display、Zone Trade、PlayerTurn observation、默认关闭的 vanilla notes 与跨 GameID transient/cache 已通过 Batch 5 harness 50/50 和全 Scripts 编译。未启动 gameplay。 |
-| Batch 6 Wiki / Psychometry | 待实施 | 实现未鉴定信息 toggle，恢复完整原版能力 gate。 |
+| Batch 6 Wiki / Psychometry | `implemented`；66/66 隔离/源码边界通过，游戏内待验证 | Local Wiki 总开关与默认关闭 spoiler toggle 在 action/handler/final renderer 三层重验，Structured Preview/nested objects 脱敏或显式 `[SPOILER]`；Mass Psychometry 只从玩家原版 ability 入口触发，首次确认后恰调用一次 `Activate` gate。 |
 | Batch 7 日志与性能 | 待实施 | 精确 watervine/blocked-path 降噪；拆分开关并加入缓存/节流。 |
 | Batch 8 Tidy | 待实施 | 保留手动按钮；默认关闭 toggle 控制 zone change 与休息结束触发。 |
 | Batch 8A Auto-dig | `deferred`（当前实现） | 先验证原版自动装备、下一次 bump 挖掘的稳定回退；实验 contextual attack 默认关闭。 |
@@ -63,7 +63,8 @@
 - CommandEvent、总开关和 hostile patch 已完成静态收口，但尚未用 vanilla baseline 做游戏内验证。
 - display marker 已成为纯格式化路径；important-target note 的历史临时封锁已由 5.4 架构修复解除。自动 note 仍默认关闭，启用后只写可识别、可清理的原版 map note，不写自定义 object/part/effect/system。
 - Zone Trade、trainer、ritual 和 quest marker 的旧猜测信号已删除并有隔离断言；真实游戏正负例仍待验证。
-- Local Wiki 未鉴定物品 toggle 已进入当前 settings schema（v3）和菜单，但 action/handler/renderer 三层披露边界尚未完成。
+- Batch 6 已用共享 disclosure snapshot 收口 Local Wiki：未鉴定且 spoiler toggle 关闭时不出现 item action，伪造 handler/direct panel 也被最终 renderer 拒绝；picker、Structured Preview 的列表/搜索/详情/外部日志及已鉴定 root 引用的未鉴定 ammo/cell/reflected object 都不再请求 `AsIfKnown=true`/blueprint/parts/XML。Toggle 开启时 UI 与报告明确标为 spoiler。
+- Mass Psychometry 已删除独立 Preview/Run command 旁路，只在玩家主动激活原版能力、owner/actor/settings 全部匹配时接管。流程为预飞真实候选 `N`→首次确认→恰一次 `Psychometry.Activate(first)` 保留 confused、ability availability/cooldown 与 Reality Distortion veto→重新规划→只在 identity/key 集合变化时二次确认；纯枚举顺序变化不会多弹确认。候选使用 visible direct inventory、actor-specific vanilla action、epistemic status 2、Sifrah/complexity、exact ActiveBlueprint/recipe/known 语义；sample 成功并再次重验后才提交 vanilla learned/known recipe state。Batch 6 harness 66/66；真实 ability、UI、Sundries 共存和 recipe 存档仍 `not verified`。
 - Footprint audit 是有限 loaded-scope 扫描，不能证明完整卸载安全。
 
 这些是已知审计结果，不得用旧的“已完成”清单覆盖。
@@ -102,6 +103,6 @@
 
 ## 下一验收门
 
-1. 实施 Batch 6 的 Local Wiki 三层未鉴定披露门与 Psychometry 完整原版 activation gate。
-2. 在受控存档补跑 Batch 5 的 `journal_display_reentrancy`、跨 GameID location note、`zone_trade_merchant_signal` 与 `marker_signal_matrix`；同时执行既有配置/库存/交易矩阵，记录原版 partial-failure 与第三方 mod 交互。
+1. 实施 Batch 7 的精确 watervine/blocked-path 原版 message filter 与外部 logger 热路径优化；三类开关必须彼此独立。
+2. 在受控存档补跑 Batch 5/6 的 journal/marker/Zone Trade、Wiki modern/classic/context、Psychometry confused/cooldown/Reality Distortion/Sundries 矩阵；同时执行既有配置/库存/交易矩阵。
 3. 任何游戏内验证前先检查现有 Caves of Qud 进程，并明确 disposable save、其他 mod 集合和回滚边界。

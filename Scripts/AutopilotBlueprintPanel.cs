@@ -16,7 +16,15 @@ namespace QudAutopilot
 
         public static void Show(GameObject actor)
         {
-            GameObject target = PickTarget(actor);
+            AutopilotLocalWikiAccessSnapshot access;
+            string denial;
+            if (!AutopilotLocalWikiAccess.TryCapture(actor, out access, out denial))
+            {
+                Popup.Show(denial ?? "Local wiki/XML access was denied.");
+                return;
+            }
+
+            GameObject target = PickTarget(actor, access);
             if (target == null)
             {
                 return;
@@ -33,23 +41,46 @@ namespace QudAutopilot
                 return;
             }
 
-            string report = Build(target);
+            // Final disclosure gate: no name, blueprint, reflection, XML, or log access may
+            // happen before this fresh snapshot authorizes the live target.
+            AutopilotLocalWikiAccessSnapshot access;
+            string denial;
+            bool spoiler;
+            if (!AutopilotLocalWikiAccess.TryCapture(actor, out access, out denial)
+                || !access.TryAuthorize(target, out spoiler, out denial))
+            {
+                Popup.Show(denial ?? "Local wiki/XML access was denied.");
+                return;
+            }
+
+            string report = BuildAuthorized(
+                target,
+                access.AllowUnidentified,
+                spoiler);
+            bool reportContainsSpoiler = spoiler
+                || report.IndexOf("[SPOILER]", StringComparison.Ordinal) >= 0;
             AutopilotLog.Info(report);
-            AutopilotReportPopup.Show("Qud Autopilot: Blueprint Panel", report);
+            AutopilotReportPopup.Show(
+                reportContainsSpoiler
+                    ? "Qud Autopilot: Blueprint Panel [SPOILER]"
+                    : "Qud Autopilot: Blueprint Panel",
+                report);
         }
 
-        private static GameObject PickTarget(GameObject actor)
+        private static GameObject PickTarget(
+            GameObject actor,
+            AutopilotLocalWikiAccessSnapshot access)
         {
             List<GameObject> objects = new List<GameObject>();
             HashSet<GameObject> seen = new HashSet<GameObject>();
-            AddObject(objects, seen, actor);
+            AddObject(objects, seen, actor, access);
 
             if (actor != null)
             {
                 List<GameObject> inventory = actor.GetInventoryDirectAndEquipment();
                 for (int i = 0; i < inventory.Count; i++)
                 {
-                    AddObject(objects, seen, inventory[i]);
+                    AddObject(objects, seen, inventory[i], access);
                 }
 
                 Cell cell = actor.CurrentCell;
@@ -58,7 +89,7 @@ namespace QudAutopilot
                     List<GameObject> local = cell.GetObjects();
                     for (int i = 0; i < local.Count; i++)
                     {
-                        AddObject(objects, seen, local[i]);
+                        AddObject(objects, seen, local[i], access);
                     }
                 }
             }
@@ -78,9 +109,17 @@ namespace QudAutopilot
                 ShortDisplayNames: true);
         }
 
-        private static void AddObject(List<GameObject> objects, HashSet<GameObject> seen, GameObject item)
+        private static void AddObject(
+            List<GameObject> objects,
+            HashSet<GameObject> seen,
+            GameObject item,
+            AutopilotLocalWikiAccessSnapshot access)
         {
-            if (item == null)
+            bool spoiler;
+            string denial;
+            if (item == null
+                || access == null
+                || !access.TryAuthorize(item, out spoiler, out denial))
             {
                 return;
             }
@@ -90,34 +129,42 @@ namespace QudAutopilot
             }
         }
 
-        private static string Build(GameObject item)
+        private static string BuildAuthorized(
+            GameObject item,
+            bool allowUnidentified,
+            bool spoiler)
         {
             StringBuilder builder = new StringBuilder();
-            builder.AppendLine("Blueprint panel");
+            builder.AppendLine(spoiler
+                ? "Blueprint panel [SPOILER] [UNIDENTIFIED-ITEM SPOILER MODE]"
+                : "Blueprint panel");
             builder.AppendLine("Object: " + AutopilotItemFacts.GetCleanDisplayName(item));
             builder.AppendLine("Blueprint: " + item.Blueprint);
             builder.AppendLine("Runtime summary: " + AutopilotItemFacts.Describe(item));
             builder.AppendLine("Inventory category: " + SafeGetInventoryCategory(item));
             builder.AppendLine("Count: " + item.Count);
-            builder.AppendLine("Equipped: " + (item.Equipped == null ? "no" : AutopilotItemFacts.GetCleanDisplayName(item.Equipped)));
-            builder.AppendLine("Implanted: " + (item.Implantee == null ? "no" : AutopilotItemFacts.GetCleanDisplayName(item.Implantee)));
+            builder.AppendLine("Equipped: " + (item.Equipped == null ? "no" : NestedName(item.Equipped, allowUnidentified)));
+            builder.AppendLine("Implanted: " + (item.Implantee == null ? "no" : NestedName(item.Implantee, allowUnidentified)));
             builder.AppendLine("Important: " + item.IsImportant());
             builder.AppendLine("Understood: " + SafeUnderstood(item));
             builder.AppendLine();
 
-            AppendEnhancedItemInfo(builder, item);
-            AppendRuntimeDetails(builder, item);
+            AppendEnhancedItemInfo(builder, item, allowUnidentified);
+            AppendRuntimeDetails(builder, item, allowUnidentified);
             AppendBlueprintDetails(builder, item);
             return builder.ToString();
         }
 
-        private static void AppendEnhancedItemInfo(StringBuilder builder, GameObject item)
+        private static void AppendEnhancedItemInfo(
+            StringBuilder builder,
+            GameObject item,
+            bool allowUnidentified)
         {
             builder.AppendLine("Enhanced item info:");
 
             bool wrote = false;
             wrote = AppendBlueprintStatHints(builder, item) || wrote;
-            wrote = AppendRuntimePartHints(builder, item) || wrote;
+            wrote = AppendRuntimePartHints(builder, item, allowUnidentified) || wrote;
 
             if (!wrote)
             {
@@ -163,7 +210,10 @@ namespace QudAutopilot
             return wrote;
         }
 
-        private static bool AppendRuntimePartHints(StringBuilder builder, GameObject item)
+        private static bool AppendRuntimePartHints(
+            StringBuilder builder,
+            GameObject item,
+            bool allowUnidentified)
         {
             if (item.PartsList == null || item.PartsList.Count == 0)
             {
@@ -219,8 +269,8 @@ namespace QudAutopilot
                 }
 
                 List<string> values = new List<string>();
-                AppendReflectedValues(values, part, names);
-                AppendReflectedMethodValues(values, part, methodNames);
+                AppendReflectedValues(values, part, names, allowUnidentified);
+                AppendReflectedMethodValues(values, part, methodNames, allowUnidentified);
                 if (values.Count == 0)
                 {
                     continue;
@@ -284,22 +334,32 @@ namespace QudAutopilot
             return part == null ? string.Empty : part.GetType().Name;
         }
 
-        private static void AppendReflectedValues(List<string> values, object instance, string[] names)
+        private static void AppendReflectedValues(
+            List<string> values,
+            object instance,
+            string[] names,
+            bool allowUnidentified)
         {
             Type type = instance.GetType();
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
             for (int i = 0; i < names.Length; i++)
             {
                 string name = names[i];
-                if (TryReadProperty(type, instance, name, flags, values))
+                if (TryReadProperty(type, instance, name, flags, values, allowUnidentified))
                 {
                     continue;
                 }
-                TryReadField(type, instance, name, flags, values);
+                TryReadField(type, instance, name, flags, values, allowUnidentified);
             }
         }
 
-        private static bool TryReadProperty(Type type, object instance, string name, BindingFlags flags, List<string> values)
+        private static bool TryReadProperty(
+            Type type,
+            object instance,
+            string name,
+            BindingFlags flags,
+            List<string> values,
+            bool allowUnidentified)
         {
             try
             {
@@ -310,7 +370,7 @@ namespace QudAutopilot
                 }
 
                 object value = property.GetValue(instance, null);
-                AddReflectedValue(values, name, value);
+                AddReflectedValue(values, name, value, allowUnidentified);
                 return true;
             }
             catch
@@ -319,7 +379,13 @@ namespace QudAutopilot
             }
         }
 
-        private static bool TryReadField(Type type, object instance, string name, BindingFlags flags, List<string> values)
+        private static bool TryReadField(
+            Type type,
+            object instance,
+            string name,
+            BindingFlags flags,
+            List<string> values,
+            bool allowUnidentified)
         {
             try
             {
@@ -330,7 +396,7 @@ namespace QudAutopilot
                 }
 
                 object value = field.GetValue(instance);
-                AddReflectedValue(values, name, value);
+                AddReflectedValue(values, name, value, allowUnidentified);
                 return true;
             }
             catch
@@ -339,7 +405,11 @@ namespace QudAutopilot
             }
         }
 
-        private static void AppendReflectedMethodValues(List<string> values, object instance, string[] names)
+        private static void AppendReflectedMethodValues(
+            List<string> values,
+            object instance,
+            string[] names,
+            bool allowUnidentified)
         {
             Type type = instance.GetType();
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -354,7 +424,7 @@ namespace QudAutopilot
                     }
 
                     object value = method.Invoke(instance, null);
-                    AddReflectedValue(values, names[i] + "()", value);
+                    AddReflectedValue(values, names[i] + "()", value, allowUnidentified);
                 }
                 catch
                 {
@@ -362,7 +432,11 @@ namespace QudAutopilot
             }
         }
 
-        private static void AddReflectedValue(List<string> values, string name, object value)
+        private static void AddReflectedValue(
+            List<string> values,
+            string name,
+            object value,
+            bool allowUnidentified)
         {
             if (value == null)
             {
@@ -372,7 +446,7 @@ namespace QudAutopilot
             GameObject obj = value as GameObject;
             if (obj != null)
             {
-                values.Add(name + "=" + AutopilotItemFacts.GetCleanDisplayName(obj));
+                values.Add(name + "=" + NestedName(obj, allowUnidentified));
                 return;
             }
 
@@ -385,7 +459,10 @@ namespace QudAutopilot
             values.Add(name + "=" + text);
         }
 
-        private static void AppendRuntimeDetails(StringBuilder builder, GameObject item)
+        private static void AppendRuntimeDetails(
+            StringBuilder builder,
+            GameObject item,
+            bool allowUnidentified)
         {
             builder.AppendLine("Runtime parts:");
             if (item.PartsList == null || item.PartsList.Count == 0)
@@ -433,7 +510,7 @@ namespace QudAutopilot
                 builder.AppendLine("Ammo loader:");
                 builder.AppendLine("- ammo part: " + loader.AmmoPart);
                 builder.AppendLine("- max ammo: " + loader.MaxAmmo);
-                builder.AppendLine("- current ammo: " + (loader.Ammo == null ? "<none>" : AutopilotItemFacts.Describe(loader.Ammo)));
+                builder.AppendLine("- current ammo: " + (loader.Ammo == null ? "<none>" : DescribeNested(loader.Ammo, allowUnidentified)));
                 builder.AppendLine("- projectile: " + loader.ProjectileObject);
                 builder.AppendLine();
             }
@@ -456,7 +533,7 @@ namespace QudAutopilot
                 builder.AppendLine("Energy cell socket:");
                 builder.AppendLine("- slot type: " + socket.SlotType);
                 builder.AppendLine("- slotted type: " + socket.SlottedType);
-                builder.AppendLine("- cell: " + (socket.Cell == null ? "<none>" : AutopilotItemFacts.Describe(socket.Cell)));
+                builder.AppendLine("- cell: " + (socket.Cell == null ? "<none>" : DescribeNested(socket.Cell, allowUnidentified)));
                 builder.AppendLine();
             }
 
@@ -744,6 +821,60 @@ namespace QudAutopilot
             catch
             {
                 return string.Empty;
+            }
+        }
+
+        private static string NestedName(GameObject item, bool allowUnidentified)
+        {
+            if (item == null)
+            {
+                return "<none>";
+            }
+            bool understood;
+            if (!TryUnderstood(item, out understood))
+            {
+                return "<unidentified object>";
+            }
+            if (!understood && !allowUnidentified)
+            {
+                return "<unidentified object>";
+            }
+            string name = AutopilotItemFacts.GetCleanDisplayName(item);
+            return understood ? name : "[SPOILER] " + name;
+        }
+
+        private static string DescribeNested(GameObject item, bool allowUnidentified)
+        {
+            if (item == null)
+            {
+                return "<none>";
+            }
+            bool understood;
+            if (!TryUnderstood(item, out understood))
+            {
+                return "<unidentified object>";
+            }
+            if (!understood && !allowUnidentified)
+            {
+                return "<unidentified object>";
+            }
+            string description = AutopilotItemFacts.Describe(item);
+            return understood ? description : "[SPOILER] " + description;
+        }
+
+        private static bool TryUnderstood(GameObject item, out bool understood)
+        {
+            understood = false;
+            try
+            {
+                understood = item != null && item.Understood();
+                return item != null;
+            }
+            catch
+            {
+                // An explicit spoiler toggle authorizes a verified unknown object; it does
+                // not authorize an object whose epistemic state could not be established.
+                return false;
             }
         }
 

@@ -1,7 +1,7 @@
 # Qud Autopilot 安全修复与重构方案
 
 - 更新日期：2026-07-12
-- 文档状态：实施中；Batch 0–5 已完成静态/隔离实现；Batch 5 harness 50/50，Batch 4B 各 harness 保持通过；全 Scripts Roslyn C# 9 warnings-as-errors 编译通过，未启动游戏
+- 文档状态：实施中；Batch 0–6 已完成静态/隔离实现；Batch 5 harness 50/50、Batch 6 harness 66/66，Batch 4B 各 harness 保持通过；未启动游戏，所有真实 UI/gameplay/save/卸载证据仍需受控回归
 - 基线提交：`90058f8 Simplify QudAutopilot documentation`
 - 方案分支：`audit/safety-refactor-plan`
 - 实施分支：`refactor/safety-hardening`
@@ -486,6 +486,12 @@ Batch 0A 历史策略与 Batch 4 当前实施：
 - 在构建 context action、执行 handler 和最终渲染三处都重新检查总开关与子开关，不能只隐藏菜单入口。
 - 只读 popup 不主动 `RequestInterfaceExit`，返回 inventory/context 的行为需要实测。
 
+实施结果：
+
+- Batch 6 建立共享 disclosure snapshot。Local Wiki 总开关和默认关闭的 spoiler toggle 在 action creation、handler 和 final renderer 三层独立重验；伪造 command 或 direct panel 不能绕过最后一层。
+- Toggle 关闭时，Structured Preview 的列表、搜索、详情、报告/日志与已鉴定 root 引用的未鉴定 ammo/cell/reflected object 都独立脱敏，不请求 `AsIfKnown=true`/blueprint/parts/XML。Toggle 开启时 root 与 nested object 明确标记 `[SPOILER]`。
+- 自定义 inventory command 在原版 handler 前消费，不再新写 inventory-action bookkeeping 属性。Batch 6 隔离/源码边界 harness 66/66；真实 modern/classic UI 返回和其他 Wiki mod 共存仍 `not verified`。
+
 ### P1-03 Mass Psychometry 必须经过原版激活门槛
 
 已确认问题：
@@ -494,13 +500,16 @@ Batch 0A 历史策略与 Batch 4 当前实施：
 - 因此绕过 confused、activated ability 可用性/cooldown，以及 Reality Distortion 检查。
 - prompt 数量可能包含太复杂、已知或无法生成 recipe 的对象。
 
-拟议方案：
+已确认方案：
 
-- 只拦截玩家主动触发 Psychometry 的正常交互。
-- 对首个实际候选执行一次原版 Activate 门槛；失败则整个批次终止。
-- 预览数量只统计真正可学习的对象。
-- 每个 recipe 写入前重新验证，并处理 sample/recipe 缺失。
-- 增加 actor player check 和批次 reentrancy guard。
+- 只拦截玩家主动触发 Psychometry 的原版 ability command；删除 Qud Autopilot 独立 Preview/Run 旁路。
+- 先预飞真实可学习候选 `N`，再让玩家首次确认。取消时不调用 Activate，不修改 recipe 状态。
+- 首次确认后，对首个实际候选恰执行一次原版 `Psychometry.Activate`；失败则整批终止。
+- Activate 后从 live inventory 重新规划。只在候选 identity/key 集合发生变化时才用新 `N` 二次确认；正常未变化路径只有一次 prompt。
+- 每个 recipe 写入前重新验证，并处理 sample/recipe 缺失；只提交原版 learned blueprint / known recipe 状态。
+- 保留 actor/player/owner check 和批次 reentrancy guard。Sundries 共存采用明确 Harmony 优先级：本功能开启时由 Qud Autopilot 优先领取精确 command，关闭时 fail-open 让 Sundries/原版继续处理。
+
+实施结果：Batch 6 已按上述顺序实现，隔离/源码边界 harness 66/66。候选语义覆盖 visible direct inventory、actor-specific vanilla action、epistemic status 2、Sifrah/复杂度、exact `ActiveBlueprint ?? Blueprint` 和 exact learned/known recipe；候选集合比较不受背包枚举顺序影响。真实 ability/cooldown/confused、Reality Distortion、Sundries 共存、recipe 存档/卸载仍 `not verified`。
 
 ### P1-04 Importance marker 使用本体可靠信号
 
@@ -837,8 +846,8 @@ Rest 语义：
 | 测试 ID | 覆盖内容 |
 |---|---|
 | `settings_single_source` | Options、外部 settings、legacy migration 与菜单显示一致 |
-| `wiki_disclosure_boundary` | 已理解、未理解、普通模式和 spoiler mode 的信息边界 |
-| `psychometry_activation_gate` | confused、cooldown、Reality Distortion、空候选和 recipe 缺失 |
+| `wiki_disclosure_boundary` | 已/未理解 root、action/handler/final renderer、Structured Preview/nested object、普通模式脱敏与 spoiler mode 的 `[SPOILER]` |
+| `psychometry_activation_gate` | 预飞 N→首次确认→恰一次 Activate→重新规划→集合变化才二次确认；confused/cooldown/RD、live revalidation、recipe 缺失与 Sundries |
 | `marker_signal_matrix` | merchant、restocks、trainer、ritual、quest 正负例 |
 | `footprint_loaded_scope` | blueprint、递归库存、journal 前缀和明确未覆盖范围 |
 | `protected_storage_retired` | 旧 true 状态被关闭、旧文件不再新建、兼容清理仍可用 |
@@ -990,10 +999,11 @@ Rest 语义：
 
 ### Batch 6：Wiki 与 Psychometry
 
-- 落实鉴定/剧透策略。
-- item action 尊重总开关、feature setting 和已有 action result。
-- Psychometry 回到原版 activation 门槛。
-- 验证 inventory/context 返回行为。
+- 状态：`implemented`；Batch 6 隔离/源码边界 harness 66/66，真实 UI/gameplay/save/第三方 mod 仍待验证。
+- Local Wiki 共享 disclosure gate 覆盖总开关、默认关闭 spoiler toggle、action/handler/final renderer 三层，Structured Preview 与 nested object 同步脱敏或显式 `[SPOILER]`。
+- item action 在原版 handler 前消费，不再新写 bookkeeping 属性；只读 popup 不主动退出 inventory。
+- Mass Psychometry 只有原版 ability 入口：预飞 N→首次确认→恰一次原版 Activate→重新规划→只在集合变化时二次确认→逐项 live revalidation/原版 recipe state。
+- 真实 modern/classic inventory/context 返回、confused/cooldown/Reality Distortion、Sundries 单独/共存、recipe 存档与卸载后读档均列入 disposable-save 矩阵，不因 66/66 隔离断言改标 gameplay `verified`。
 
 ### Batch 7：日志与性能
 
@@ -1062,6 +1072,7 @@ Rest 语义：
 - 保留 Local Wiki 总开关。
 - 新增一个默认关闭的玩家 toggle，决定是否对未鉴定物品开放完整 blueprint/XML。
 - 开启时明确提示 spoiler；关闭时不得通过 context handler 或直接命令绕过。
+- 实施状态：Batch 6 已把该决策扩展到 action/handler/final renderer、Structured Preview 和 nested object；隔离检查通过，真实 UI 仍待验证。
 
 ### D-04 Quest marker 语义
 

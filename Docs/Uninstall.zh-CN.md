@@ -60,6 +60,10 @@ Batch 4B-2 已删除液体字段级 rollback/process-lock，改为原版风险�
 
 Batch 4A 的空交易入口过滤只在运行时收紧 UI/能力判断，卸载后立即消失。批量维修/充能也不添加 Qud Autopilot object、part、effect、ability 或 game system；它沿原版相同的资格、价格、支付、维修事件、充能和堆叠链逐项提交，所以卸载后只会留下已经发生的原版形态水量、维修、充能和堆叠结果。若原版链或其他 mod 在中途抛错，也可能保留运行报告已明确标出的半提交状态；卸载不会回滚它。预览、批次进度、停止原因、possible-partial 标志和 UI 动作不会写入存档。隐藏对象、自然身体对象、已植入义体和稀有液体不由该批次处理。
 
+Batch 6 Local Wiki/Structured Preview 只读当前对象与本地 XML，共享的未鉴定 disclosure gate 不向对象写 Qud Autopilot 属性。新 inventory handler 在原版 handler 前消费自定义 command，不再新建旧 inventory-action bookkeeping；`Prepare uninstall` 仍会清理 loaded scope 内旧版已留下的属性。Spoiler toggle、面板快照、搜索文本和 `[SPOILER]` 标记都是外部设置/运行时状态，不是存档自定义类型。
+
+Mass Psychometry 也不添加 Qud Autopilot object、part、effect、ability 或 game system。它会像原版 Psychometry 一样写入角色的原版 learned blueprint / known recipe 状态；这些已学配方在卸载 mod 后不会被撤销，也不需要 Qud Autopilot 类型才能读取。Batch 6 只有隔离/源码边界证据；真实 recipe 存档、禁用/物理移除 mod 后读档仍必须纳入卸载矩阵。
+
 如果你手动打开过 `Record important target journal notes`，它会写原版 map note。卸载前建议：
 
 1. 进入 `QudAutopilot_OpenMenu`。

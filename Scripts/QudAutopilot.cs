@@ -55,8 +55,6 @@ namespace QudAutopilot
         public const string PreviewLiquids = "QudAutopilot_PreviewLiquids";
         public const string RunLiquids = "QudAutopilot_RunLiquids";
         public const string BlueprintPanel = "QudAutopilot_BlueprintPanel";
-        public const string PreviewPsychometry = "QudAutopilot_PreviewPsychometry";
-        public const string RunPsychometry = "QudAutopilot_RunPsychometry";
         public const string BulkVendorRepair = "QudAutopilot_BulkVendorRepair";
         public const string BulkVendorRecharge = "QudAutopilot_BulkVendorRecharge";
     }
@@ -347,13 +345,7 @@ namespace QudAutopilot
                     ExecuteFeature(command, actor, AutopilotOption.IsLiquidsModule, "liquids", RunLiquids);
                     return true;
                 case AutopilotCommands.BlueprintPanel:
-                    ExecuteFeature(command, actor, AutopilotOption.IsBlueprintPanelModule, "blueprint panel", ShowBlueprintPanel);
-                    return true;
-                case AutopilotCommands.PreviewPsychometry:
-                    ExecuteFeature(command, actor, AutopilotOption.IsPsychometryModule, "mass psychometry", PreviewPsychometry);
-                    return true;
-                case AutopilotCommands.RunPsychometry:
-                    ExecuteFeature(command, actor, AutopilotOption.IsPsychometryModule, "mass psychometry", RunPsychometry);
+                    ExecuteFeature(command, actor, AutopilotOption.IsLocalXmlItemAction, "local wiki/XML", ShowBlueprintPanel);
                     return true;
                 default:
                     return false;
@@ -827,7 +819,7 @@ namespace QudAutopilot
                     Intro: "Read-only local wiki tools and runtime display markers. These do not rename objects or add parts.",
                     Options: new string[]
                     {
-                        CheckBox(settings.LocalWikiItemAction) + "Local wiki/XML item action",
+                        CheckBox(settings.LocalWikiItemAction) + "Local wiki/XML access and item action",
                         CheckBox(settings.LocalWikiAllowUnidentified) + "Allow full wiki/XML for unidentified items (spoiler)",
                         CheckBox(settings.BookImportanceMarkers) + "Unread book marker",
                         CheckBox(settings.DataDiskImportanceMarkers) + "Unlearned data disk marker",
@@ -865,7 +857,7 @@ namespace QudAutopilot
                         AutopilotAutomationSettings.ToggleCookingIngredientHints();
                         continue;
                     case 7:
-                        RunFeatureAction(actor, AutopilotOption.IsBlueprintPanelModule, "blueprint panel", ShowBlueprintPanel);
+                        RunFeatureAction(actor, AutopilotOption.IsLocalXmlItemAction, "local wiki/XML", ShowBlueprintPanel);
                         continue;
                     case 8:
                         RunFeatureAction(actor, AutopilotOption.IsStructuredPreviewModule, "structured preview", BrowseStructuredPreview);
@@ -1419,23 +1411,6 @@ namespace QudAutopilot
             AutopilotBlueprintPanel.Show(actor);
         }
 
-        private static void PreviewPsychometry(GameObject actor)
-        {
-            AutopilotPsychometryReport report = AutopilotPsychometry.Preview(actor);
-            string logText = report.ToLogText();
-            AutopilotLog.Info(logText);
-            AutopilotReportPopup.Show("Qud Autopilot: Psychometry Preview", logText);
-            MessageQueue.AddPlayerMessage("Qud Autopilot psychometry preview: " + report.Summary + " Details in log.");
-        }
-
-        private static void RunPsychometry(GameObject actor)
-        {
-            AutopilotPsychometryReport report = AutopilotPsychometry.Run(actor);
-            string logText = report.ToLogText();
-            AutopilotLog.Info(logText);
-            AutopilotReportPopup.Show("Qud Autopilot: Psychometry", logText);
-            MessageQueue.AddPlayerMessage("Qud Autopilot psychometry: " + report.Summary + " Details in log.");
-        }
     }
 
     internal static class AutopilotCommandDispatcher

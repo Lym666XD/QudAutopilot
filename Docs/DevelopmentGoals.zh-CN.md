@@ -44,21 +44,21 @@
 | 自动交易/商人服务 | `implemented`，Batch 4A 静态验证通过、游戏内待验证 | Trade UI 选择卖出/买入、Zone Trade 安全浏览且不自动确认 `Offer`；可选空交易入口过滤与现代 TradeScreen 批量维修/充能默认关闭，按原版链逐项提交。 |
 | 装备维护 | `implemented`；4B-2 Charge/Unload 完成，游戏内待验证 | reload 保留；Charge 手动逐项、Auto 每回合一个，采用最小 socket 观察和首错停批。Unload 固定候选快照后逐项调用原版 ammo/cell 事务，普通 stale 跳过，失败保留此前结果并报告 partial。 |
 | 液体/Tidy Pack | `implemented`；4B-2 Liquid/Tidy 完成，游戏内待验证 | 只处理当前由原版注册的六种 common 纯液体；每笔一次 `MixWith`，无字段 rollback/process lock，失败首错停批。Safe Stack 排除所有液体对象并独立报告。手动按钮保留，zone/rest 调度待 Batch 8。 |
-| 本地信息/Wiki | `implemented`，披露边界待 Batch 6 | item action 已避免新增持久属性；未鉴定三层防剧透尚未完成。 |
+| 本地信息/Wiki | Batch 6 `implemented`，游戏内待验证 | 总开关 + 默认关闭 spoiler toggle；共享 disclosure gate 覆盖 action、handler、final renderer、Structured Preview 与 nested object，脱敏或显式 `[SPOILER]`；item action 不新增持久属性。 |
 | Importance markers | Batch 5 `implemented`，游戏内待验证 | 纯 display 使用共享可靠 vanilla signals；merchant/restocks/ritual/trainer/active quest/quest-giver 已去除名称与宽泛 part 猜测。 |
 | Journal note | Batch 5 `implemented`；默认关闭，游戏内待验证 | important-target observation 已移出 display；两类 vanilla note 都有自动 toggle、手动入口、跨 GameID transient reset 与 prefix cleanup。 |
-| Psychometry/烹饪 | 部分 `implemented` | 烹饪提示保留；Psychometry 尚待恢复原版 activation/cooldown/Reality Distortion 门槛。 |
+| Psychometry/烹饪 | Batch 6 `implemented`，游戏内待验证 | 烹饪提示保留；Psychometry 仅从原版 ability 入口触发，按“预飞 N→首次确认→恰一次 Activate→重新规划→集合变化才二次确认→live revalidation/vanilla recipe state”处理，无独立菜单旁路。 |
 | 自动探索 | 静态作用域已收口，游戏内待验证 | 远敌过滤覆盖 autoexplore 及其嵌套 autoget，不覆盖 standalone AutoAct；停止原因与准备流程待回归。 |
 | 自动挖掘 | 安全暂停 | 只保留 carried Drill 工具检测；直接挖墙动作待实现。 |
 | 自动战斗 | 暂缓 | Milestone 9 暂不做。 |
 
 ## 近期开发顺序
 
-1. Batch 6：完成 Local Wiki 的 action/handler/renderer 三层未鉴定披露门，并让 Mass Psychometry 只在完整原版 activation gate 成功后进入批量确认。
+1. Batch 7：以独立默认关闭开关精确过滤 routine watervine pass-by 与短窗口重复 blocked-path，并优化 QudAutopilot 外部 logger 的重复热路径。
 
-2. 在 disposable save 验证 Batch 3、Batch 4B 配置/request snapshot、修订后 Batch 4/4A 与 Batch 5 journal/marker/Zone Trade；静态 harness 不代替 gameplay。
+2. 在 disposable save 验证 Batch 3、Batch 4B 配置/request snapshot、修订后 Batch 4/4A、Batch 5 journal/marker/Zone Trade 以及 Batch 6 Wiki modern/classic/context、Psychometry/RD/Sundries/save；静态 harness 不代替 gameplay。
 
-3. Batch 7：原版 message log 降噪与长时性能回归。
+3. Batch 7 完成后补做原版 message log 降噪与长时性能回归。
    - 参考 `You Pass by.. Nothing!`。
    - 先做独立开关，只过滤低价值重复消息。
    - 不隐藏战斗、敌人、危险、任务、交易提示。

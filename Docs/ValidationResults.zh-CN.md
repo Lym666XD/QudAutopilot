@@ -378,3 +378,33 @@ Journal 与 per-save transient：
 | Batch 5 总计 | **50/50 pass** |
 
 编译：安装 build 标签 Caves of Qud `2.0.214.66` 的全部 Managed 引用（DLL 自身 AssemblyVersion 仍显示旧元数据）、C# 9、全部 `Scripts/*.cs`、warnings-as-errors，exit 0；`git diff --check` pass。`Assembly-CSharp.dll` SHA-256 为 `e1b44f36566b03811d138c30e8e20175b6463e2f6f8c2be30069688ed8dd651d`。未启动游戏。
+
+## Batch 6 Local Wiki / Mass Psychometry
+
+状态：2026-07-12 完成隔离/源码边界实现；`Tools/Batch6Harness` 66/66，全部 `Scripts/*.cs` 对当前游戏 Managed 引用 C# 9 warnings-as-errors 编译通过。未启动 Caves of Qud，不标记 UI、gameplay、Sundries 或 save/uninstall `verified`。
+
+Local Wiki disclosure：
+
+- `Local wiki/XML access and item action` 作为总开关，`Allow full wiki/XML for unidentified items (spoiler)` 默认关闭。Action creation、command handler 和 final renderer 各自捕获/重验当前授权，不信任陈旧 action result 或伪造 command。
+- Spoiler 关闭时，未鉴定 root 不显示 Local Wiki action，direct handler/panel 也被拒绝。Structured Preview 的列表、搜索 source、详情、报告/外部日志使用脱敏名与理由，不请求未鉴定 blueprint/bits/parts/XML。
+- 已鉴定 root 引用的未鉴定 ammo、cell、equipped/implantee/reflected `GameObject` 独立重验，不继承 root 授权。Spoiler 开启时 root 和 nested object 的 action/title/body/preview/detail/report 显式传播 `[SPOILER]`。
+- Inventory command 使用 Prefix 在原版 handler 前消费，不再新写 inventory-action bookkeeping 属性；final panel 保留不主动 `RequestInterfaceExit` 的设计。
+
+Mass Psychometry：
+
+- Qud Autopilot 独立 Preview/Run command 已移除。只有玩家主动使用的原版 ability command，且 owner/actor/player/settings 都匹配时才领取；否则 fail-open。
+- 顺序为：visible direct inventory 预飞 `N` →首次确认→恰调用一次原版 `Psychometry.Activate(first)`→丢弃旧计划并从 live state 重新规划→只在 identity/key 集合变化时二次确认→逐项 live revalidation 和原版 recipe-state 提交。首次取消时 Activate 调用数为 0，正常未变集合只出现一次 prompt。
+- 候选要求 actor-specific Psychometry action、epistemic status 2、当前 Sifrah/复杂度可学、exact `ActiveBlueprint ?? Blueprint`、exact unknown blueprint/recipe。Sample/理解/recipe 成功且提交前重验后，只写原版 learned blueprint / known recipe 集合。
+- Harmony Prefix 在本功能开启时优先于 `Ceres_Sundries` 领取精确 command，关闭时不拦截后续 Sundries/原版。这仅是源码共存边界，不是实机共存证据。
+
+隔离证据：
+
+| 检查 | 结果 |
+|---|---|
+| Wiki 总开关/默认 spoiler、三层重验、Structured Preview/nested 脱敏 | pass |
+| Spoiler root/nested title/body/detail/report 传播、final detail refresh/search source 边界 | pass |
+| Psychometry 入口、首次 cancel、恰一次 Activate、post-gate replan/变化集再确认 | pass |
+| exact candidate/recipe、sample/实时漂移、reentrancy、Sundries 优先级源码边界 | pass |
+| Batch 6 总计 | **66/66 pass** |
+
+Renderer 部分的主要证据是源码边界断言和全 Scripts 编译，不等于真实 UI 绘制证据。尚缺：modern/classic inventory/context 返回、真实 unidentified/nested object、confused/cooldown/Reality Distortion、Sundries 单独与共存、recipe 保存/重载、禁用与物理卸载后读档。

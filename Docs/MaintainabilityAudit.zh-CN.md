@@ -4,7 +4,7 @@
 
 审计基线：`refactor/safety-hardening` @ `9e65136`
 
-审计状态：只读审计完成；Batch 4B-0/4B-1/4B-2 已按独立子提交实施，4B-3 已完成实现与隔离验证、尚待提交及游戏内验证。
+审计状态：只读审计完成；Batch 4B 的前向简化已实施，Batch 5/6 也已按独立边界完成静态/隔离实现。Batch 6 harness 66/66；真实游戏 UI、Sundries、save 与卸载仍待验证。
 
 ## 结论
 
@@ -164,5 +164,5 @@ Batch 4B 是一个伞形验收名称，不得压成一个大提交。
 ## 建议验收顺序
 
 1. M-01/M-04 已在 Batch 4B-0 完成；M-02/request snapshot 已在 4B-1 完成；liquid、Charge、Safe Stack、Unload 已在 4B-2 完成静态验证；M-03 已在 4B-3 完成隔离验证。
-2. Batch 5 的 marker、Zone Trade、observation 与 journal 已完成静态收口；下一步按同样独立可 review/回滚的方式实施 Batch 6 Wiki/Psychometry。
-3. 按 `TestPlan.zh-CN.md` 运行 config migration、settings/request snapshot、disposable-save 与卸载矩阵；静态 harness 不替代 gameplay 证据。
+2. Batch 5 marker/Zone Trade/observation/journal 与 Batch 6 Wiki/Psychometry 已完成静态收口；下一个实施批次是 Batch 7 独立日志降噪开关和长时性能回归。
+3. 按 `TestPlan.zh-CN.md` 运行 config migration、settings/request snapshot、Batch 5/6 disposable-save、Sundries 共存与卸载矩阵；静态 harness 不替代 gameplay 证据。

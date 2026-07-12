@@ -14,10 +14,10 @@ Qud Autopilot consolidates common QoL automation into one menu:
 - Optional modern-TradeScreen `Repair all` / `Recharge all`: preview first, then follow the same vanilla eligibility, payment, event, charge, and stack chains sequentially. Hidden inventory, natural body objects, implanted cybernetics, and rare liquids are outside its scope.
 - Equipment maintenance: reload, one vanilla cell-replacement action per trigger, and rule-filtered ammo/cell unload.
 - Tidy Pack: six common pure liquids only, using one vanilla `MixWith` per transfer plus conservative vanilla `CheckStack` restacking. Unsupported liquids are ignored.
-- Local blueprint/XML item panel and local item action, no network wiki.
+- Local blueprint/XML item panel and item action, with a master switch and a default-off unidentified-item spoiler switch. Action creation, command handling, and final rendering each revalidate disclosure; Structured Preview and nested objects follow the same policy.
 - Importance markers for unread books, unlearned data disks, low cells, merchants, legendary/ritual NPCs, quest/trainer/restock signals.
 - Optional journal notes for important targets and current location.
-- Batch Psychometry prompt and cooking ingredient hints.
+- Mass Psychometry prompt from the vanilla ability only, with preflight confirmation, exactly one vanilla activation gate, post-gate replanning, live candidate revalidation, and vanilla learned-recipe state; no independent Preview/Run bypass.
 - Autoexplore QoL: distant non-targeting hostile handling, stop reasons, and pre-explore preparation.
 - Auto-digging is currently safe-paused; only carried drill-tool detection remains active.
 
@@ -32,6 +32,10 @@ Batch 4B-1 is implemented and passes its 66/66 isolated/static assertions: setti
 Batch 4B-2 is implemented. Charge passes 33/33 static assertions; Liquid/Tidy passes 37/37; the combined Safe Stack/Unload boundary harness passes 34/34. Manual Charge and Unload walk fixed candidate snapshots, Auto Charge remains capped at one vanilla action per turn, liquid uses one original `MixWith` without field rollback/process lock, and Safe Stack delegates compatibility to original `CheckStack` calls while retaining conservation diagnostics.
 
 Batch 4B-3 is implemented and passes 72/72 isolated assertions, with the revised 4B-0 and 4B-1 regression harnesses still at 50/50 and 66/66. Legacy config migration is now per-file and idempotent: a valid Local target is authoritative, an invalid Local target is preserved byte-for-byte and withholds only that file, and completion markers are diagnostic only. Existing v1 reports/backups remain read-only while current evidence is written under `migration/v2/`. Hidden Legacy Options no longer gate runtime behavior, and settings v1/v2→v3 uses an exact raw backup plus source-SHA rechecks before the normal validated atomic writer. All production scripts compile against the current game assemblies with warnings treated as errors. Caves of Qud was not launched, so gameplay validation remains pending and this branch is not release-candidate ready.
+
+Batch 5 markers, Zone Trade, and journal observation are implemented and pass 50/50 isolated assertions. Display formatting is read-only, reliable vanilla signals are shared, optional vanilla notes remain default-off, and transient state is isolated by the vanilla GameID. Real display, journal, zone-change, and third-party-mod behavior is still pending in-game verification.
+
+Batch 6 Local Wiki/Psychometry is implemented and passes 66/66 isolated/source-boundary assertions. Unidentified disclosure is fail-closed unless the explicit spoiler switch is on, and Mass Psychometry is reachable only through the player's vanilla ability command. Modern/classic inventory return behavior, real Reality Distortion and ability behavior, Sundries coexistence, recipe save persistence, and uninstall behavior remain unverified in game.
 
 ## Design Rule
 
@@ -87,7 +91,7 @@ Release hygiene:
 
 ## Next Work
 
-1. Implement Batch 5 marker, Zone Trade, observation, and journal fixes using reliable vanilla signals and a display-only formatting path.
-2. Validate the completed config migration, master-gate, request snapshots, autoget/pickup, revised Batch 4 transactions, and Batch 4A trade helpers in disposable saves.
-3. Rebuild Wiki/Psychometry, logging, Tidy-trigger, and Auto-dig behavior under the documented product decisions.
-4. Complete disposable-save and uninstall regression matrices.
+1. Implement Batch 7's independent vanilla-message filters and logger hot-path checks.
+2. Validate the completed Batch 5/6 marker, journal, Wiki, Psychometry, and Sundries paths in disposable saves alongside the existing configuration, pickup, inventory, and trade matrices.
+3. Implement the Batch 8 zone/rest Tidy trigger and Batch 8A vanilla auto-equip/next-bump Auto-dig fallback.
+4. Complete disposable-save and physical-uninstall regression matrices before release-candidate status.

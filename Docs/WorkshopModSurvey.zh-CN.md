@@ -31,8 +31,8 @@
 | 交易入口/商人服务 | `You're Not a Dromad!`、`Bulk Trader Services!` | Batch 4A clean-room 实现已通过编译/静态断言：默认关闭地隐藏空交易入口；现代 TradeScreen 批量维修/充能只处理玩家可见物品并按原版规则逐项提交。 | 外部前者会通过 `TradeUI.GetObjects` 提前执行 `Seen()`；后者 1.3.0 在 2.0.211.50 有两处 `CS0854`、选项 ID 错配、商人侧扫描和堆叠只处理一件等问题，不能原样复制；共存仍待实机验证。 |
 | 液体整理 | `Manage Liquids`、`Consolidate Liquids`、`Fluid Storage`、`M32's QoL` | Batch 4B-2 只处理当前由原版注册的六种 common 纯液体：单次原版 `MixWith`、必要守恒观察、possible-partial 与首错停批；无字段 rollback/process lock。Safe Stack 排除所有液体对象并独立运行。 | 游戏内验证 veto、事件、partial failure 和第三方 handler；不做混合/稀有液体合并。 |
 | 装备维护 | `Automatically Reload`、`M32's QoL` | reload 保留；手动 Charge/Unload 按快照逐项、Auto Charge 每回合一个；每项分别走原版 Replace Cell、ammo 完整 action 或 cell removal 子事务。 | 游戏内验证 veto、能量、partial failure 和第三方事件兼容；不做 ammo recovery。 |
-| Psychometry/烹饪 | `Sundries`、`QudUX` | 烹饪提示已实现；批量 Psychometry prompt 已有。 | Batch 6 恢复原版 activation/cooldown/Reality Distortion 门槛。 |
-| 本地信息/Wiki | `Let Me Wiki That For You`、`Show Weapon, Item Stats`、`Highlight unread` | 本地 panel/item action 与 markers 已有；item action 不再新增持久属性。 | 完成未鉴定三层披露门、现代/经典 inventory 返回和可靠 marker 信号。 |
+| Psychometry/烹饪 | `Sundries`、`QudUX` | Batch 6 只从原版 ability command 触发：预飞/首次确认后恰一次原版 Activate，再规划并仅在集合变化时二次确认；没有独立 Preview/Run 旁路。 | 隔离/源码边界 harness 66/66；真实 ability/RD、Sundries 共存和 recipe 存档仍待验证。 |
+| 本地信息/Wiki | `Let Me Wiki That For You`、`Show Weapon, Item Stats`、`Highlight unread` | Batch 6 已建立 Local Wiki 总开关 + 默认关闭 spoiler toggle；action/handler/final renderer 三层重验，Structured Preview 与 nested object 同步脱敏或显式 `[SPOILER]`。 | 隔离/源码边界 harness 66/66；现代/经典 inventory 返回与其他 Wiki action 共存仍待实测。 |
 | 重要目标/位置 | `You Spot a Legendary!`、`Automatic Player Location Note`、`Parasang Region` | 已实现运行时 importance markers、可选 journal note、当前位置 note、parasang 3x3 标记。 | Journal note 继续默认关闭；增强 `[quest]`、`[trainer]`、`[restocks]` 信号。 |
 | 自动探索 | `Autoexplore+` | 已实现远处非追击感官敌人不打断、停止原因日志、探索前轻量准备。 | 继续加 stop reason 和测试材料。 |
 | 自动挖掘 | `Auto Digging Tool` | 当前安全暂停，只保留 carried Drill 工具检测和日志。 | 下一步做无 part 的“撞墙时用背包工具挖一次”。 |
@@ -48,6 +48,11 @@
 - `QudUX`：UI 和 workflow 值得参考，但玩家 part / screen state 持久化策略不适合照搬。
 - `Auto Digging Tool`：说明“背包工具参与自动挖掘”是明确需求，但我们不能采用给武器/玩家临时加 part 的路线。
 - `You Pass by.. Nothing!`：原版消息降噪参考，后续应做成独立开关。
+
+## Batch 6 共存边界
+
+- `Sundries` 的 mass Psychometry 与 Qud Autopilot 监听同一原版 command。Qud Autopilot 使用明确的 Harmony 优先级/先后关系：本功能开启时优先领取 command，避免双弹窗和双写入；本功能关闭时 fail-open，不阻止 Sundries 或原版。这是静态共存设计，不是真实订阅组合的已验证结果。
+- Qud Autopilot 的 Local Wiki disclosure gate 只能约束自己的 action、panel 和 Structured Preview。`Let Me Wiki That For You` 等其他 mod 独立注册的网络 Wiki/action 可以使用原始 blueprint 打开外部页面，不会自动经过我们的未鉴定 toggle。测试防剧透时必须分别检查/关闭这些外部 action，不能用 Qud Autopilot 的 toggle 推断其他 mod 也已脱敏。
 
 ## 明确不照搬
 
