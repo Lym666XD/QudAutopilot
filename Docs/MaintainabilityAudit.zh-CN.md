@@ -91,6 +91,8 @@
 
 可删除 preview 中对原版 `Tinkering_Repair.IsRepairableBy` 的无缓存复制实现；原版只写确定性 vanilla `RepairCost/RustedRepairCost` cache，不违反“不写自定义持久类型”。
 
+实施状态：Batch 4B-2 的独立 vendor 小步已删除无缓存复制算法；preview 与 execution 都调用原版 `IsRepairableEvent.Check` + `Tinkering_Repair.IsRepairableBy`。这只接受原版确定性 repair-cost cache，不新增 Qud Autopilot 持久类型，也不改变逐项付款/提交语义。
+
 ## 必须保留的边界
 
 - `DataManager.LocalPath("QudAutopilot")` 外置可变配置，不回到 mod 安装目录。

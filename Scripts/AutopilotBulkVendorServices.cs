@@ -4,7 +4,6 @@ using System.Text;
 using XRL;
 using XRL.UI;
 using XRL.World;
-using XRL.World.Effects;
 using XRL.World.Parts;
 using XRL.World.Parts.Skill;
 using XRL.World.Tinkering;
@@ -304,7 +303,7 @@ namespace QudAutopilot
 
             if (kind == AutopilotVendorServiceKind.Repair)
             {
-                BuildRepairPlan(actor, trader, objects, plan, report, allowVanillaCacheMutation: report.ExecutionRequested);
+                BuildRepairPlan(actor, trader, objects, plan, report);
             }
             else
             {
@@ -318,8 +317,7 @@ namespace QudAutopilot
             GameObject trader,
             List<GameObject> objects,
             ServicePlan plan,
-            AutopilotBulkVendorReport report,
-            bool allowVanillaCacheMutation)
+            AutopilotBulkVendorReport report)
         {
             for (int i = 0; i < objects.Count; i++)
             {
@@ -333,7 +331,7 @@ namespace QudAutopilot
 
                 int cost;
                 string reason;
-                if (!TryGetRepairCost(actor, trader, item, plan.RepairSkill, allowVanillaCacheMutation, out cost, out reason))
+                if (!TryGetRepairCost(actor, trader, item, plan.RepairSkill, out cost, out reason))
                 {
                     if (!string.Equals(reason, "not currently repairable", StringComparison.Ordinal))
                     {
@@ -477,8 +475,7 @@ namespace QudAutopilot
                         possiblePartial: report.ActualCost > 0);
                     return;
                 }
-                if (!TryGetRepairCost(actor, trader, target.Item, liveRepairSkill,
-                    allowVanillaCacheMutation: true, out cost, out reason))
+                if (!TryGetRepairCost(actor, trader, target.Item, liveRepairSkill, out cost, out reason))
                 {
                     report.Skipped++;
                     AddSkip(report, target.Item, "revalidation: " + reason);
@@ -892,7 +889,6 @@ namespace QudAutopilot
             GameObject trader,
             GameObject item,
             Tinkering_Repair repairSkill,
-            bool allowVanillaCacheMutation,
             out int cost,
             out string reason)
         {
@@ -908,10 +904,10 @@ namespace QudAutopilot
                 reason = "not currently repairable";
                 return false;
             }
-            bool repairableBy = allowVanillaCacheMutation
-                ? Tinkering_Repair.IsRepairableBy(item, trader, null, repairSkill)
-                : IsRepairableByWithoutCaching(item, trader, repairSkill);
-            if (!repairableBy)
+            // Use the vanilla eligibility helper in preview and execution. Its lazy
+            // RepairCost/RustedRepairCost cache is deterministic vanilla object state; keeping a
+            // second implementation here risks drifting from the game's skill/tier rules.
+            if (!Tinkering_Repair.IsRepairableBy(item, trader, null, repairSkill))
             {
                 reason = "not currently repairable";
                 return false;
@@ -934,64 +930,6 @@ namespace QudAutopilot
             }
             cost = (int)total;
             return true;
-        }
-
-        private static bool IsRepairableByWithoutCaching(
-            GameObject item,
-            GameObject trader,
-            Tinkering_Repair repairSkill)
-        {
-            // The original IsRepairableBy lazily persists RepairCost/RustedRepairCost on the
-            // inspected object. Preview reproduces its deterministic calculation without that
-            // write; execution returns to the original helper and accepts the vanilla cache.
-            if (!IsRepairableEvent.Check(trader, item, null, repairSkill))
-            {
-                return false;
-            }
-            int repairTier = Tinkering_Repair.GetRepairTier(GetRepairCostWithoutCaching(item));
-            Repair repair = item.GetPart<Repair>();
-            if (repair != null)
-            {
-                repairTier = Math.Max(repairTier, Math.Min(Math.Max(repair.Difficulty / 2, 0), 8));
-            }
-            return repairTier <= 0 || trader.HasSkill(DataDisk.GetRequiredSkill(repairTier));
-        }
-
-        private static string GetRepairCostWithoutCaching(GameObject item)
-        {
-            TinkerItem tinkerItem = item.GetPart<TinkerItem>();
-            bool rusted = item.HasEffect<Rusted>();
-            string property = rusted ? "RustedRepairCost" : "RepairCost";
-            string cached = tinkerItem == null
-                ? item.GetTagOrStringProperty(property)
-                : (rusted ? tinkerItem.RustedRepairCost : tinkerItem.RepairCost);
-            if (!string.IsNullOrEmpty(cached))
-            {
-                return cached;
-            }
-
-            string bits = tinkerItem == null ? BitType.ToRealBits("BC", item.Blueprint) : tinkerItem.Bits;
-            string generated = string.Empty;
-            int attempts = 0;
-            while (generated.Length == 0)
-            {
-                Random random = new Random(The.Game.GetWorldSeed(item.Blueprint + "RepairCost"));
-                int chance = rusted ? 75 : 50;
-                int forcedIndex = rusted ? bits.Length - 1 : random.Next(0, bits.Length);
-                for (int i = 0; i < bits.Length; i++)
-                {
-                    if (forcedIndex == i || random.Next(0, 100) < chance)
-                    {
-                        generated += bits[i];
-                    }
-                }
-                attempts++;
-                if (generated.Length == 0 && attempts >= 10)
-                {
-                    generated = "BC";
-                }
-            }
-            return generated;
         }
 
         private static bool TryGetRechargeCost(

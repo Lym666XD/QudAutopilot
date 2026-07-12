@@ -213,6 +213,7 @@ Crash 边界：正常 TOCTOU 路径已使用确认指纹、immutable snapshot �
 - `AutopilotLiquidTransaction` 的 snapshot 记录并恢复 LiquidVolume/parts/effects/Physics/context 内部字段，但不能撤销已发事件、声音、伤害或第三方 handler 状态。每 transfer 两次 preflight，批次约为 `1 + 2T` 次 safety scan。
 - Charge 一次 AutoCharge 最多可重复三次安全扫描；Safe Stack 在原版 `CheckStack()` 前做多轮 grouping/target scan；Unload 扫全背包但第一个 action 后立即返回。
 - Batch 4A 的逐项提交/首错停批/不回滚方向与原版风险模型一致；但 preview 复制了原版 repair-cost 生成算法，存在版本漂移风险。
+- Batch 4B-2 的独立 vendor 维护小步已删除该复制算法；当前 preview/execution 统一调用原版 `IsRepairableBy` 并接受 vanilla repair-cost cache。Batch 4A 的 38/38 仍只作为历史证据，修订后源码已通过全 Scripts C# 9 编译，真实交易对象仍待游戏内验证。
 
 决策结论：不整体 revert 或重写旧提交；保留 Local 路径、严格 schema、单文件原子写、精确备份、FeatureGate、原版 veto/API 和稀有/未知/混合液体硬排除。在后续独立提交中前向实施 fresh-install 修复、snapshot cache、原版风险等价事务和 per-file 幂等迁移。完整范围见 `Docs/MaintainabilityAudit.zh-CN.md`。
 

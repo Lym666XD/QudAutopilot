@@ -126,7 +126,7 @@
 - 独立 Batch 4A harness 为 38/38 pass：settings v3 默认值为 `false / false / true`；v2 混入 v3 字段、v3 缺字段、未知字段或错误类型都会被严格拒绝；v2 旧值保留、invalid settings fail closed、v1 保守决策与 prepared/complete/interruption-recovery 路径均有静态断言；三个当前游戏 Harmony target 反射解析通过；28 个永久 Test ID 大小写不敏感唯一，P0 分界为 18。
 - D-07 不调用 `TradeUI.GetObjects` 或 `Seen()`；只收紧原版 true，尊重 `AllowTradeWithNoInventoryEvent`，并用 `finally` 恢复精确的旧 `TradeUI.ScreenMode`。Zone Trade 也复用同一 Trade-mode eligibility scope。
 - D-08 没有新增 Harmony transpiler，也不依赖 popup suppression。遍历按引用去重并限制为深度 12 / 4096 对象；hidden、natural/default body、installed cybernetics 与稀有/未知/混合液体在规划前排除。
-- 维修 preview 使用原版确定性规则的无缓存等价计算，避免仅预览就写 `RepairCost`/`RustedRepairCost`；执行阶段再接受原版 cache。维修提交顺序保持 `UseDrams → GiveDrams → sound → RepairedEvent`。
+- Batch 4A 历史实现曾在维修 preview 复制原版确定性 repair-cost 生成算法；Batch 4B-2 已改为 preview/execution 都直接调用原版 `IsRepairableBy`，允许其写 vanilla `RepairCost`/`RustedRepairCost` cache，避免版本漂移。维修提交顺序仍保持 `UseDrams → GiveDrams → sound → RepairedEvent`。
 - 充能按 stack 每个单位保存 `SplitStack(1)` remainder 并逐单位继续；socketed cell 必须为单对象，避免生成失去 socket 上下文的 remainder。水不足在下一部件付款前停，异常首错停批并报告 possible partial。
 - 现代 TradeScreen 使用其 screen-wide hotkey/menu bar 列表注册两个动作；两个 Trade-layer command 已登记为默认 `Shift+R` / `Shift+C`。若框架把该 menu element 交给原版选择回调，只识别我方两个唯一 ID 的窄 `HandleMenuOption` prefix 会分发它；鼠标/手柄实际可达性仍待实机验证。事务经 `APIDispatch.RunAndWaitAsync` 回到游戏线程执行，完成后重建交易列表并刷新视图；Workshop `3395418832` / `3424547553` 活跃时分别让步。
 - 本轮只读取本地 v2 设置做 strict-schema 测试；文件 SHA-256 保持 `9623243cb10e3efce2f2a0d8600081934f0e720cffe4d4382e501736f484c5fe`，未提前触发真实迁移。没有启动游戏，因此价格、事件、UI、其他 mod 与 disposable-save 结果仍为 `not verified`。
