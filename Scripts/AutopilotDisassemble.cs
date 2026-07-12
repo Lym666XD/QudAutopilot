@@ -111,47 +111,46 @@ namespace QudAutopilot
     {
         public static AutopilotDisassembleReport Preview(GameObject actor)
         {
-            return BuildReport(actor, execute: false);
+            return BuildReport(
+                AutopilotSafetyContext.Capture(
+                    actor,
+                    AutopilotFeature.GameplayCommand,
+                    execute: false));
         }
 
         public static AutopilotDisassembleReport Run(GameObject actor)
         {
-            return BuildReport(actor, execute: true);
+            return BuildReport(
+                AutopilotSafetyContext.Capture(
+                    actor,
+                    AutopilotFeature.GameplayCommand,
+                    execute: true));
         }
 
-        private static AutopilotDisassembleReport BuildReport(GameObject actor, bool execute)
+        private static AutopilotDisassembleReport BuildReport(AutopilotSafetyContext context)
         {
+            bool execute = context != null && context.Execute;
+            GameObject actor = context == null ? null : context.Actor;
             AutopilotDisassembleReport report = new AutopilotDisassembleReport
             {
                 Executed = execute
             };
 
-            if (actor == null)
+            if (context == null)
             {
                 report.Blocked = true;
-                report.BlockReason = "no actor";
+                report.BlockReason = "missing safety context";
                 return report;
             }
 
-            AutopilotAutomationSettingsFile validatedSettings;
-            string settingsError;
-            if (!AutopilotAutomationSettings.TryGetValidated(out validatedSettings, out settingsError))
+            if (context.Blocked)
             {
                 report.Blocked = true;
-                report.BlockReason = "automation settings safe-paused: " + settingsError;
+                report.BlockReason = context.BlockReason;
                 return report;
             }
 
-            if (execute && AutopilotOption.IsSafeMode)
-            {
-                AutopilotSafetyReport safety = AutopilotSafety.Assess(actor);
-                if (!safety.Safe)
-                {
-                    report.Blocked = true;
-                    report.BlockReason = safety.Summary;
-                    return report;
-                }
-            }
+            AutopilotAutomationSettingsFile validatedSettings = context.Settings;
 
             AutopilotLoadedRuleFile loadedRules;
             string rulesError;
@@ -173,7 +172,7 @@ namespace QudAutopilot
 
             List<GameObject> items = actor.GetInventoryDirectAndEquipment();
             report.ItemsScanned = items.Count;
-            AutopilotDisassembleAutomationSettings settings = AutopilotAutomationSettings.Current.Disassemble;
+            AutopilotDisassembleAutomationSettings settings = validatedSettings.Disassemble;
 
             for (int i = 0; i < items.Count; i++)
             {
@@ -215,19 +214,28 @@ namespace QudAutopilot
 
             for (int i = 0; i < report.Candidates.Count; i++)
             {
-                if (AutopilotOption.IsSafeMode)
+                if (!GameObject.Validate(actor) || !actor.IsPlayer())
                 {
-                    AutopilotSafetyReport safety = AutopilotSafety.Assess(actor);
-                    if (!safety.Safe)
-                    {
-                        report.Interrupted = true;
-                        report.Blocked = true;
-                        report.BlockReason = "interrupted before item " + (i + 1) + ": " + safety.Summary;
-                        break;
-                    }
+                    report.Interrupted = true;
+                    report.Blocked = true;
+                    report.BlockReason = "interrupted before item " + (i + 1) + ": actor is no longer a valid player";
+                    break;
                 }
 
                 GameObject item = report.Candidates[i].Item;
+                string revalidationReason;
+                if (!IsSafeDisassembleCandidate(actor, item, settings, out revalidationReason))
+                {
+                    AddSkip(report, item, "stale before disassembly: " + revalidationReason);
+                    continue;
+                }
+                AutopilotItemRule liveRule;
+                string liveMatchReason;
+                if (!TryMatch(item, rules, out liveRule, out liveMatchReason))
+                {
+                    AddSkip(report, item, "no longer matches the immutable rule snapshot");
+                    continue;
+                }
                 try
                 {
                     if (InventoryActionEvent.Check(item, actor, item, "DisassembleAll", Auto: true, Silent: true))

@@ -14,15 +14,57 @@ namespace QudAutopilot
 {
     internal static class AutopilotAutoget
     {
-        private static DateTime _rulesTimestamp = DateTime.MinValue;
-        private static List<AutopilotItemRule> _cachedRules;
-        private static List<AutopilotItemRule> _cachedDenyRules;
-        private static bool _rulesConfigValid;
+        private static readonly object RulesGate = new object();
+        private static AutogetRuleSnapshot _ruleSnapshot;
+        private static DateTime _lastRuleWarningAt = DateTime.MinValue;
         private static DateTime _lastDecisionWarningAt = DateTime.MinValue;
+
+        private sealed class AutogetRuleSnapshot
+        {
+            public readonly AutopilotPickupAutomationSettings PickupSettings;
+            public readonly DateTime RulesTimestamp;
+            public readonly long RulesLength;
+            public readonly bool RulesExist;
+            public readonly DateTime ProfileTimestamp;
+            public readonly long ProfileLength;
+            public readonly bool ProfileExists;
+            public readonly List<AutopilotItemRule> AllowRules;
+            public readonly List<AutopilotItemRule> DenyRules;
+            public readonly bool Valid;
+            public readonly DateTime RetryAfterUtc;
+
+            public AutogetRuleSnapshot(
+                AutopilotPickupAutomationSettings pickupSettings,
+                DateTime rulesTimestamp,
+                long rulesLength,
+                bool rulesExist,
+                DateTime profileTimestamp,
+                long profileLength,
+                bool profileExists,
+                List<AutopilotItemRule> allowRules,
+                List<AutopilotItemRule> denyRules,
+                bool valid,
+                DateTime retryAfterUtc)
+            {
+                PickupSettings = pickupSettings;
+                RulesTimestamp = rulesTimestamp;
+                RulesLength = rulesLength;
+                RulesExist = rulesExist;
+                ProfileTimestamp = profileTimestamp;
+                ProfileLength = profileLength;
+                ProfileExists = profileExists;
+                AllowRules = allowRules;
+                DenyRules = denyRules;
+                Valid = valid;
+                RetryAfterUtc = retryAfterUtc;
+            }
+        }
 
         public static bool ShouldAutogetByRules(GameObject item)
         {
-            if (!AutopilotOption.IsEnabled || !AutopilotOption.IsPickupModule || !AutopilotOption.IsHookAutoget)
+            if (!AutopilotOption.IsEnabled
+                || !AutopilotOption.IsPickupModule
+                || !AutopilotLegacyOptionsMigration.IsReadyForOptionsSourcedBehavior())
             {
                 return false;
             }
@@ -30,6 +72,25 @@ namespace QudAutopilot
             AutopilotAutomationSettingsFile settings;
             string settingsError;
             if (!AutopilotAutomationSettings.TryGetValidated(out settings, out settingsError))
+            {
+                return false;
+            }
+            if (!settings.Pickup.HookVanillaAutoget)
+            {
+                return false;
+            }
+
+            AutogetRuleSnapshot ruleSnapshot = GetRuleSnapshot(settings.Pickup);
+            return ShouldAutogetByRules(item, settings, ruleSnapshot, denyAlreadyChecked: false);
+        }
+
+        private static bool ShouldAutogetByRules(
+            GameObject item,
+            AutopilotAutomationSettingsFile settings,
+            AutogetRuleSnapshot ruleSnapshot,
+            bool denyAlreadyChecked)
+        {
+            if (!ruleSnapshot.Valid)
             {
                 return false;
             }
@@ -49,12 +110,6 @@ namespace QudAutopilot
                 return false;
             }
 
-            GetRules();
-            if (!_rulesConfigValid)
-            {
-                return false;
-            }
-
             string reason;
             if (!IsSafeAutogetCandidate(item, out reason))
             {
@@ -67,7 +122,7 @@ namespace QudAutopilot
                 return false;
             }
 
-            if (IsDeniedByRules(item))
+            if (!denyAlreadyChecked && MatchesDenyRule(item, ruleSnapshot))
             {
                 return false;
             }
@@ -77,7 +132,7 @@ namespace QudAutopilot
                 return true;
             }
 
-            List<AutopilotItemRule> rules = GetRules();
+            List<AutopilotItemRule> rules = ruleSnapshot.AllowRules;
             for (int i = 0; i < rules.Count; i++)
             {
                 if (rules[i].Matches(item, out reason))
@@ -91,7 +146,9 @@ namespace QudAutopilot
 
         public static bool IsDeniedByRules(GameObject item)
         {
-            if (!AutopilotOption.IsEnabled || !AutopilotOption.IsPickupModule || !AutopilotOption.IsHookAutoget)
+            if (!AutopilotOption.IsEnabled
+                || !AutopilotOption.IsPickupModule
+                || !AutopilotLegacyOptionsMigration.IsReadyForOptionsSourcedBehavior())
             {
                 return false;
             }
@@ -102,13 +159,18 @@ namespace QudAutopilot
             {
                 return true;
             }
-            GetRules();
-            if (!_rulesConfigValid)
+            if (!settings.Pickup.HookVanillaAutoget)
             {
-                return true;
+                return false;
             }
 
-            List<AutopilotItemRule> denyRules = GetDenyRules();
+            AutogetRuleSnapshot ruleSnapshot = GetRuleSnapshot(settings.Pickup);
+            return !ruleSnapshot.Valid || MatchesDenyRule(item, ruleSnapshot);
+        }
+
+        private static bool MatchesDenyRule(GameObject item, AutogetRuleSnapshot ruleSnapshot)
+        {
+            List<AutopilotItemRule> denyRules = ruleSnapshot.DenyRules;
             for (int i = 0; i < denyRules.Count; i++)
             {
                 string reason;
@@ -149,57 +211,129 @@ namespace QudAutopilot
             return originalKey;
         }
 
-        private static List<AutopilotItemRule> GetRules()
+        private static AutogetRuleSnapshot GetRuleSnapshot(AutopilotPickupAutomationSettings pickupSettings)
         {
-            try
+            lock (RulesGate)
             {
-                DateTime timestamp = File.Exists(AutopilotPaths.AutogetRulesFile)
-                    ? File.GetLastWriteTimeUtc(AutopilotPaths.AutogetRulesFile)
-                    : DateTime.MinValue;
-                DateTime settingsTimestamp = File.Exists(AutopilotPaths.AutomationSettingsFile)
-                    ? File.GetLastWriteTimeUtc(AutopilotPaths.AutomationSettingsFile)
-                    : DateTime.MinValue;
-                if (settingsTimestamp > timestamp)
+                bool rulesExist = false;
+                DateTime rulesTimestamp = DateTime.MinValue;
+                long rulesLength = -1;
+                bool profileExists = false;
+                DateTime profileTimestamp = DateTime.MinValue;
+                long profileLength = -1;
+                try
                 {
-                    timestamp = settingsTimestamp;
-                }
+                    FileInfo rulesFile = new FileInfo(AutopilotPaths.AutogetRulesFile);
+                    rulesFile.Refresh();
+                    rulesExist = rulesFile.Exists;
+                    if (rulesExist)
+                    {
+                        rulesTimestamp = rulesFile.LastWriteTimeUtc;
+                        rulesLength = rulesFile.Length;
+                    }
 
-                if (_cachedRules == null || timestamp != _rulesTimestamp)
-                {
+                    FileInfo profileFile = new FileInfo(AutopilotPaths.ProfileFile);
+                    profileFile.Refresh();
+                    profileExists = profileFile.Exists;
+                    if (profileExists)
+                    {
+                        profileTimestamp = profileFile.LastWriteTimeUtc;
+                        profileLength = profileFile.Length;
+                    }
+
+                    if (_ruleSnapshot != null
+                        && ReferenceEquals(_ruleSnapshot.PickupSettings, pickupSettings)
+                        && _ruleSnapshot.RulesExist == rulesExist
+                        && _ruleSnapshot.RulesTimestamp == rulesTimestamp
+                        && _ruleSnapshot.RulesLength == rulesLength
+                        && _ruleSnapshot.ProfileExists == profileExists
+                        && _ruleSnapshot.ProfileTimestamp == profileTimestamp
+                        && _ruleSnapshot.ProfileLength == profileLength
+                        && (_ruleSnapshot.Valid || DateTime.UtcNow < _ruleSnapshot.RetryAfterUtc))
+                    {
+                        return _ruleSnapshot;
+                    }
+
                     AutopilotLoadedRuleFile loaded;
                     string error;
                     if (!AutopilotRuleLoader.TryLoadFile(AutopilotPaths.AutogetRulesFile, out loaded, out error))
                     {
-                        _cachedRules = new List<AutopilotItemRule>();
-                        _cachedDenyRules = new List<AutopilotItemRule>();
-                        _rulesConfigValid = false;
-                        AutopilotLog.Warn("Autoget rules safe-paused: " + error);
+                        _ruleSnapshot = new AutogetRuleSnapshot(
+                            pickupSettings,
+                            rulesTimestamp,
+                            rulesLength,
+                            rulesExist,
+                            profileTimestamp,
+                            profileLength,
+                            profileExists,
+                            new List<AutopilotItemRule>(),
+                            new List<AutopilotItemRule>(),
+                            valid: false,
+                            retryAfterUtc: DateTime.UtcNow.AddSeconds(2));
+                        WarnRuleSnapshot("Autoget rules safe-paused: " + error);
+                        return _ruleSnapshot;
                     }
-                    else
-                    {
-                        _cachedRules = loaded.GetRules("pickup", false);
-                        AutopilotAutomationSettings.AppendPickupRules(_cachedRules);
-                        _cachedDenyRules = loaded.GetRules("pickup", true);
-                        _rulesConfigValid = true;
-                    }
-                    _rulesTimestamp = timestamp;
+
+                    List<AutopilotItemRule> allowRules = loaded.GetRules("pickup", false);
+                    AutopilotAutomationSettings.AppendPickupRules(allowRules, pickupSettings);
+                    _ruleSnapshot = new AutogetRuleSnapshot(
+                        pickupSettings,
+                        rulesTimestamp,
+                        rulesLength,
+                        rulesExist,
+                        profileTimestamp,
+                        profileLength,
+                        profileExists,
+                        allowRules,
+                        loaded.GetRules("pickup", true),
+                        valid: true,
+                        retryAfterUtc: DateTime.MaxValue);
+                    return _ruleSnapshot;
+                }
+                catch (Exception exception)
+                {
+                    WarnRuleSnapshot("Could not load cached autoget rules: " + exception.Message);
+                    _ruleSnapshot = new AutogetRuleSnapshot(
+                        pickupSettings,
+                        rulesTimestamp,
+                        rulesLength,
+                        rulesExist,
+                        profileTimestamp,
+                        profileLength,
+                        profileExists,
+                        new List<AutopilotItemRule>(),
+                        new List<AutopilotItemRule>(),
+                        valid: false,
+                        retryAfterUtc: DateTime.UtcNow.AddSeconds(2));
+                    return _ruleSnapshot;
                 }
             }
-            catch (Exception exception)
-            {
-                AutopilotLog.Warn("Could not load cached autoget rules: " + exception.Message);
-                _cachedRules = new List<AutopilotItemRule>();
-                _cachedDenyRules = new List<AutopilotItemRule>();
-                _rulesConfigValid = false;
-            }
-
-            return _cachedRules ?? new List<AutopilotItemRule>();
         }
 
-        private static List<AutopilotItemRule> GetDenyRules()
+        internal static void InvalidateRuleSnapshot()
         {
-            GetRules();
-            return _cachedDenyRules ?? new List<AutopilotItemRule>();
+            lock (RulesGate)
+            {
+                _ruleSnapshot = null;
+            }
+        }
+
+        private static void WarnRuleSnapshot(string message)
+        {
+            DateTime now = DateTime.UtcNow;
+            if ((now - _lastRuleWarningAt).TotalSeconds < 30)
+            {
+                return;
+            }
+            _lastRuleWarningAt = now;
+            try
+            {
+                AutopilotLog.Warn(message);
+            }
+            catch
+            {
+                // A diagnostic failure must not escape the fail-closed rule snapshot path.
+            }
         }
 
         private static bool IsSafeAutogetCandidate(GameObject item, out string reason)
@@ -376,17 +510,31 @@ namespace QudAutopilot
             if (!AutopilotFeatureGate.CanRun(
                     AutopilotFeature.Autoget,
                     actor,
-                    AutopilotOption.IsPickupModule && AutopilotOption.IsHookAutoget))
+                    AutopilotOption.IsPickupModule))
             {
                 return false;
             }
 
-            bool denied = IsDeniedByRules(item);
+            AutopilotAutomationSettingsFile settings;
+            string settingsError;
+            if (!AutopilotAutomationSettings.TryGetValidated(out settings, out settingsError)
+                || !AutopilotLegacyOptionsMigration.IsReadyForOptionsSourcedBehavior()
+                || !settings.Pickup.HookVanillaAutoget)
+            {
+                return false;
+            }
+
+            AutogetRuleSnapshot ruleSnapshot = GetRuleSnapshot(settings.Pickup);
+            bool denied = !ruleSnapshot.Valid || MatchesDenyRule(item, ruleSnapshot);
             bool capability = false;
             bool allowed = false;
             if (!denied)
             {
-                allowed = ShouldAutogetByRules(item);
+                allowed = ShouldAutogetByRules(
+                    item,
+                    settings,
+                    ruleSnapshot,
+                    denyAlreadyChecked: true);
                 try
                 {
                     // This is deliberately the last capability read before the

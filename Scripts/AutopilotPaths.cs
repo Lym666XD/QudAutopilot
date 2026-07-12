@@ -11,6 +11,8 @@ namespace QudAutopilot
         public const string ModTitle = "Qud Autopilot";
 
         private static string _modDirectory;
+        private static readonly object DirectoryGate = new object();
+        private static string _initializedCoreRoot;
 
         public static string ModDirectory
         {
@@ -110,20 +112,19 @@ namespace QudAutopilot
         {
             // Let DataManager.LocalPath failures propagate. Falling back to the installation
             // directory here would make mutable data vulnerable to Workshop replacement.
-            Directory.CreateDirectory(RuntimeDirectory);
-            Directory.CreateDirectory(RulesDirectory);
-            Directory.CreateDirectory(StateDirectory);
-            Directory.CreateDirectory(LogsDirectory);
-            Directory.CreateDirectory(BackupsDirectory);
-            Directory.CreateDirectory(MigrationDirectory);
-            Directory.CreateDirectory(ValidationDirectory);
-            Directory.CreateDirectory(LastKnownGoodDirectory);
-            Directory.CreateDirectory(LegacyBackupDirectory);
-            Directory.CreateDirectory(AutomationSettingsSchemaBackupDirectory);
-            Directory.CreateDirectory(AutomationSettingsV3BackupDirectory);
-            Directory.CreateDirectory(UnassignedStateDirectory);
-            Directory.CreateDirectory(LogsArchiveDirectory);
-            Directory.CreateDirectory(ValidationHistoryDirectory);
+            string root = RuntimeDirectory;
+            lock (DirectoryGate)
+            {
+                if (string.Equals(_initializedCoreRoot, root, StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
+
+                Directory.CreateDirectory(root);
+                Directory.CreateDirectory(Path.Combine(root, "rules"));
+                Directory.CreateDirectory(Path.Combine(root, "state"));
+                _initializedCoreRoot = root;
+            }
         }
 
         public static string GetLastKnownGoodFile(string activePath)

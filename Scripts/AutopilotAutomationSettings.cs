@@ -125,14 +125,40 @@ namespace QudAutopilot
 
     internal static class AutopilotAutomationSettings
     {
-        private static bool _lastLoadWasValid;
-        private static string _lastLoadError;
+        private static readonly object SettingsGate = new object();
+        private static SettingsCacheEntry _cache;
+
+        private sealed class SettingsCacheEntry
+        {
+            public readonly string Path;
+            public readonly string SourceSha256;
+            public readonly AutopilotConfigReadStatus ReadStatus;
+            public readonly bool Valid;
+            public readonly string Error;
+            public readonly AutopilotAutomationSettingsFile Model;
+
+            public SettingsCacheEntry(
+                string path,
+                string sourceSha256,
+                AutopilotConfigReadStatus readStatus,
+                bool valid,
+                string error,
+                AutopilotAutomationSettingsFile model)
+            {
+                Path = path;
+                SourceSha256 = sourceSha256;
+                ReadStatus = readStatus;
+                Valid = valid;
+                Error = error;
+                Model = model;
+            }
+        }
 
         public static AutopilotAutomationSettingsFile Current
         {
             get
             {
-                return Load();
+                return LoadEntry().Model;
             }
         }
 
@@ -140,9 +166,48 @@ namespace QudAutopilot
             out AutopilotAutomationSettingsFile settings,
             out string error)
         {
-            settings = Load();
-            error = _lastLoadError;
-            return _lastLoadWasValid;
+            SettingsCacheEntry entry = LoadEntry();
+            settings = entry.Model;
+            error = entry.Error;
+            return entry.Valid;
+        }
+
+        internal static bool TryCreateEditableCopy(
+            out AutopilotAutomationSettingsFile settings,
+            out string error)
+        {
+            SettingsCacheEntry entry = LoadEntry();
+            error = entry.Error;
+            if (!entry.Valid)
+            {
+                settings = null;
+                return false;
+            }
+            settings = CloneSettings(entry.Model);
+            return true;
+        }
+
+        internal static bool Reload(out string error)
+        {
+            string path;
+            try
+            {
+                path = AutopilotPaths.AutomationSettingsFile;
+            }
+            catch (Exception exception)
+            {
+                error = exception.Message;
+                return false;
+            }
+
+            AutopilotConfigRepository.Invalidate(path);
+            lock (SettingsGate)
+            {
+                _cache = null;
+            }
+            SettingsCacheEntry entry = LoadEntry();
+            error = entry.Error;
+            return entry.Valid;
         }
 
         public static int EnsureDefaultFile(bool overwriteExisting)
@@ -210,7 +275,7 @@ namespace QudAutopilot
 
         public static void EditPickupWhitelist()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             if (EditWhitelist("Qud Autopilot Pickup Rules", settings.Pickup.Whitelist, includeMaxHighestBitTier: false, settings.Disassemble))
             {
                 Save(settings);
@@ -219,7 +284,7 @@ namespace QudAutopilot
 
         public static void EditDisassembleWhitelist()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             if (EditWhitelist("Qud Autopilot Disassembly Rules", settings.Disassemble.Whitelist, includeMaxHighestBitTier: true, settings.Disassemble))
             {
                 Save(settings);
@@ -228,7 +293,7 @@ namespace QudAutopilot
 
         public static void EditBuyWhitelist()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             if (EditWhitelist("Qud Autopilot Buy Rules", settings.Trade.BuyWhitelist, includeMaxHighestBitTier: false, settings.Disassemble))
             {
                 Save(settings);
@@ -237,7 +302,7 @@ namespace QudAutopilot
 
         public static void EditSellWhitelist()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             if (EditWhitelist("Qud Autopilot Sell Rules", settings.Trade.SellWhitelist, includeMaxHighestBitTier: false, settings.Disassemble))
             {
                 Save(settings);
@@ -246,28 +311,28 @@ namespace QudAutopilot
 
         public static void TogglePickupPlayerDropped()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Pickup.PickupPlayerDropped = !settings.Pickup.PickupPlayerDropped;
             Save(settings);
         }
 
         public static void TogglePickupLiquidContainers()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Pickup.PickupLiquidContainers = !settings.Pickup.PickupLiquidContainers;
             Save(settings);
         }
 
         public static void ToggleDisassemblePlayerCrafted()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Disassemble.DisassemblePlayerCrafted = !settings.Disassemble.DisassemblePlayerCrafted;
             Save(settings);
         }
 
         public static void SetPickupOverweightAllowance()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             double value;
             if (AskDouble(
                 "Pickup overweight allowance. 0 means no overweight; 0.1 allows 10%.",
@@ -281,7 +346,7 @@ namespace QudAutopilot
 
         public static void SetBuyOverweightAllowance()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             double value;
             if (AskDouble(
                 "Buy overweight allowance. 0 means no overweight; 0.2 allows 20%.",
@@ -295,7 +360,7 @@ namespace QudAutopilot
 
         public static void SetReserveWaterDrams()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             string input = Popup.AskString(
                 "Reserve water drams for trade planning. This is kept outside the save.",
                 Default: settings.Trade.ReserveWaterDrams.ToString(CultureInfo.InvariantCulture),
@@ -319,49 +384,49 @@ namespace QudAutopilot
 
         public static void ToggleHideEmptyTradeConversationOption()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Trade.HideEmptyTradeConversationOption = !settings.Trade.HideEmptyTradeConversationOption;
             Save(settings);
         }
 
         public static void ToggleBulkVendorServices()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Trade.BulkVendorServices = !settings.Trade.BulkVendorServices;
             Save(settings);
         }
 
         public static void ToggleConfirmBulkVendorServicesPrice()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Trade.ConfirmBulkVendorServicesPrice = !settings.Trade.ConfirmBulkVendorServicesPrice;
             Save(settings);
         }
 
         public static void ToggleAutoReloadEmptyWeapons()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Equipment.AutoReloadEmptyWeapons = !settings.Equipment.AutoReloadEmptyWeapons;
             Save(settings);
         }
 
         public static void ToggleAutoChargeMaintenance()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Equipment.AutoChargeMaintenance = !settings.Equipment.AutoChargeMaintenance;
             Save(settings);
         }
 
         public static void ToggleReactiveCellReplacement()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Equipment.ReactiveCellReplacement = !settings.Equipment.ReactiveCellReplacement;
             Save(settings);
         }
 
         public static void SetChargeLowThreshold()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             int value;
             if (AskPercentage(
                 "Replace a cell when its remaining charge percentage is at or below this value (0-100).",
@@ -375,7 +440,7 @@ namespace QudAutopilot
 
         public static void SetChargeMinGain()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             int value;
             if (AskPercentage(
                 "Minimum percentage-point gain required before replacing a non-empty cell (0-100).",
@@ -389,49 +454,49 @@ namespace QudAutopilot
 
         public static void ToggleMassPsychometryPrompt()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Equipment.MassPsychometryPrompt = !settings.Equipment.MassPsychometryPrompt;
             Save(settings);
         }
 
         public static void ToggleAutoTidyAfterZoneOrRest()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Tidy.AutoTidyAfterZoneOrRest = !settings.Tidy.AutoTidyAfterZoneOrRest;
             Save(settings);
         }
 
         public static void ToggleHookVanillaAutoget()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Pickup.HookVanillaAutoget = !settings.Pickup.HookVanillaAutoget;
             Save(settings);
         }
 
         public static void ToggleAutoDisassembleAfterPickup()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Disassemble.AutoDisassembleAfterPickup = !settings.Disassemble.AutoDisassembleAfterPickup;
             Save(settings);
         }
 
         public static void ToggleNormalizeScrapToggleKeys()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Disassemble.NormalizeScrapToggleKeys = !settings.Disassemble.NormalizeScrapToggleKeys;
             Save(settings);
         }
 
         public static void ToggleLocalWikiItemAction()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Info.LocalWikiItemAction = !settings.Info.LocalWikiItemAction;
             Save(settings);
         }
 
         public static void ToggleLocalWikiAllowUnidentified()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             if (!settings.Info.LocalWikiAllowUnidentified
                 && Popup.ShowYesNo(
                     "This exposes exact blueprint, part, property, and local XML details for unidentified items. "
@@ -446,98 +511,98 @@ namespace QudAutopilot
 
         public static void ToggleBookImportanceMarkers()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Info.BookImportanceMarkers = !settings.Info.BookImportanceMarkers;
             Save(settings);
         }
 
         public static void ToggleDataDiskImportanceMarkers()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Info.DataDiskImportanceMarkers = !settings.Info.DataDiskImportanceMarkers;
             Save(settings);
         }
 
         public static void ToggleLiquidContainerImportanceMarkers()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Info.LiquidContainerImportanceMarkers = !settings.Info.LiquidContainerImportanceMarkers;
             Save(settings);
         }
 
         public static void ToggleLowCellImportanceMarkers()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Info.LowCellImportanceMarkers = !settings.Info.LowCellImportanceMarkers;
             Save(settings);
         }
 
         public static void ToggleImportantTargetMarkers()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Info.ImportantTargetMarkers = !settings.Info.ImportantTargetMarkers;
             Save(settings);
         }
 
         public static void ToggleCookingIngredientHints()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Info.CookingIngredientHints = !settings.Info.CookingIngredientHints;
             Save(settings);
         }
 
         public static void ToggleAutoDigging()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Explore.AutoDigging = !settings.Explore.AutoDigging;
             Save(settings);
         }
 
         public static void ToggleAutoexplorePrep()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Explore.AutoexplorePrep = !settings.Explore.AutoexplorePrep;
             Save(settings);
         }
 
         public static void ToggleAutoexplorePrepReload()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Explore.AutoexplorePrepReload = !settings.Explore.AutoexplorePrepReload;
             Save(settings);
         }
 
         public static void ToggleAutoexplorePrepPickup()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Explore.AutoexplorePrepPickup = !settings.Explore.AutoexplorePrepPickup;
             Save(settings);
         }
 
         public static void ToggleAutoexplorePrepInventoryHint()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Explore.AutoexplorePrepInventoryHint = !settings.Explore.AutoexplorePrepInventoryHint;
             Save(settings);
         }
 
         public static void ToggleAutoexploreIgnoreDistantHostiles()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Explore.AutoexploreIgnoreDistantHostiles = !settings.Explore.AutoexploreIgnoreDistantHostiles;
             Save(settings);
         }
 
         public static void ToggleAutoexploreStopReasonMessages()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Explore.AutoexploreStopReasonMessages = !settings.Explore.AutoexploreStopReasonMessages;
             Save(settings);
         }
 
         public static void SetAutoexploreIgnoreDistantHostileRange()
         {
-            AutopilotAutomationSettingsFile settings = Current;
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             string input = Popup.AskString(
                 "Distance beyond which non-targeting hostiles may be ignored by autoexplore.",
                 Default: settings.Explore.AutoexploreIgnoreDistantHostileRange.ToString(CultureInfo.InvariantCulture),
@@ -559,11 +624,6 @@ namespace QudAutopilot
             Save(settings);
         }
 
-        public static void AppendPickupRules(List<AutopilotItemRule> rules)
-        {
-            AppendPickupRules(rules, Current.Pickup);
-        }
-
         public static void AppendPickupRules(
             List<AutopilotItemRule> rules,
             AutopilotPickupAutomationSettings settings)
@@ -580,11 +640,6 @@ namespace QudAutopilot
             }
         }
 
-        public static void AppendDisassembleRules(List<AutopilotItemRule> rules)
-        {
-            AppendDisassembleRules(rules, Current.Disassemble);
-        }
-
         public static void AppendDisassembleRules(
             List<AutopilotItemRule> rules,
             AutopilotDisassembleAutomationSettings settings)
@@ -592,19 +647,9 @@ namespace QudAutopilot
             AppendSimpleRules(rules, "simple_disassemble", "disassemble", settings.Whitelist, settings.MaxHighestBitTier);
         }
 
-        public static void AppendSellRules(List<AutopilotItemRule> rules)
-        {
-            AppendSimpleRules(rules, "simple_sell", "sell", Current.Trade.SellWhitelist, -1);
-        }
-
         public static void AppendSellRules(List<AutopilotItemRule> rules, AutopilotTradeAutomationSettings settings)
         {
             AppendSimpleRules(rules, "simple_sell", "sell", settings.SellWhitelist, -1);
-        }
-
-        public static void AppendBuyRules(List<AutopilotItemRule> rules)
-        {
-            AppendSimpleRules(rules, "simple_buy", "buy", Current.Trade.BuyWhitelist, -1);
         }
 
         public static void AppendBuyRules(List<AutopilotItemRule> rules, AutopilotTradeAutomationSettings settings)
@@ -612,99 +657,141 @@ namespace QudAutopilot
             AppendSimpleRules(rules, "simple_buy", "buy", settings.BuyWhitelist, -1);
         }
 
-        private static AutopilotAutomationSettingsFile Load()
+        private static SettingsCacheEntry LoadEntry()
         {
-            try
+            lock (SettingsGate)
             {
-                AutopilotConfigSnapshot snapshot;
-                string error;
-                AutopilotConfigReadStatus status = AutopilotConfigRepository.ReadSnapshot(
-                    AutopilotPaths.AutomationSettingsFile,
-                    AutopilotConfigKind.AutomationSettings,
-                    out snapshot,
-                    out error);
-                if (status != AutopilotConfigReadStatus.Valid
-                    && status != AutopilotConfigReadStatus.ValidEmpty)
+                try
                 {
-                    _lastLoadWasValid = false;
-                    _lastLoadError = error;
-                    AutopilotLog.Warn("Automation settings safe-paused: " + error);
-                    return BuildSafePaused();
-                }
-
-                AutopilotAutomationSettingsFile settings =
-                    JsonConvert.DeserializeObject<AutopilotAutomationSettingsFile>(snapshot.Content);
-                if (settings == null)
-                {
-                    throw new InvalidDataException("validated settings deserialized to null");
-                }
-                settings.SourceSha256 = snapshot.Sha256;
-
-                int sourceVersion = settings.Version;
-                bool upgradeToV3 = sourceVersion == 1 || sourceVersion == 2;
-                if (sourceVersion >= 2)
-                {
-                    // Close a v1→v2 report left prepared by an older build before beginning the
-                    // independent pre-v3 migration. The exact old backup remains untouched.
-                    AutopilotAutomationSettingsSchemaMigration.FinalizePreparedUpgrade(snapshot);
-                }
-                if (upgradeToV3)
-                {
-                    AutopilotAutomationSettingsSchemaMigration.PrepareV3Upgrade(snapshot, sourceVersion);
-                    // Product decisions are deliberately conservative: the removed pickup tidy
-                    // flag never enables the new zone/rest trigger, and retired protected
-                    // storage fields are not represented in v3. New trade features are opt-in.
-                    settings.Version = 3;
-                    if (sourceVersion == 1)
+                    string path = AutopilotPaths.AutomationSettingsFile;
+                    AutopilotConfigSnapshot snapshot;
+                    string error;
+                    AutopilotConfigReadStatus status = AutopilotConfigRepository.ReadSnapshot(
+                        path,
+                        AutopilotConfigKind.AutomationSettings,
+                        out snapshot,
+                        out error);
+                    if (status != AutopilotConfigReadStatus.Valid)
                     {
-                        settings.Tidy.AutoTidyAfterZoneOrRest = false;
-                        settings.Info.LocalWikiAllowUnidentified = false;
-                        settings.Explore.AutoDiggingContextExperimental = false;
+                        if (FailureCacheMatches(path, status, error))
+                        {
+                            return _cache;
+                        }
+
+                        SettingsCacheEntry failure = new SettingsCacheEntry(
+                            path,
+                            null,
+                            status,
+                            false,
+                            error,
+                            BuildSafePaused());
+                        _cache = failure;
+                        AutopilotLog.Warn("Automation settings safe-paused: " + error);
+                        return failure;
                     }
-                    settings.Trade.HideEmptyTradeConversationOption = false;
-                    settings.Trade.BulkVendorServices = false;
-                    settings.Trade.ConfirmBulkVendorServicesPrice = true;
-                }
-                Normalize(settings);
-                _lastLoadWasValid = true;
-                _lastLoadError = null;
-                if (upgradeToV3)
-                {
-                    if (!Save(settings))
+
+                    if (_cache != null
+                        && _cache.Valid
+                        && string.Equals(_cache.Path, path, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(_cache.SourceSha256, snapshot.Sha256, StringComparison.OrdinalIgnoreCase))
                     {
-                        throw new InvalidDataException("Automation settings pre-v3 upgrade was not persisted.");
+                        return _cache;
                     }
-                    AutopilotAutomationSettingsSchemaMigration.CompleteV3Upgrade(
-                        snapshot,
-                        sourceVersion,
-                        settings.SourceSha256);
+
+                    AutopilotAutomationSettingsFile settings =
+                        JsonConvert.DeserializeObject<AutopilotAutomationSettingsFile>(snapshot.Content);
+                    if (settings == null)
+                    {
+                        throw new InvalidDataException("validated settings deserialized to null");
+                    }
+                    settings.SourceSha256 = snapshot.Sha256;
+
+                    int sourceVersion = settings.Version;
+                    bool upgradeToV3 = sourceVersion == 1 || sourceVersion == 2;
+                    if (sourceVersion >= 2)
+                    {
+                        // Close a v1→v2 report left prepared by an older build before beginning the
+                        // independent pre-v3 migration. The exact old backup remains untouched.
+                        AutopilotAutomationSettingsSchemaMigration.FinalizePreparedUpgrade(snapshot);
+                    }
+                    if (upgradeToV3)
+                    {
+                        AutopilotAutomationSettingsSchemaMigration.PrepareV3Upgrade(snapshot, sourceVersion);
+                        // Product decisions are deliberately conservative: the removed pickup tidy
+                        // flag never enables the new zone/rest trigger, and retired protected
+                        // storage fields are not represented in v3. New trade features are opt-in.
+                        settings.Version = 3;
+                        if (sourceVersion == 1)
+                        {
+                            settings.Tidy.AutoTidyAfterZoneOrRest = false;
+                            settings.Info.LocalWikiAllowUnidentified = false;
+                            settings.Explore.AutoDiggingContextExperimental = false;
+                        }
+                        settings.Trade.HideEmptyTradeConversationOption = false;
+                        settings.Trade.BulkVendorServices = false;
+                        settings.Trade.ConfirmBulkVendorServicesPrice = true;
+                    }
+                    Normalize(settings);
+                    _cache = new SettingsCacheEntry(
+                        path,
+                        snapshot.Sha256,
+                        status,
+                        true,
+                        null,
+                        settings);
+                    if (upgradeToV3)
+                    {
+                        if (!SaveLocked(settings))
+                        {
+                            throw new InvalidDataException("Automation settings pre-v3 upgrade was not persisted.");
+                        }
+                        AutopilotAutomationSettingsSchemaMigration.CompleteV3Upgrade(
+                            snapshot,
+                            sourceVersion,
+                            settings.SourceSha256);
+                    }
+                    else
+                    {
+                        AutopilotAutomationSettingsSchemaMigration.FinalizePreparedV3Upgrade(snapshot);
+                    }
+                    return _cache;
                 }
-                else
+                catch (Exception exception)
                 {
-                    AutopilotAutomationSettingsSchemaMigration.FinalizePreparedV3Upgrade(snapshot);
+                    // Path-resolution and migration I/O failures can be transient during early
+                    // initialization. Do not publish them as a permanent negative cache entry.
+                    _cache = null;
+                    AutopilotLog.Error("Automation settings safe-paused; defaults were not activated.", exception);
+                    return new SettingsCacheEntry(
+                        null,
+                        null,
+                        AutopilotConfigReadStatus.Invalid,
+                        false,
+                        exception.Message,
+                        BuildSafePaused());
                 }
-                return settings;
-            }
-            catch (Exception exception)
-            {
-                _lastLoadWasValid = false;
-                _lastLoadError = exception.Message;
-                AutopilotLog.Error("Automation settings safe-paused; defaults were not activated.", exception);
-                return BuildSafePaused();
             }
         }
 
         private static bool Save(AutopilotAutomationSettingsFile settings)
+        {
+            lock (SettingsGate)
+            {
+                return SaveLocked(settings);
+            }
+        }
+
+        private static bool SaveLocked(AutopilotAutomationSettingsFile settings)
         {
             if (!AutopilotConfigMigration.IsReadyForActiveConfiguration())
             {
                 Popup.Show("Automation settings were not changed because legacy migration is incomplete. Review/approve migration first.");
                 return false;
             }
-            if (!_lastLoadWasValid)
+            if (_cache == null || !_cache.Valid)
             {
                 string message = "Automation settings were not changed because the active file is invalid. "
-                    + (_lastLoadError ?? "Restore or repair it first.");
+                    + (_cache == null ? "Restore or repair it first." : (_cache.Error ?? "Restore or repair it first."));
                 AutopilotLog.Warn(message);
                 Popup.Show(message);
                 return false;
@@ -732,11 +819,14 @@ namespace QudAutopilot
             }
             Normalize(settings);
             AutopilotPaths.EnsureDirectories();
+            string serialized = JsonConvert.SerializeObject(settings, Formatting.Indented) + Environment.NewLine;
+            string committedSha256 = AutopilotConfigRepository.ComputeSha256(serialized);
+            AutopilotAutomationSettingsFile published = CloneSettings(settings);
             bool written;
             string error;
             if (!AutopilotConfigRepository.TryWriteValidatedJson(
                 path,
-                JsonConvert.SerializeObject(settings, Formatting.Indented) + Environment.NewLine,
+                serialized,
                 AutopilotConfigKind.AutomationSettings,
                 true,
                 out written,
@@ -744,16 +834,63 @@ namespace QudAutopilot
             {
                 throw new InvalidOperationException(error);
             }
-            _lastLoadWasValid = true;
-            _lastLoadError = null;
-            settings.SourceSha256 = AutopilotConfigRepository.ComputeFileSha256(path);
-            AutopilotLog.Info("Automation settings saved: " + path);
+            // The primary commit is the success boundary. Everything that can reasonably fail
+            // (serialization, clone construction, and hashing) happened before the atomic write.
+            settings.SourceSha256 = committedSha256;
+            published.SourceSha256 = committedSha256;
+            _cache = new SettingsCacheEntry(
+                path,
+                committedSha256,
+                AutopilotConfigReadStatus.Valid,
+                true,
+                null,
+                published);
+            try
+            {
+                AutopilotLog.Info("Automation settings saved: " + path);
+            }
+            catch
+            {
+                // Logging is best-effort after a committed primary write and must not turn the
+                // caller-visible result back into a failure.
+            }
             return true;
         }
 
         internal static bool SaveMigrated(AutopilotAutomationSettingsFile settings)
         {
             return Save(settings);
+        }
+
+        private static bool FailureCacheMatches(
+            string path,
+            AutopilotConfigReadStatus status,
+            string error)
+        {
+            return _cache != null
+                && !_cache.Valid
+                && string.Equals(_cache.Path, path, StringComparison.OrdinalIgnoreCase)
+                && _cache.ReadStatus == status
+                && string.Equals(_cache.Error, error, StringComparison.Ordinal);
+        }
+
+        private static AutopilotAutomationSettingsFile CreateEditableCopy()
+        {
+            return CloneSettings(LoadEntry().Model);
+        }
+
+        private static AutopilotAutomationSettingsFile CloneSettings(
+            AutopilotAutomationSettingsFile source)
+        {
+            string sourceSha = source == null ? null : source.SourceSha256;
+            AutopilotAutomationSettingsFile clone = JsonConvert.DeserializeObject<AutopilotAutomationSettingsFile>(
+                JsonConvert.SerializeObject(source ?? BuildSafePaused(), Formatting.None));
+            if (clone == null)
+            {
+                throw new InvalidDataException("Automation settings clone deserialized to null.");
+            }
+            clone.SourceSha256 = sourceSha;
+            return clone;
         }
 
         private static AutopilotAutomationSettingsFile BuildDefault()

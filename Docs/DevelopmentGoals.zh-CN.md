@@ -35,15 +35,15 @@
 | 模块 | 状态 | 说明 |
 |---|---|---|
 | 入口/菜单 | 已完成 | `QudAutopilot_OpenMenu` 统一入口，大部分功能不再占 keybind。 |
-| 日志/路径/调试 | 已完成 | 外部日志、路径面板、debug dump、重复日志折叠。 |
+| 日志/路径/调试 | `implemented`；4B-1 隔离验证通过，游戏内待验证 | 外部日志、路径面板、debug dump、重复日志折叠；core 目录按 Local root 一次初始化，专用目录按需创建，并发 logger 串行落盘且只建立一个 session header。 |
 | 安全/卸载 | `implemented`，待完整卸载矩阵 | loaded-scope footprint audit、prepare uninstall、无自定义存档类型原则；不能替代物理移除 mod 后的读档测试。 |
 | 规则系统 | 已完成，需要降复杂度 | 高级 JSON + 简化白名单 + profile；玩家可配置但菜单仍偏复杂。 |
-| 配置/迁移维护性 | 4B-0 `implemented`；4B-1/4B-3 待实施 | Fresh-install 指纹和 primary/LKG/备份清理报告歧义已修复，隔离 harness 50/50。后续改为 settings snapshot cache 与逐文件幂等迁移，继续保留 Local/严格 schema/单文件原子写/精确备份。 |
+| 配置/迁移维护性 | 4B-0/4B-1 `implemented`；4B-3 待实施 | Fresh-install 指纹和 primary/LKG/备份清理报告歧义已修复；settings 私有发布代、编辑深拷贝、SHA 冲突/显式 reload、path+kind repository cache 与 readiness fingerprint cache 已通过 66/66 隔离/静态断言。逐文件幂等迁移仍待 4B-3；继续保留 Local/严格 schema/单文件原子写/精确备份。 |
 | 自动拾取 | `implemented`，Batch 3 静态验证通过 | Autoget 服从 fresh vanilla capability veto；附近/区域拾取已单步化并限制 topology/path budget。墙门、能量与中断仍待游戏内验证；铜线特例已退役。 |
 | 自动拆解 | `implemented`，需要继续实测 | 手动预览/执行、最高 bit tier、玩家制作物保护、scrap key 归一保留；pickup 后同步批量触发因动作预算暂时 `safe-paused`。 |
 | 自动交易/商人服务 | `implemented`，Batch 4A 静态验证通过、游戏内待验证 | Trade UI 选择卖出/买入、Zone Trade 安全浏览且不自动确认 `Offer`；可选空交易入口过滤与现代 TradeScreen 批量维修/充能默认关闭，按原版链逐项提交。 |
-| 装备维护 | `implemented`，Batch 4 静态验证通过；Batch 4B 待瘦身 | reload 保留；Charge 和 Unload 已走原版 action/子事务，但当前重复 settings/safety/postcondition 检查过多，且 Unload 每次只处理一个对象。Batch 4B 将保留 Auto Charge 每回合一个，恢复手动 Charge/Unload 逐项批量。 |
-| 液体/Tidy Pack | `implemented`，Batch 4 静态验证通过；Batch 4B 待替换事务语义 | 当前代码只处理六种 common 纯液体，但仍含字段级 snapshot/rollback/process-lock。Batch 4B 计划保留单次原版 `MixWith`、守恒观察和首错停批，删除不可完整撤销原版事件的伪回滚。手动按钮保留，zone/rest 调度待 Batch 8。 |
+| 装备维护 | `implemented`；4B-1 request 去重完成，4B-2 待瘦身 | reload 保留；Charge/Unload 的同步顶层请求现复用一份 settings/rules/SafetyContext，不重复 hostile scan。过度 postcondition、Unload 单对象退缩及真正逐项批量仍待 4B-2；Auto Charge 继续每回合最多一个。 |
+| 液体/Tidy Pack | `implemented`；4B-1 request 去重完成，4B-2 待替换事务语义 | 当前只处理六种 common 纯液体；Tidy/Liquids/Safe Stack 的同次同步请求复用显式 SafetyContext。字段级 snapshot/rollback/process-lock 仍在，4B-2 才会改为单次原版 `MixWith`、守恒观察和首错停批。手动按钮保留，zone/rest 调度待 Batch 8。 |
 | 本地信息/Wiki | `implemented`，披露边界待 Batch 6 | item action 已避免新增持久属性；未鉴定三层防剧透尚未完成。 |
 | Importance markers | `implemented`，信号矩阵待 Batch 5 | 显示路径已受总开关控制；merchant/quest/trainer/restocks 语义仍需重建。 |
 | Journal note | 默认关闭；部分 `safe-paused` | important-target 新 note 暂停；既有 note/当前位置 note 的清理入口保留。 |
@@ -54,20 +54,18 @@
 
 ## 近期开发顺序
 
-1. Batch 4B-1：建立每 request 一份 settings/safety snapshot，清理重复 JSON parse、区域扫描和 directory initialization。
+1. Batch 4B-2/4B-3：分提交瘦身 liquid/Charge/Safe Stack/Unload，再将全局迁移改为逐文件幂等；不删除 Local/legacy/backup 证据。
 
-2. Batch 4B-2/4B-3：分提交瘦身 liquid/Charge/Safe Stack/Unload，再将全局迁移改为逐文件幂等；不删除 Local/legacy/backup 证据。
+2. 在 disposable save 验证 Batch 3、4B-1 request snapshot、修订后 Batch 4/4A，然后推进 Batch 5–6 的 marker、Wiki 与 Psychometry 边界。
 
-3. 在 disposable save 验证 Batch 3、修订后 Batch 4/4A，然后推进 Batch 5–6 的 marker、Wiki 与 Psychometry 边界。
-
-4. Batch 7：原版 message log 降噪与长时性能回归。
+3. Batch 7：原版 message log 降噪与长时性能回归。
    - 参考 `You Pass by.. Nothing!`。
    - 先做独立开关，只过滤低价值重复消息。
    - 不隐藏战斗、敌人、危险、任务、交易提示。
 
-5. Batch 8：按已确认策略在真实 zone change 与至少运行一回合的 `r`/`r+`/`z` 休息后排队 Tidy；敌对打断清 pending。
+4. Batch 8：按已确认策略在真实 zone change 与至少运行一回合的 `r`/`r+`/`z` 休息后排队 Tidy；敌对打断清 pending。
 
-6. Batch 8A：优先用原版自动装备工具；第一次 bump 只装备，下一次 bump 再由 vanilla 挖掘，不安全的 contextual attack 保持关闭。
+5. Batch 8A：优先用原版自动装备工具；第一次 bump 只装备，下一次 bump 再由 vanilla 挖掘，不安全的 contextual attack 保持关闭。
 
 ## 暂不做
 

@@ -1024,6 +1024,7 @@ namespace QudAutopilot
 
         private static void InitializeConfig(GameObject actor)
         {
+            InvalidateConfigurationReadCaches();
             AutopilotConfigMigrationResult migration = AutopilotConfigMigration.RunStartupMigration();
             if (!migration.CanInitializeDefaults)
             {
@@ -1031,12 +1032,18 @@ namespace QudAutopilot
                 return;
             }
             int written = AutopilotConfig.EnsureDefaultFiles(false);
+            string settingsError;
+            bool settingsReady = AutopilotAutomationSettings.Reload(out settingsError);
             AutopilotLog.Info(AutopilotConfig.BuildSummary());
-            MessageQueue.AddPlayerMessage("Qud Autopilot config checked. Missing files created: " + written + ". Log: " + AutopilotPaths.LogFile);
+            MessageQueue.AddPlayerMessage(
+                "Qud Autopilot config checked. Missing files created: " + written
+                + ". Automation settings: " + (settingsReady ? "reloaded" : "safe-paused: " + settingsError)
+                + ". Log: " + AutopilotPaths.LogFile);
         }
 
         private static void ReviewLegacyMigration(GameObject actor)
         {
+            InvalidateConfigurationReadCaches();
             AutopilotConfigMigrationResult current = AutopilotConfigMigration.RunStartupMigration();
             if (current.Completed)
             {
@@ -1075,6 +1082,12 @@ namespace QudAutopilot
                 ? "Legacy sources changed after the report was shown. Nothing new was approved; review the refreshed exact hashes before trying again.\n\n"
                 : string.Empty)
                 + approved.BuildSummary());
+        }
+
+        private static void InvalidateConfigurationReadCaches()
+        {
+            AutopilotConfigMigration.InvalidateReadinessCache();
+            AutopilotLegacyOptionsMigration.InvalidateReadinessCache();
         }
 
         private static void SelectProfile(GameObject actor)

@@ -8,6 +8,13 @@ namespace QudAutopilot
 {
     internal static class AutopilotLegacyOptionsMigration
     {
+        private static readonly AutopilotReadinessFileCache CompletionReadiness =
+            new AutopilotReadinessFileCache();
+        private static readonly Func<string> ResolveCompletionReportPath =
+            () => AutopilotPaths.LegacyOptionsMigrationFile;
+        private static readonly Func<string, bool> ValidateCompletionReport =
+            IsValidCompletionReportContent;
+
         private static readonly string[] LegacyIds =
         {
             AutopilotOption.RuleEditorModule,
@@ -80,7 +87,7 @@ namespace QudAutopilot
             }
             AutopilotAutomationSettingsFile settings;
             string settingsError;
-            if (!AutopilotAutomationSettings.TryGetValidated(out settings, out settingsError))
+            if (!AutopilotAutomationSettings.TryCreateEditableCopy(out settings, out settingsError))
             {
                 AutopilotLog.Warn("Legacy option migration safe-paused: " + settingsError);
                 return;
@@ -135,17 +142,21 @@ namespace QudAutopilot
                 AutopilotPaths.LegacyOptionsMigrationFile,
                 report.ToString(Formatting.Indented) + Environment.NewLine,
                 true);
+            CompletionReadiness.Invalidate();
         }
 
         private static bool HasValidCompletionReport()
         {
+            return CompletionReadiness.Read(
+                ResolveCompletionReportPath,
+                ValidateCompletionReport);
+        }
+
+        private static bool IsValidCompletionReportContent(string content)
+        {
             try
             {
-                if (!System.IO.File.Exists(AutopilotPaths.LegacyOptionsMigrationFile))
-                {
-                    return false;
-                }
-                JObject report = JObject.Parse(System.IO.File.ReadAllText(AutopilotPaths.LegacyOptionsMigrationFile));
+                JObject report = JObject.Parse(content);
                 return report.Value<int?>("version") == 1
                     && string.Equals(report.Value<string>("migration"), "legacy-options-v1", StringComparison.Ordinal)
                     && string.Equals(report.Value<string>("status"), "complete", StringComparison.Ordinal);
@@ -159,6 +170,11 @@ namespace QudAutopilot
         public static bool IsReadyForOptionsSourcedBehavior()
         {
             return HasValidCompletionReport();
+        }
+
+        internal static void InvalidateReadinessCache()
+        {
+            CompletionReadiness.Invalidate();
         }
 
         private static Dictionary<string, string> CaptureExplicitValues(out JArray errors)

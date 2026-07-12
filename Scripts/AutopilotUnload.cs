@@ -120,26 +120,34 @@ namespace QudAutopilot
 
         public static AutopilotUnloadReport Preview(GameObject actor)
         {
-            return BuildReportNoThrow(actor, execute: false);
+            return BuildReportNoThrow(
+                AutopilotSafetyContext.Capture(
+                    actor,
+                    AutopilotFeature.GameplayCommand,
+                    execute: false));
         }
 
         public static AutopilotUnloadReport Run(GameObject actor)
         {
-            return BuildReportNoThrow(actor, execute: true);
+            return BuildReportNoThrow(
+                AutopilotSafetyContext.Capture(
+                    actor,
+                    AutopilotFeature.GameplayCommand,
+                    execute: true));
         }
 
-        private static AutopilotUnloadReport BuildReportNoThrow(GameObject actor, bool execute)
+        private static AutopilotUnloadReport BuildReportNoThrow(AutopilotSafetyContext context)
         {
             try
             {
-                return BuildReport(actor, execute);
+                return BuildReport(context);
             }
             catch (Exception exception)
             {
                 AutopilotLog.Error("Unload inspection failed closed before an original action was submitted", exception);
                 return new AutopilotUnloadReport
                 {
-                    Executed = execute,
+                    Executed = context != null && context.Execute,
                     Blocked = true,
                     BlockReason = "unload inspection failed closed: " + exception.Message,
                     AmmoUnloaded = 0,
@@ -149,8 +157,10 @@ namespace QudAutopilot
             }
         }
 
-        private static AutopilotUnloadReport BuildReport(GameObject actor, bool execute)
+        private static AutopilotUnloadReport BuildReport(AutopilotSafetyContext context)
         {
+            bool execute = context != null && context.Execute;
+            GameObject actor = context == null ? null : context.Actor;
             AutopilotUnloadReport report = new AutopilotUnloadReport
             {
                 Executed = execute,
@@ -159,26 +169,17 @@ namespace QudAutopilot
                 ActionSubmitted = false
             };
 
-            if (!GameObject.Validate(actor) || !actor.IsPlayer())
+            if (context == null)
             {
                 report.Blocked = true;
-                report.BlockReason = "no valid player actor";
+                report.BlockReason = "missing safety context";
                 return report;
             }
 
-            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.GameplayCommand, actor))
+            if (context.Blocked)
             {
                 report.Blocked = true;
-                report.BlockReason = "unload gameplay gate is closed";
-                return report;
-            }
-
-            AutopilotAutomationSettingsFile ignoredSettings;
-            string settingsError;
-            if (!AutopilotAutomationSettings.TryGetValidated(out ignoredSettings, out settingsError))
-            {
-                report.Blocked = true;
-                report.BlockReason = "automation settings safe-paused: " + settingsError;
+                report.BlockReason = context.BlockReason;
                 return report;
             }
 
@@ -194,17 +195,6 @@ namespace QudAutopilot
             report.CellRulesLoaded = CountEnabled(rules.Cells);
             report.EquippedContainerRulesLoaded = CountEnabled(rules.EquippedContainers);
             report.RulesLoaded = report.AmmoRulesLoaded + report.CellRulesLoaded + report.EquippedContainerRulesLoaded;
-
-            if (execute && AutopilotOption.IsSafeMode)
-            {
-                AutopilotSafetyReport safety = AutopilotSafety.Assess(actor);
-                if (!safety.Safe)
-                {
-                    report.Blocked = true;
-                    report.BlockReason = safety.Summary;
-                    return report;
-                }
-            }
 
             Inventory inventory = actor.GetPart<Inventory>();
             if (inventory == null)
@@ -227,12 +217,12 @@ namespace QudAutopilot
                     continue;
                 }
 
-                bool attempted = HandleAmmo(actor, item, report, execute, rules);
+                bool attempted = HandleAmmo(context, item, report, rules);
                 if (execute && attempted)
                 {
                     return report;
                 }
-                attempted = HandleCell(actor, item, report, execute, rules);
+                attempted = HandleCell(context, item, report, rules);
                 if (execute && attempted)
                 {
                     return report;
@@ -275,8 +265,14 @@ namespace QudAutopilot
             return count;
         }
 
-        private static bool HandleAmmo(GameObject actor, GameObject item, AutopilotUnloadReport report, bool execute, UnloadRules rules)
+        private static bool HandleAmmo(
+            AutopilotSafetyContext context,
+            GameObject item,
+            AutopilotUnloadReport report,
+            UnloadRules rules)
         {
+            GameObject actor = context.Actor;
+            bool execute = context.Execute;
             MagazineAmmoLoader loader = item.GetPart<MagazineAmmoLoader>();
             if (loader == null)
             {
@@ -311,7 +307,7 @@ namespace QudAutopilot
             }
 
             string preflightReason;
-            if (!TryValidateAmmoExecution(actor, item, loader, ammo, rules, out preflightReason))
+            if (!TryValidateAmmoExecution(context, item, loader, ammo, rules, out preflightReason))
             {
                 BlockBeforeAction(report, "ammo unload execution preflight failed closed: " + preflightReason);
                 return true;
@@ -368,8 +364,14 @@ namespace QudAutopilot
             return true;
         }
 
-        private static bool HandleCell(GameObject actor, GameObject item, AutopilotUnloadReport report, bool execute, UnloadRules rules)
+        private static bool HandleCell(
+            AutopilotSafetyContext context,
+            GameObject item,
+            AutopilotUnloadReport report,
+            UnloadRules rules)
         {
+            GameObject actor = context.Actor;
+            bool execute = context.Execute;
             EnergyCellSocket socket = item.GetPart<EnergyCellSocket>();
             if (socket == null)
             {
@@ -404,7 +406,7 @@ namespace QudAutopilot
             }
 
             string preflightReason;
-            if (!TryValidateCellExecution(actor, item, socket, cell, rules, out preflightReason))
+            if (!TryValidateCellExecution(context, item, socket, cell, rules, out preflightReason))
             {
                 BlockBeforeAction(report, "cell removal execution preflight failed closed: " + preflightReason);
                 return true;
@@ -528,14 +530,15 @@ namespace QudAutopilot
         }
 
         private static bool TryValidateAmmoExecution(
-            GameObject actor,
+            AutopilotSafetyContext context,
             GameObject item,
             MagazineAmmoLoader loader,
             GameObject ammo,
             UnloadRules rules,
             out string reason)
         {
-            if (!TryValidateExecutionActor(actor, out reason))
+            GameObject actor = context == null ? null : context.Actor;
+            if (!TryValidateExecutionActor(context, out reason))
             {
                 return false;
             }
@@ -561,14 +564,15 @@ namespace QudAutopilot
         }
 
         private static bool TryValidateCellExecution(
-            GameObject actor,
+            AutopilotSafetyContext context,
             GameObject item,
             EnergyCellSocket socket,
             GameObject cell,
             UnloadRules rules,
             out string reason)
         {
-            if (!TryValidateExecutionActor(actor, out reason))
+            GameObject actor = context == null ? null : context.Actor;
+            if (!TryValidateExecutionActor(context, out reason))
             {
                 return false;
             }
@@ -593,36 +597,21 @@ namespace QudAutopilot
             return true;
         }
 
-        private static bool TryValidateExecutionActor(GameObject actor, out string reason)
+        private static bool TryValidateExecutionActor(
+            AutopilotSafetyContext context,
+            out string reason)
         {
+            GameObject actor = context == null ? null : context.Actor;
             reason = string.Empty;
+            if (context == null || context.Blocked)
+            {
+                reason = context == null ? "missing safety context" : context.BlockReason;
+                return false;
+            }
             if (!GameObject.Validate(actor) || !actor.IsPlayer())
             {
                 reason = "actor is no longer a valid player";
                 return false;
-            }
-            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.GameplayCommand, actor))
-            {
-                reason = "unload gameplay gate closed before execution";
-                return false;
-            }
-
-            AutopilotAutomationSettingsFile ignoredSettings;
-            string settingsError;
-            if (!AutopilotAutomationSettings.TryGetValidated(out ignoredSettings, out settingsError))
-            {
-                reason = "automation settings safe-paused before execution: " + settingsError;
-                return false;
-            }
-
-            if (AutopilotOption.IsSafeMode)
-            {
-                AutopilotSafetyReport safety = AutopilotSafety.Assess(actor);
-                if (!safety.Safe)
-                {
-                    reason = safety.Summary;
-                    return false;
-                }
             }
             if (actor.IsInStasis())
             {

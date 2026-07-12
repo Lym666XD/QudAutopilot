@@ -19,7 +19,9 @@ namespace QudAutopilot
         private static readonly object Gate = new object();
         private static readonly List<string> RecentLines = new List<string>();
         private static bool _sessionStarted;
+        [ThreadStatic]
         private static bool _writing;
+        private static string _ensuredLogDirectory;
         private static string _lastSuppressionKey;
         private static string _lastSuppressionSample;
         private static AutopilotLogLevel _lastSuppressionLevel;
@@ -29,15 +31,18 @@ namespace QudAutopilot
 
         public static void StartSession(string reason)
         {
-            if (_sessionStarted)
+            lock (Gate)
             {
-                return;
-            }
+                if (_sessionStarted)
+                {
+                    return;
+                }
 
-            _sessionStarted = true;
-            Info("===== Qud Autopilot session started: " + (reason ?? "unknown") + " =====", force: true);
-            Info("Mod directory: " + AutopilotPaths.ModDirectory, force: true);
-            Info("Config directory: " + AutopilotPaths.ConfigDirectory, force: true);
+                _sessionStarted = true;
+                Info("===== Qud Autopilot session started: " + (reason ?? "unknown") + " =====", force: true);
+                Info("Mod directory: " + AutopilotPaths.ModDirectory, force: true);
+                Info("Config directory: " + AutopilotPaths.ConfigDirectory, force: true);
+            }
         }
 
         public static void Debug(string message)
@@ -76,16 +81,15 @@ namespace QudAutopilot
         {
             lock (Gate)
             {
-                AutopilotPaths.EnsureDirectories();
-                File.WriteAllText(AutopilotPaths.LogFile, string.Empty);
+                string logFile = EnsureLogDirectoryLocked(force: true);
+                File.WriteAllText(logFile, string.Empty);
                 RecentLines.Clear();
                 _lastSuppressionKey = null;
                 _lastSuppressionSample = null;
                 _suppressedDuplicateCount = 0;
                 _sessionStarted = false;
+                StartSession("log cleared");
             }
-
-            StartSession("log cleared");
         }
 
         public static string GetRecentText(int maxLines)
@@ -203,8 +207,7 @@ namespace QudAutopilot
             {
                 try
                 {
-                    AutopilotPaths.EnsureDirectories();
-                    File.AppendAllText(AutopilotPaths.LogFile, line + Environment.NewLine);
+                    AppendLogFileLocked(line);
                 }
                 catch (Exception fileException)
                 {
@@ -213,6 +216,35 @@ namespace QudAutopilot
             }
 
             unityWrites.Add(new LogWrite(level, line));
+        }
+
+        private static void AppendLogFileLocked(string line)
+        {
+            string logFile = EnsureLogDirectoryLocked(force: false);
+            try
+            {
+                File.AppendAllText(logFile, line + Environment.NewLine);
+            }
+            catch (DirectoryNotFoundException)
+            {
+                // A user or cleanup tool may remove logs during a running session. Re-resolve
+                // the current Local root and retry once; other I/O failures stay observable.
+                _ensuredLogDirectory = null;
+                logFile = EnsureLogDirectoryLocked(force: true);
+                File.AppendAllText(logFile, line + Environment.NewLine);
+            }
+        }
+
+        private static string EnsureLogDirectoryLocked(bool force)
+        {
+            string directory = AutopilotPaths.LogsDirectory;
+            if (force
+                || !string.Equals(_ensuredLogDirectory, directory, StringComparison.OrdinalIgnoreCase))
+            {
+                Directory.CreateDirectory(directory);
+                _ensuredLogDirectory = directory;
+            }
+            return System.IO.Path.Combine(directory, "QudAutopilot.log");
         }
 
         private static string FormatLine(AutopilotLogLevel level, string message, Exception exception)

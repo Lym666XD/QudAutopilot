@@ -22,7 +22,6 @@ namespace QudAutopilot
     internal enum AutopilotConfigReadStatus
     {
         Missing,
-        ValidEmpty,
         Valid,
         Invalid
     }
@@ -63,8 +62,31 @@ namespace QudAutopilot
         private const int MaxJsonDepth = 32;
         private static readonly Encoding Utf8WithoutBom = new UTF8Encoding(false);
         private static readonly object CacheLock = new object();
-        private static readonly Dictionary<string, AutopilotConfigSnapshot> Cache =
-            new Dictionary<string, AutopilotConfigSnapshot>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, Dictionary<AutopilotConfigKind, CacheEntry>> Cache =
+            new Dictionary<string, Dictionary<AutopilotConfigKind, CacheEntry>>(StringComparer.OrdinalIgnoreCase);
+
+        private sealed class CacheEntry
+        {
+            public readonly DateTime LastWriteTimeUtc;
+            public readonly long Length;
+            public readonly AutopilotConfigReadStatus Status;
+            public readonly AutopilotConfigSnapshot Snapshot;
+            public readonly string Error;
+
+            public CacheEntry(
+                DateTime lastWriteTimeUtc,
+                long length,
+                AutopilotConfigReadStatus status,
+                AutopilotConfigSnapshot snapshot,
+                string error)
+            {
+                LastWriteTimeUtc = lastWriteTimeUtc;
+                Length = length;
+                Status = status;
+                Snapshot = snapshot;
+                Error = error;
+            }
+        }
 
         public static AutopilotConfigReadStatus ReadSnapshot(
             string path,
@@ -82,51 +104,83 @@ namespace QudAutopilot
 
             try
             {
-                if (!File.Exists(path))
+                string fullPath = Path.GetFullPath(path);
+                if (!File.Exists(fullPath))
                 {
-                    Invalidate(path);
-                    error = "File is missing: " + path;
+                    Invalidate(fullPath);
+                    error = "File is missing: " + fullPath;
                     return AutopilotConfigReadStatus.Missing;
                 }
 
-                FileInfo info = new FileInfo(path);
+                FileInfo info = new FileInfo(fullPath);
                 lock (CacheLock)
                 {
-                    AutopilotConfigSnapshot cached;
-                    if (Cache.TryGetValue(path, out cached)
+                    Dictionary<AutopilotConfigKind, CacheEntry> byKind;
+                    CacheEntry cached;
+                    if (Cache.TryGetValue(fullPath, out byKind)
+                        && byKind.TryGetValue(kind, out cached)
                         && cached.LastWriteTimeUtc == info.LastWriteTimeUtc
                         && cached.Length == info.Length)
                     {
-                        snapshot = cached;
-                        return IsSemanticallyEmpty(cached.Content, kind)
-                            ? AutopilotConfigReadStatus.ValidEmpty
-                            : AutopilotConfigReadStatus.Valid;
+                        snapshot = cached.Snapshot;
+                        error = cached.Error;
+                        return cached.Status;
                     }
                 }
 
                 string primaryError;
-                if (!TryReadAndValidate(path, kind, false, out snapshot, out primaryError))
+                bool cacheableFailure;
+                DateTime failureLastWriteTimeUtc;
+                long failureLength;
+                if (!TryReadAndValidate(
+                    fullPath,
+                    kind,
+                    false,
+                    out snapshot,
+                    out primaryError,
+                    out cacheableFailure,
+                    out failureLastWriteTimeUtc,
+                    out failureLength))
                 {
-                    Invalidate(path);
+                    if (cacheableFailure)
+                    {
+                        StoreCacheEntry(
+                            fullPath,
+                            kind,
+                            new CacheEntry(
+                                failureLastWriteTimeUtc,
+                                failureLength,
+                                AutopilotConfigReadStatus.Invalid,
+                                null,
+                                primaryError));
+                    }
+                    else
+                    {
+                        // Sharing violations, replacement races, and other I/O failures are
+                        // retryable. Do not turn them into a stable negative generation.
+                        Invalidate(fullPath);
+                    }
                     error = primaryError;
                     return AutopilotConfigReadStatus.Invalid;
                 }
 
-                lock (CacheLock)
-                {
-                    Cache[path] = snapshot;
-                }
+                StoreCacheEntry(
+                    fullPath,
+                    kind,
+                    new CacheEntry(
+                        snapshot.LastWriteTimeUtc,
+                        snapshot.Length,
+                        AutopilotConfigReadStatus.Valid,
+                        snapshot,
+                        null));
                 if (kind != AutopilotConfigKind.Text)
                 {
-                    TryRefreshLastKnownGood(path, snapshot.Content);
+                    TryRefreshLastKnownGood(fullPath, snapshot.Content);
                 }
-                return IsSemanticallyEmpty(snapshot.Content, kind)
-                    ? AutopilotConfigReadStatus.ValidEmpty
-                    : AutopilotConfigReadStatus.Valid;
+                return AutopilotConfigReadStatus.Valid;
             }
             catch (Exception exception)
             {
-                Invalidate(path);
                 error = "Failed to inspect " + path + ": " + exception.Message;
                 return AutopilotConfigReadStatus.Invalid;
             }
@@ -447,27 +501,101 @@ namespace QudAutopilot
             out AutopilotConfigSnapshot snapshot,
             out string error)
         {
+            bool ignored;
+            DateTime ignoredTime;
+            long ignoredLength;
+            return TryReadAndValidate(
+                path,
+                kind,
+                isLastKnownGood,
+                out snapshot,
+                out error,
+                out ignored,
+                out ignoredTime,
+                out ignoredLength);
+        }
+
+        private static bool TryReadAndValidate(
+            string path,
+            AutopilotConfigKind kind,
+            bool isLastKnownGood,
+            out AutopilotConfigSnapshot snapshot,
+            out string error,
+            out bool cacheableFailure,
+            out DateTime failureLastWriteTimeUtc,
+            out long failureLength)
+        {
             snapshot = null;
             error = null;
+            cacheableFailure = false;
+            failureLastWriteTimeUtc = DateTime.MinValue;
+            failureLength = -1;
             try
             {
-                if (!File.Exists(path))
+                FileInfo before = new FileInfo(path);
+                before.Refresh();
+                if (!before.Exists)
                 {
                     error = "File is missing: " + path;
                     return false;
                 }
-                FileInfo info = new FileInfo(path);
-                if (kind != AutopilotConfigKind.Text && info.Length > MaxJsonBytes)
+
+                DateTime beforeLastWriteTimeUtc = before.LastWriteTimeUtc;
+                long beforeLength = before.Length;
+                byte[] bytes = null;
+                string content = null;
+                string stableValidationError = null;
+
+                if (kind != AutopilotConfigKind.Text && beforeLength > MaxJsonBytes)
                 {
-                    error = path + ": JSON exceeds " + MaxJsonBytes + " bytes.";
+                    stableValidationError = path + ": JSON exceeds " + MaxJsonBytes + " bytes.";
+                }
+                else
+                {
+                    bytes = File.ReadAllBytes(path);
+                    if (bytes.LongLength != beforeLength)
+                    {
+                        error = "File changed while it was being read: " + path;
+                        return false;
+                    }
+                    try
+                    {
+                        content = DecodeStrictUtf8(bytes);
+                    }
+                    catch (DecoderFallbackException exception)
+                    {
+                        stableValidationError = path + ": invalid UTF-8: " + exception.Message;
+                    }
+                    if (stableValidationError == null
+                        && kind != AutopilotConfigKind.Text)
+                    {
+                        string validationError;
+                        if (!TryValidateJson(content, kind, path, out validationError))
+                        {
+                            stableValidationError = path + ": " + validationError;
+                        }
+                    }
+                }
+
+                DateTime confirmedLastWriteTimeUtc;
+                long confirmedLength;
+                if (!TryConfirmFileGeneration(
+                    path,
+                    beforeLastWriteTimeUtc,
+                    beforeLength,
+                    out confirmedLastWriteTimeUtc,
+                    out confirmedLength))
+                {
+                    error = "File changed while it was being read or validated: " + path;
                     return false;
                 }
 
-                byte[] bytes = File.ReadAllBytes(path);
-                string content = DecodeStrictUtf8(bytes);
-                if (kind != AutopilotConfigKind.Text && !TryValidateJson(content, kind, path, out error))
+                if (stableValidationError != null)
                 {
-                    error = path + ": " + error;
+                    error = stableValidationError;
+                    cacheableFailure = true;
+                    failureLastWriteTimeUtc = confirmedLastWriteTimeUtc;
+                    failureLength = confirmedLength;
                     return false;
                 }
 
@@ -475,8 +603,8 @@ namespace QudAutopilot
                     path,
                     content,
                     ComputeSha256(bytes),
-                    info.LastWriteTimeUtc,
-                    info.Length,
+                    confirmedLastWriteTimeUtc,
+                    confirmedLength,
                     isLastKnownGood);
                 return true;
             }
@@ -485,6 +613,27 @@ namespace QudAutopilot
                 error = "Failed to read " + path + ": " + exception.Message;
                 return false;
             }
+        }
+
+        private static bool TryConfirmFileGeneration(
+            string path,
+            DateTime expectedLastWriteTimeUtc,
+            long expectedLength,
+            out DateTime actualLastWriteTimeUtc,
+            out long actualLength)
+        {
+            FileInfo after = new FileInfo(path);
+            after.Refresh();
+            if (!after.Exists)
+            {
+                actualLastWriteTimeUtc = DateTime.MinValue;
+                actualLength = -1;
+                return false;
+            }
+            actualLastWriteTimeUtc = after.LastWriteTimeUtc;
+            actualLength = after.Length;
+            return actualLastWriteTimeUtc == expectedLastWriteTimeUtc
+                && actualLength == expectedLength;
         }
 
         private static string DecodeStrictUtf8(byte[] bytes)
@@ -1028,43 +1177,6 @@ namespace QudAutopilot
             return false;
         }
 
-        private static bool IsSemanticallyEmpty(string content, AutopilotConfigKind kind)
-        {
-            if (kind == AutopilotConfigKind.Text) return string.IsNullOrWhiteSpace(content);
-            try
-            {
-                JObject root;
-                string ignored;
-                if (!TryParseStrictObject(content, out root, out ignored)) return false;
-                if (kind == AutopilotConfigKind.Rule)
-                {
-                    return !HasEnabledRule(GetValue(root, "rules") as JArray)
-                        && !HasEnabledRule(GetValue(root, "deny") as JArray);
-                }
-                if (kind == AutopilotConfigKind.State)
-                {
-                    JArray records = GetValue(root, "records") as JArray;
-                    return records != null && records.Count == 0;
-                }
-            }
-            catch
-            {
-            }
-            return false;
-        }
-
-        private static bool HasEnabledRule(JArray rules)
-        {
-            if (rules == null) return false;
-            for (int i = 0; i < rules.Count; i++)
-            {
-                JObject rule = rules[i] as JObject;
-                bool enabled;
-                if (rule != null && (!TryGetBoolean(rule, "enabled", out enabled) || enabled)) return true;
-            }
-            return false;
-        }
-
         private static void TryRefreshLastKnownGood(string path, string content)
         {
             try
@@ -1128,12 +1240,38 @@ namespace QudAutopilot
             }
         }
 
-        private static void Invalidate(string path)
+        private static void StoreCacheEntry(
+            string fullPath,
+            AutopilotConfigKind kind,
+            CacheEntry entry)
         {
-            if (string.IsNullOrEmpty(path)) return;
             lock (CacheLock)
             {
-                Cache.Remove(path);
+                Dictionary<AutopilotConfigKind, CacheEntry> byKind;
+                if (!Cache.TryGetValue(fullPath, out byKind))
+                {
+                    byKind = new Dictionary<AutopilotConfigKind, CacheEntry>();
+                    Cache[fullPath] = byKind;
+                }
+                byKind[kind] = entry;
+            }
+        }
+
+        internal static void Invalidate(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return;
+            string fullPath;
+            try
+            {
+                fullPath = Path.GetFullPath(path);
+            }
+            catch
+            {
+                fullPath = path;
+            }
+            lock (CacheLock)
+            {
+                Cache.Remove(fullPath);
             }
         }
 

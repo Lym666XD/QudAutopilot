@@ -160,12 +160,56 @@ namespace QudAutopilot
                 return report;
             }
 
+            AutopilotAutomationSettingsFile settings;
+            string settingsError;
+            if (!AutopilotAutomationSettings.TryGetValidated(out settings, out settingsError))
+            {
+                report.Blocked = true;
+                report.BlockReason = "automation settings invalid: " + settingsError;
+                return report;
+            }
+
             List<GameObject> items = new List<GameObject>(inventory.GetObjectsDirect());
             report.ItemsScanned = items.Count;
-            List<AutopilotItemRule> sellRules = AutopilotRuleLoader.LoadRules(AutopilotPaths.SellRulesFile, "sell");
-            List<AutopilotItemRule> disassembleRules = AutopilotRuleLoader.LoadRules(AutopilotPaths.DisassembleRulesFile, "disassemble");
-            AutopilotAutomationSettings.AppendSellRules(sellRules);
-            AutopilotAutomationSettings.AppendDisassembleRules(disassembleRules);
+
+            string profileName;
+            string profileError;
+            if (!AutopilotProfile.TryGetActiveName(out profileName, out profileError))
+            {
+                report.Blocked = true;
+                report.BlockReason = "profile configuration invalid: " + profileError;
+                return report;
+            }
+
+            AutopilotLoadedRuleFile sellLoaded;
+            string sellError;
+            if (!AutopilotRuleLoader.TryLoadFile(
+                    AutopilotPaths.SellRulesFile,
+                    profileName,
+                    out sellLoaded,
+                    out sellError))
+            {
+                report.Blocked = true;
+                report.BlockReason = "sell rules safe-paused: " + sellError;
+                return report;
+            }
+            AutopilotLoadedRuleFile disassembleLoaded;
+            string disassembleError;
+            if (!AutopilotRuleLoader.TryLoadFile(
+                    AutopilotPaths.DisassembleRulesFile,
+                    profileName,
+                    out disassembleLoaded,
+                    out disassembleError))
+            {
+                report.Blocked = true;
+                report.BlockReason = "disassemble rules safe-paused: " + disassembleError;
+                return report;
+            }
+
+            List<AutopilotItemRule> sellRules = sellLoaded.GetRules("sell", false);
+            List<AutopilotItemRule> disassembleRules = disassembleLoaded.GetRules("disassemble", false);
+            AutopilotAutomationSettings.AppendSellRules(sellRules, settings.Trade);
+            AutopilotAutomationSettings.AppendDisassembleRules(disassembleRules, settings.Disassemble);
 
             List<AutopilotInventoryAdvisorItem> candidates = new List<AutopilotInventoryAdvisorItem>();
             Dictionary<string, List<AutopilotInventoryAdvisorItem>> byBlueprint = new Dictionary<string, List<AutopilotInventoryAdvisorItem>>(StringComparer.OrdinalIgnoreCase);

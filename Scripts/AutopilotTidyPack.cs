@@ -8,43 +8,47 @@ namespace QudAutopilot
     {
         public static void RunManual(GameObject actor)
         {
-            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.TidyPack, actor))
+            AutopilotSafetyContext context = AutopilotSafetyContext.Capture(
+                actor,
+                AutopilotFeature.TidyPack,
+                execute: true);
+            if (context.Blocked)
             {
+                AutopilotLog.Info("Manual tidy pack blocked: " + context.BlockReason);
+                MessageQueue.AddPlayerMessage("Qud Autopilot tidy pack blocked: " + context.BlockReason);
                 return;
             }
-            Run(actor, "manual menu", showMessage: true);
+            Run(context, "manual menu", showMessage: true);
         }
 
         public static void TryRunAfterPickup(GameObject actor, string source, int pickedUp)
         {
-            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.TidyPack, actor)
-                || pickedUp <= 0
-                || !AutopilotOption.IsAutoTidyAfterPickup)
+            if (pickedUp <= 0)
             {
                 return;
             }
 
-            if (AutopilotOption.IsSafeMode)
+            AutopilotSafetyContext context = AutopilotSafetyContext.Capture(
+                actor,
+                AutopilotFeature.TidyPack,
+                execute: true,
+                settingsFeatureEnabled: settings => settings.Tidy.AutoTidyAfterPickup);
+            if (context.Blocked)
             {
-                AutopilotSafetyReport safety = AutopilotSafety.Assess(actor);
-                if (!safety.Safe)
+                if (context.Safety != null && !context.Safety.Safe)
                 {
-                    AutopilotLog.Info("Auto tidy pack after " + source + " skipped by safety mode: " + safety.Summary);
-                    return;
+                    AutopilotLog.Info("Auto tidy pack after " + source + " skipped by safety mode: " + context.BlockReason);
                 }
+                return;
             }
 
-            Run(actor, source + " picked up " + pickedUp + " item stack(s)", showMessage: AutopilotOption.IsVerbose);
+            Run(context, source + " picked up " + pickedUp + " item stack(s)", showMessage: AutopilotOption.IsVerbose);
         }
 
-        private static void Run(GameObject actor, string reason, bool showMessage)
+        private static void Run(AutopilotSafetyContext context, string reason, bool showMessage)
         {
-            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.TidyPack, actor))
-            {
-                return;
-            }
-            AutopilotLiquidReport liquid = AutopilotLiquids.Run(actor);
-            AutopilotSafeStackReport stack = liquid.Blocked ? null : AutopilotSafeStack.Run(actor);
+            AutopilotLiquidReport liquid = AutopilotLiquids.Run(context);
+            AutopilotSafeStackReport stack = liquid.Blocked ? null : AutopilotSafeStack.Run(context);
             string stackSummary = stack == null
                 ? "skipped because the liquid step blocked"
                 : stack.Summary;

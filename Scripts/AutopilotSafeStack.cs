@@ -92,26 +92,39 @@ namespace QudAutopilot
     {
         public static AutopilotSafeStackReport Preview(GameObject actor)
         {
-            return BuildReportNoThrow(actor, execute: false);
+            return BuildReportNoThrow(
+                AutopilotSafetyContext.Capture(
+                    actor,
+                    AutopilotFeature.TidyPack,
+                    execute: false));
         }
 
         public static AutopilotSafeStackReport Run(GameObject actor)
         {
-            return BuildReportNoThrow(actor, execute: true);
+            return BuildReportNoThrow(
+                AutopilotSafetyContext.Capture(
+                    actor,
+                    AutopilotFeature.TidyPack,
+                    execute: true));
         }
 
-        private static AutopilotSafeStackReport BuildReportNoThrow(GameObject actor, bool execute)
+        internal static AutopilotSafeStackReport Run(AutopilotSafetyContext context)
+        {
+            return BuildReportNoThrow(context);
+        }
+
+        private static AutopilotSafeStackReport BuildReportNoThrow(AutopilotSafetyContext context)
         {
             try
             {
-                return BuildReport(actor, execute);
+                return BuildReport(context);
             }
             catch (Exception exception)
             {
                 AutopilotLog.Error("Safe Stack stopped; earlier vanilla CheckStack calls, if any, were not rolled back", exception);
                 return new AutopilotSafeStackReport
                 {
-                    Executed = execute,
+                    Executed = context != null && context.Execute,
                     Blocked = true,
                     Interrupted = true,
                     BlockReason = "safe stack failed: " + exception.Message
@@ -119,24 +132,26 @@ namespace QudAutopilot
             }
         }
 
-        private static AutopilotSafeStackReport BuildReport(GameObject actor, bool execute)
+        private static AutopilotSafeStackReport BuildReport(AutopilotSafetyContext context)
         {
+            bool execute = context != null && context.Execute;
+            GameObject actor = context == null ? null : context.Actor;
             AutopilotSafeStackReport report = new AutopilotSafeStackReport
             {
                 Executed = execute
             };
 
-            if (actor == null)
+            if (context == null)
             {
                 report.Blocked = true;
-                report.BlockReason = "no actor";
+                report.BlockReason = "missing safety context";
                 return report;
             }
 
-            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.TidyPack, actor))
+            if (context.Blocked)
             {
                 report.Blocked = true;
-                report.BlockReason = "tidy pack gameplay gate is closed";
+                report.BlockReason = context.BlockReason;
                 return report;
             }
 
@@ -146,28 +161,6 @@ namespace QudAutopilot
                 report.Blocked = true;
                 report.BlockReason = "actor has no inventory";
                 return report;
-            }
-
-            if (execute && AutopilotOption.IsSafeMode)
-            {
-                AutopilotSafetyReport safety = AutopilotSafety.Assess(actor);
-                if (!safety.Safe)
-                {
-                    report.Blocked = true;
-                    report.BlockReason = safety.Summary;
-                    return report;
-                }
-            }
-            if (execute)
-            {
-                AutopilotAutomationSettingsFile validatedSettings;
-                string settingsError;
-                if (!AutopilotAutomationSettings.TryGetValidated(out validatedSettings, out settingsError))
-                {
-                    report.Blocked = true;
-                    report.BlockReason = "automation settings unavailable: " + settingsError;
-                    return report;
-                }
             }
 
             List<GameObject> items = new List<GameObject>(inventory.GetObjectsDirect());
@@ -194,7 +187,7 @@ namespace QudAutopilot
 
             if (execute && report.StackGroups > 0)
             {
-                RunCheckStack(actor, inventory, groups, report);
+                RunCheckStack(context, inventory, groups, report);
             }
 
             report.InventoryStacksAfter = inventory.GetObjectsDirect().Count;
@@ -277,11 +270,12 @@ namespace QudAutopilot
         }
 
         private static void RunCheckStack(
-            GameObject actor,
+            AutopilotSafetyContext context,
             Inventory inventory,
             List<List<GameObject>> groups,
             AutopilotSafeStackReport report)
         {
+            GameObject actor = context.Actor;
             for (int i = 0; i < groups.Count; i++)
             {
                 List<GameObject> group = groups[i];
@@ -295,32 +289,11 @@ namespace QudAutopilot
                     GameObject source = group[j];
                     try
                     {
-                        if (!AutopilotFeatureGate.CanRun(AutopilotFeature.TidyPack, actor))
+                        if (!GameObject.Validate(actor) || !actor.IsPlayer())
                         {
                             StopStackBatch(report, source,
-                                "tidy pack gameplay gate closed before the next CheckStack call", null);
+                                "actor is no longer a valid player before the next CheckStack call", null);
                             return;
-                        }
-                        AutopilotAutomationSettingsFile validatedSettings;
-                        string settingsError;
-                        if (!AutopilotAutomationSettings.TryGetValidated(out validatedSettings, out settingsError))
-                        {
-                            StopStackBatch(report, source,
-                                "automation settings became unavailable before the next CheckStack call: "
-                                + settingsError,
-                                null);
-                            return;
-                        }
-                        if (AutopilotOption.IsSafeMode)
-                        {
-                            AutopilotSafetyReport safety = AutopilotSafety.Assess(actor);
-                            if (!safety.Safe)
-                            {
-                                StopStackBatch(report, source,
-                                    "safety mode stopped the batch before the next CheckStack call: " + safety.Summary,
-                                    null);
-                                return;
-                            }
                         }
 
                         string sourceReason;

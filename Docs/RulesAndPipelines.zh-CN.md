@@ -22,7 +22,7 @@
 
 这里的 `Local` 由游戏运行时的 `DataManager.LocalPath("QudAutopilot")` 解析，不是 mod 安装目录。`Config/rules` 只保留随包发布的只读模板：物品 action 文件没有启用的个人规则，`liquids.json` 保留文档化的保守手动默认值；`Config/README.zh-CN.md` 指向实际位置。
 
-运行时配置先经过严格 schema：重复/未知字段、错误类型、越界值、重复 rule ID、未知 action、空 action 或无有效约束都会使整份相关配置 fail closed。一次 preview/run 捕获同一个 immutable snapshot；坏主文件不会自动用 LKG 或宽松默认值继续执行。LKG 只用于诊断和玩家明确恢复；primary 成功但 LKG 刷新失败时，返回值仍如实表示 primary 已提交并记录 warning。
+运行时配置先经过严格 schema：重复/未知字段、错误类型、越界值、重复 rule ID、未知 action、空 action 或无有效约束都会使整份相关配置 fail closed。一次 preview/run 捕获同一个 immutable snapshot；同一 request 的 settings 与追加的简化 rules 来自同一发布代，不在途中拼接两个版本。菜单编辑只修改深拷贝，写入前继续验证来源 SHA；稳定有效/无效 generation 都会缓存，显式 reload 可强制重新读取同大小、同 mtime 的外部编辑。坏主文件不会自动用 LKG 或宽松默认值继续执行。LKG 只用于诊断和玩家明确恢复；primary 成功但 LKG 刷新失败时，返回值仍如实表示 primary 已提交并记录 warning。
 
 旧文件迁移顺序是 dry-run 分类 → 全局 schema/来源/目标预检 → 逐字节内容寻址备份 → SHA-256 复核 → 精确哈希确认 → 原子写入。任一候选失败或目标内容冲突时本轮不写任何 active target；诊断报告与备份仍可安全落盘。玩家确认绑定刚显示的 pending-hash 指纹；phase 2 只从已验证 backup/immutable snapshot 写，并在写入前及完成标记前复核来源。确认快照之后才出现的新字节保留在 legacy 原位、另做内容寻址 backup 并标为未应用。目标已与预期完全一致时可作为幂等续跑点。旧 test matrix 只进 history，旧日志只进 archive，空的全局 important-target state 不会被分配给任意 GameID，combat/protected-storage 不激活。
 
@@ -97,6 +97,9 @@
 ## 共同安全层
 
 规则只回答“是否想处理”。真正执行前还会经过安全层：
+
+- 同一个同步顶层 request 显式捕获一份 `SafetyContext`，固定 actor、功能 gate、settings generation、安全模式和 hostile 观察；安全模式最多扫描一次 hostile。
+- 对象有效性、holder、topology、当前阈值和原版 action 必需条件仍会在逐项提交前重新验证；OngoingAction 每个真实 `Continue()`/turn 建立新 request，不跨回合沿用旧 hostile 结论。
 
 - 功能开关必须开启。
 - 安全模式下会检查可见 hostile。

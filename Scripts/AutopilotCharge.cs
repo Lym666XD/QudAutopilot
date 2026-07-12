@@ -176,18 +176,37 @@ namespace QudAutopilot
             return BuildReportNoThrow(actor, execute: true, missingOrEmptyOnly: true);
         }
 
+        internal static AutopilotChargeReport Run(
+            AutopilotSafetyContext context,
+            bool missingOrEmptyOnly)
+        {
+            return BuildReportNoThrow(context, missingOrEmptyOnly);
+        }
+
         private static AutopilotChargeReport BuildReportNoThrow(GameObject actor, bool execute, bool missingOrEmptyOnly)
+        {
+            return BuildReportNoThrow(
+                AutopilotSafetyContext.Capture(
+                    actor,
+                    AutopilotFeature.GameplayCommand,
+                    execute),
+                missingOrEmptyOnly);
+        }
+
+        private static AutopilotChargeReport BuildReportNoThrow(
+            AutopilotSafetyContext context,
+            bool missingOrEmptyOnly)
         {
             try
             {
-                return BuildReport(actor, execute, missingOrEmptyOnly);
+                return BuildReport(context, missingOrEmptyOnly);
             }
             catch (Exception exception)
             {
                 AutopilotLog.Error("Charge planning/execution failed closed", exception);
                 return new AutopilotChargeReport
                 {
-                    ExecutionRequested = execute,
+                    ExecutionRequested = context != null && context.Execute,
                     Executed = false,
                     MissingOrEmptyOnly = missingOrEmptyOnly,
                     Blocked = true,
@@ -196,8 +215,12 @@ namespace QudAutopilot
             }
         }
 
-        private static AutopilotChargeReport BuildReport(GameObject actor, bool execute, bool missingOrEmptyOnly)
+        private static AutopilotChargeReport BuildReport(
+            AutopilotSafetyContext context,
+            bool missingOrEmptyOnly)
         {
+            bool execute = context != null && context.Execute;
+            GameObject actor = context == null ? null : context.Actor;
             AutopilotChargeReport report = new AutopilotChargeReport
             {
                 ExecutionRequested = execute,
@@ -206,39 +229,21 @@ namespace QudAutopilot
                 ReplacementsDone = 0
             };
 
-            if (actor == null)
+            if (context == null)
             {
                 report.Blocked = true;
-                report.BlockReason = "no actor";
+                report.BlockReason = "missing safety context";
                 return report;
             }
 
-            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.GameplayCommand, actor))
+            if (context.Blocked)
             {
                 report.Blocked = true;
-                report.BlockReason = "charge gameplay gate is closed";
+                report.BlockReason = context.BlockReason;
                 return report;
             }
 
-            AutopilotAutomationSettingsFile validatedSettings;
-            string settingsError;
-            if (!AutopilotAutomationSettings.TryGetValidated(out validatedSettings, out settingsError))
-            {
-                report.Blocked = true;
-                report.BlockReason = "automation settings safe-paused: " + settingsError;
-                return report;
-            }
-
-            if (execute && AutopilotOption.IsSafeMode)
-            {
-                AutopilotSafetyReport safety = AutopilotSafety.Assess(actor);
-                if (!safety.Safe)
-                {
-                    report.Blocked = true;
-                    report.BlockReason = safety.Summary;
-                    return report;
-                }
-            }
+            AutopilotEquipmentAutomationSettings equipmentSettings = context.Settings.Equipment;
 
             Inventory inventory = actor.GetPart<Inventory>();
             if (inventory == null)
@@ -288,7 +293,7 @@ namespace QudAutopilot
                 {
                     continue;
                 }
-                if (currentCell != null && !missingOrEmptyOnly && currentPercent > AutopilotOption.ChargeLowThreshold)
+                if (currentCell != null && !missingOrEmptyOnly && currentPercent > equipmentSettings.ChargeLowThreshold)
                 {
                     continue;
                 }
@@ -303,7 +308,7 @@ namespace QudAutopilot
 
                 GameObject replacement = allocation.Item;
                 int replacementPercent = GetChargePercent(replacement);
-                if (currentCell != null && replacementPercent < currentPercent + AutopilotOption.ChargeMinGain)
+                if (currentCell != null && replacementPercent < currentPercent + equipmentSettings.ChargeMinGain)
                 {
                     AddSkip(report, target, "best compatible replacement gain too small: " + currentPercent + "% -> " + replacementPercent + "%");
                     continue;
@@ -320,7 +325,7 @@ namespace QudAutopilot
                     ReplacementPercent = replacementPercent,
                     Reason = currentCell == null
                         ? "missing cell"
-                        : (missingOrEmptyOnly ? "empty cell <= 0%" : "low cell <= " + AutopilotOption.ChargeLowThreshold + "%")
+                        : (missingOrEmptyOnly ? "empty cell <= 0%" : "low cell <= " + equipmentSettings.ChargeLowThreshold + "%")
                 };
 
                 report.Candidates.Add(candidate);
@@ -334,7 +339,7 @@ namespace QudAutopilot
 
             if (report.Candidates.Count > 0)
             {
-                ExecuteFirstReplacement(actor, report, report.Candidates[0], rules, missingOrEmptyOnly);
+                ExecuteFirstReplacement(context, report, report.Candidates[0], rules, missingOrEmptyOnly);
             }
             report.Executed = report.ReplacementsDone == 1;
 
@@ -712,30 +717,20 @@ namespace QudAutopilot
         }
 
         private static void ExecuteFirstReplacement(
-            GameObject actor,
+            AutopilotSafetyContext context,
             AutopilotChargeReport report,
             AutopilotChargeCandidate candidate,
             ChargeRules rules,
             bool missingOrEmptyOnly)
         {
+            GameObject actor = context.Actor;
             EnergyCellSocket socket;
             string revalidationReason;
-            if (!TryRevalidateCandidate(actor, candidate, rules, missingOrEmptyOnly, out socket, out revalidationReason))
+            if (!TryRevalidateCandidate(context, candidate, rules, missingOrEmptyOnly, out socket, out revalidationReason))
             {
                 StopReplacement(report, candidate == null ? null : candidate.Target,
                     "stopped before the vanilla Replace Cell action: " + revalidationReason, null);
                 return;
-            }
-
-            if (AutopilotOption.IsSafeMode)
-            {
-                AutopilotSafetyReport safety = AutopilotSafety.Assess(actor);
-                if (!safety.Safe)
-                {
-                    StopReplacement(report, candidate.Target,
-                        "stopped before the vanilla Replace Cell action: " + safety.Summary, null);
-                    return;
-                }
             }
 
             GameObject replacement = candidate.ReplacementCell;
@@ -815,13 +810,14 @@ namespace QudAutopilot
         }
 
         private static bool TryRevalidateCandidate(
-            GameObject actor,
+            AutopilotSafetyContext context,
             AutopilotChargeCandidate candidate,
             ChargeRules rules,
             bool missingOrEmptyOnly,
             out EnergyCellSocket socket,
             out string reason)
         {
+            GameObject actor = context == null ? null : context.Actor;
             socket = null;
             reason = string.Empty;
             if (candidate == null)
@@ -829,17 +825,15 @@ namespace QudAutopilot
                 reason = "null candidate";
                 return false;
             }
-            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.GameplayCommand, actor))
+            if (context == null || context.Blocked)
             {
-                reason = "charge gameplay gate closed during revalidation";
+                reason = context == null ? "missing safety context" : context.BlockReason;
                 return false;
             }
-
-            AutopilotAutomationSettingsFile validatedSettings;
-            string settingsError;
-            if (!AutopilotAutomationSettings.TryGetValidated(out validatedSettings, out settingsError))
+            AutopilotEquipmentAutomationSettings equipmentSettings = context.Settings.Equipment;
+            if (!GameObject.Validate(actor) || !actor.IsPlayer())
             {
-                reason = "automation settings became unavailable: " + settingsError;
+                reason = "actor is no longer a valid player";
                 return false;
             }
 
@@ -871,7 +865,7 @@ namespace QudAutopilot
                 reason = "current cell is no longer empty";
                 return false;
             }
-            if (socket.Cell != null && !missingOrEmptyOnly && currentPercent > AutopilotOption.ChargeLowThreshold)
+            if (socket.Cell != null && !missingOrEmptyOnly && currentPercent > equipmentSettings.ChargeLowThreshold)
             {
                 reason = "current cell is no longer below the configured threshold";
                 return false;
@@ -896,7 +890,7 @@ namespace QudAutopilot
                 return false;
             }
             if (socket.Cell != null
-                && replacementPercent < currentPercent + AutopilotOption.ChargeMinGain)
+                && replacementPercent < currentPercent + equipmentSettings.ChargeMinGain)
             {
                 reason = "replacement gain is now below the configured minimum";
                 return false;

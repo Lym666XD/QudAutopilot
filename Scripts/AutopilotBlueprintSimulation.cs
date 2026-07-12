@@ -76,7 +76,16 @@ namespace QudAutopilot
                 Mode = mode
             };
 
-            List<AutopilotItemRule> rules = LoadRules(mode);
+            AutopilotAutomationSettingsFile settings;
+            string settingsError;
+            if (!AutopilotAutomationSettings.TryGetValidated(out settings, out settingsError))
+            {
+                report.Blocked = true;
+                report.BlockReason = "automation settings invalid: " + settingsError;
+                return report;
+            }
+
+            List<AutopilotItemRule> rules = LoadRules(mode, settings);
             report.RulesLoaded = rules.Count;
             if (rules.Count == 0)
             {
@@ -176,26 +185,28 @@ namespace QudAutopilot
             return report;
         }
 
-        private static List<AutopilotItemRule> LoadRules(AutopilotSimulationMode mode)
+        private static List<AutopilotItemRule> LoadRules(
+            AutopilotSimulationMode mode,
+            AutopilotAutomationSettingsFile settings)
         {
             List<AutopilotItemRule> rules;
             switch (mode)
             {
                 case AutopilotSimulationMode.Disassemble:
                     rules = AutopilotRuleLoader.LoadRules(AutopilotPaths.DisassembleRulesFile, "disassemble");
-                    AutopilotAutomationSettings.AppendDisassembleRules(rules);
+                    AutopilotAutomationSettings.AppendDisassembleRules(rules, settings.Disassemble);
                     return rules;
                 case AutopilotSimulationMode.Buy:
                     rules = AutopilotRuleLoader.LoadRules(AutopilotPaths.BuyRulesFile, "buy");
-                    AutopilotAutomationSettings.AppendBuyRules(rules);
+                    AutopilotAutomationSettings.AppendBuyRules(rules, settings.Trade);
                     return rules;
                 case AutopilotSimulationMode.Sell:
                     rules = AutopilotRuleLoader.LoadRules(AutopilotPaths.SellRulesFile, "sell");
-                    AutopilotAutomationSettings.AppendSellRules(rules);
+                    AutopilotAutomationSettings.AppendSellRules(rules, settings.Trade);
                     return rules;
                 default:
                     rules = AutopilotRuleLoader.LoadRules(AutopilotPaths.AutogetRulesFile, "pickup");
-                    AutopilotAutomationSettings.AppendPickupRules(rules);
+                    AutopilotAutomationSettings.AppendPickupRules(rules, settings.Pickup);
                     return rules;
             }
         }

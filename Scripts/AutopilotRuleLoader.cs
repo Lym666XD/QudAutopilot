@@ -84,26 +84,49 @@ namespace QudAutopilot
 
         public static bool TryLoadFile(string path, out AutopilotLoadedRuleFile loaded, out string error)
         {
+            try
+            {
+                string profileName;
+                if (!AutopilotProfile.TryGetActiveName(out profileName, out error))
+                {
+                    error = "Profile configuration invalid: " + error;
+                    loaded = null;
+                    return false;
+                }
+                return TryLoadFile(path, profileName, out loaded, out error);
+            }
+            catch (Exception exception)
+            {
+                loaded = null;
+                error = exception.Message;
+                return false;
+            }
+        }
+
+        internal static bool TryLoadFile(
+            string path,
+            string profileName,
+            out AutopilotLoadedRuleFile loaded,
+            out string error)
+        {
             loaded = null;
             error = null;
             try
             {
+                if (string.IsNullOrWhiteSpace(profileName))
+                {
+                    error = "Active profile snapshot is unavailable.";
+                    return false;
+                }
+
                 AutopilotConfigSnapshot snapshot;
                 AutopilotConfigReadStatus status = AutopilotConfigRepository.ReadSnapshot(
                     path,
                     AutopilotConfigKind.Rule,
                     out snapshot,
                     out error);
-                if (status != AutopilotConfigReadStatus.Valid
-                    && status != AutopilotConfigReadStatus.ValidEmpty)
+                if (status != AutopilotConfigReadStatus.Valid)
                 {
-                    return false;
-                }
-
-                string profileName;
-                if (!AutopilotProfile.TryGetActiveName(out profileName, out error))
-                {
-                    error = "Profile configuration invalid: " + error;
                     return false;
                 }
 

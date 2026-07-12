@@ -695,23 +695,26 @@ namespace QudAutopilot
         }
 
         internal static bool TryValidateForExecution(
-            GameObject actor,
+            AutopilotSafetyContext context,
             GameObject item,
             AutopilotPickupPolicy policy,
             out string reason)
         {
+            GameObject actor = context == null ? null : context.Actor;
             reason = string.Empty;
+            if (context == null || context.Blocked)
+            {
+                reason = context == null ? "missing safety context" : context.BlockReason;
+                return false;
+            }
+            if (!GameObject.Validate(actor) || !actor.IsPlayer())
+            {
+                reason = "actor is no longer a valid player";
+                return false;
+            }
             if (policy == null)
             {
                 reason = "missing validated pickup policy snapshot";
-                return false;
-            }
-
-            AutopilotAutomationSettingsFile ignoredSettings;
-            string settingsError;
-            if (!AutopilotAutomationSettings.TryGetValidated(out ignoredSettings, out settingsError))
-            {
-                reason = "automation settings safe-paused: " + settingsError;
                 return false;
             }
 

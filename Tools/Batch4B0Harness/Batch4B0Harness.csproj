@@ -12,6 +12,7 @@
   <ItemGroup>
     <Compile Include="../../Scripts/AutopilotConfigMigration.cs" Link="Production/AutopilotConfigMigration.cs" />
     <Compile Include="../../Scripts/AutopilotConfigRepository.cs" Link="Production/AutopilotConfigRepository.cs" />
+    <Compile Include="../../Scripts/AutopilotReadinessFileCache.cs" Link="Production/AutopilotReadinessFileCache.cs" />
     <Reference Include="Newtonsoft.Json">
       <HintPath>$(QudManagedDir)/Newtonsoft.Json.dll</HintPath>
       <Private>true</Private>

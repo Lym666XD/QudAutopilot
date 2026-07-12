@@ -244,3 +244,40 @@ Batch 4 的 40/40 和 Batch 4A 的 38/38 作为历史证据保留，但 Batch 4B
 | 总计 | **50/50 pass** |
 
 编译：Caves of Qud `2.0.211.50` Managed 引用、C# 9、全部 `Scripts/*.cs`，exit 0、0 warning。`git diff --check` pass。Harness 仅在 `/tmp/qud-autopilot-4b0-*` 复制树下运行并清理，未读写真实 `DataManager.LocalPath("QudAutopilot")`。
+
+## Batch 4B-1 运行时快照与 guard 去重
+
+状态：2026-07-12 实施完成；隔离 harness、全 Scripts 编译和源码形状断言通过。没有启动 Caves of Qud，不标记 gameplay `verified`；Batch 4B-2 的事务瘦身和 4B-3 的逐文件迁移仍未实施。
+
+Settings/repository/readiness：
+
+- `AutopilotAutomationSettings` 只发布一份线程安全、完整验证的私有 settings generation。运行时读者共享该代；菜单编辑使用深拷贝，未保存的嵌套集合不会泄漏，保存继续用来源 SHA 拒绝覆盖并发外部修改，成功后发布另一份私有 clone。
+- 稳定 settings 读取不再重复 strict parse、反序列化、Normalize 或 migration readiness parse。有效→无效会发布全关闭的负缓存代；文件修复后整体替换。显式 reload 能发现外部工具保留同长度、同 mtime 的修改。
+- `AutopilotConfigRepository` cache key 为完整 path + `AutopilotConfigKind`，有效和无效内容均在 read/validate 前后 fingerprint 一致后才按 observable generation 发布；临时 I/O/replace race 不负缓存。`ValidEmpty` 已删除，同一路径不能复用另一 schema kind 的结果。
+- Migration completion 与 Legacy Options report 使用 path + existence + length + mtime fingerprint cache。稳定有效/无效 generation 只验证一次；路径/stat/read/validator 临时故障不永久负缓存，写入成功和显式 config 检查会失效 readiness cache。
+
+Path/logger：
+
+- `EnsureDirectories()` 按当前解析的 Local root 缓存 core runtime/rules/state 初始化；Local root 变化会建立新 core。logs、backups、migration、validation/history 等专用目录由各自写入路径按需建立。
+- Logger 用同一个 gate 串行化 session、clear 和 append；只有同线程递归写被抑制，不会把另一个并发 writer 当作递归丢弃。并发 cold start 只写一个 session header；缓存日志目录被外部删除时，下一次 append 重建并重试一次，也会跟随 Local root 变化。
+
+Request snapshot：
+
+- 新的 `AutopilotSafetyContext` 是显式、非 ambient/thread-static 的 immutable request snapshot，固定 actor、feature gate、execute/preview、settings generation、安全模式、安全报告与 block reason。
+- Charge（含阈值/最小收益）、Auto Charge、Unload、Liquids/LiquidTransaction、Safe Stack、Tidy Pack 与 Disassemble 复用同一 request context。Tidy 一次 capture 后传给 liquids/stack；Auto Charge 传给 Charge；liquid 的多次对象 preflight 不再重做全局扫描。
+- Pickup `OngoingAction` 每次真实 `Continue()` 新建 context 并传给目标重验，不跨回合复用旧 hostile 结论。Autoget/Pickup、inventory advisor 与 blueprint simulation 的同一决策也固定同代 settings/rules/profile；profile 保存会主动失效 autoget snapshot，临时 rule/profile 读取失败只短期负缓存并限频报告。
+- 对象 validity/identity/holder/socket/volume/post-veto、actor stasis/frozen、topology 和当前阈值等即时重验保留。执行且 Safe Mode 开启时，每个上述同步 request 最多、正常路径恰好一次 hostile `Assess`；Preview 为 0。
+- 菜单/command router 仍可先做一次廉价 `CanRun` 预检以即时显示 disabled 提示；实际模块边界再把 feature gate 固定进 context。该 UI 预检不读取 settings/rules，也不重复 hostile scan，因此没有为消除它而扩大 router/delegate 重构。
+
+隔离 harness：
+
+| 检查 | 结果 |
+|---|---|
+| settings 并发 cold publish、1000 次稳定读取、编辑深拷贝、SHA 冲突、save/reload/负缓存 | pass |
+| repository path+kind 隔离；readiness 稳定正/负缓存、显式失效、路径/指纹变化和临时错误重试 | pass |
+| core/专用目录边界、Local root 切换、8×100 并发日志、单 session、目录删除恢复 | pass |
+| SafetyContext feature/settings/hostile 调用计数、无 ambient storage、13 个显式 capture 与嵌套复用 | pass |
+| Batch 4B-1 总计 | **66/66 pass** |
+| Batch 4B-0 回归 | **50/50 pass** |
+
+编译：Caves of Qud `2.0.211.50` Managed 引用、C# 9、全部 `Scripts/*.cs`，exit 0、0 warning。`git diff --check` pass。4B-1 文件系统测试只使用 `/tmp/qud-autopilot-4b1-*` 并清理，没有读写真实 Local。真实 DataManager 生命周期、logger 并发、OngoingAction turn 边界、hostile scan trace、菜单保存冲突和坏配置修复仍需 disposable-save/性能验证。

@@ -180,59 +180,65 @@ namespace QudAutopilot
 
         public static AutopilotLiquidReport Preview(GameObject actor)
         {
-            return BuildReportNoThrow(actor, execute: false);
+            return BuildReportNoThrow(
+                AutopilotSafetyContext.Capture(
+                    actor,
+                    AutopilotFeature.TidyPack,
+                    execute: false));
         }
 
         public static AutopilotLiquidReport Run(GameObject actor)
         {
-            return BuildReportNoThrow(actor, execute: true);
+            return BuildReportNoThrow(
+                AutopilotSafetyContext.Capture(
+                    actor,
+                    AutopilotFeature.TidyPack,
+                    execute: true));
         }
 
-        private static AutopilotLiquidReport BuildReportNoThrow(GameObject actor, bool execute)
+        internal static AutopilotLiquidReport Run(AutopilotSafetyContext context)
+        {
+            return BuildReportNoThrow(context);
+        }
+
+        private static AutopilotLiquidReport BuildReportNoThrow(AutopilotSafetyContext context)
         {
             try
             {
-                return BuildReport(actor, execute);
+                return BuildReport(context);
             }
             catch (Exception exception)
             {
                 AutopilotLog.Error("Liquid consolidation failed closed", exception);
                 return new AutopilotLiquidReport
                 {
-                    Executed = execute,
+                    Executed = context != null && context.Execute,
                     Blocked = true,
                     BlockReason = "liquid consolidation failed closed: " + exception.Message
                 };
             }
         }
 
-        private static AutopilotLiquidReport BuildReport(GameObject actor, bool execute)
+        private static AutopilotLiquidReport BuildReport(AutopilotSafetyContext context)
         {
+            bool execute = context != null && context.Execute;
+            GameObject actor = context == null ? null : context.Actor;
             AutopilotLiquidReport report = new AutopilotLiquidReport
             {
                 Executed = execute
             };
 
-            if (actor == null)
+            if (context == null)
             {
                 report.Blocked = true;
-                report.BlockReason = "no actor";
+                report.BlockReason = "missing safety context";
                 return report;
             }
 
-            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.TidyPack, actor))
+            if (context.Blocked)
             {
                 report.Blocked = true;
-                report.BlockReason = "tidy pack gameplay gate is closed";
-                return report;
-            }
-
-            AutopilotAutomationSettingsFile validatedSettings;
-            string settingsError;
-            if (!AutopilotAutomationSettings.TryGetValidated(out validatedSettings, out settingsError))
-            {
-                report.Blocked = true;
-                report.BlockReason = "automation settings safe-paused: " + settingsError;
+                report.BlockReason = context.BlockReason;
                 return report;
             }
 
@@ -260,23 +266,12 @@ namespace QudAutopilot
                 return report;
             }
 
-            if (execute && AutopilotOption.IsSafeMode)
-            {
-                AutopilotSafetyReport safety = AutopilotSafety.Assess(actor);
-                if (!safety.Safe)
-                {
-                    report.Blocked = true;
-                    report.BlockReason = safety.Summary;
-                    return report;
-                }
-            }
-
             List<LiquidContainer> containers = CollectContainers(actor, config, report);
             Dictionary<string, LiquidGroup> groups = BuildGroups(containers, config, report);
 
             foreach (LiquidGroup group in SortGroups(groups))
             {
-                ProcessGroup(actor, group, config, report, execute);
+                ProcessGroup(context, group, config, report);
                 if (report.Blocked)
                 {
                     break;
@@ -298,8 +293,7 @@ namespace QudAutopilot
                     AutopilotConfigKind.Liquids,
                     out snapshot,
                     out error);
-                if (status != AutopilotConfigReadStatus.Valid
-                    && status != AutopilotConfigReadStatus.ValidEmpty)
+                if (status != AutopilotConfigReadStatus.Valid)
                 {
                     return false;
                 }
@@ -510,8 +504,13 @@ namespace QudAutopilot
             return total;
         }
 
-        private static void ProcessGroup(GameObject actor, LiquidGroup group, AutopilotLiquidConfig config, AutopilotLiquidReport report, bool execute)
+        private static void ProcessGroup(
+            AutopilotSafetyContext context,
+            LiquidGroup group,
+            AutopilotLiquidConfig config,
+            AutopilotLiquidReport report)
         {
+            bool execute = context.Execute;
             string executionBlockReason;
             if (!IsExecutionSafeLiquid(group.LiquidId, out executionBlockReason))
             {
@@ -580,7 +579,7 @@ namespace QudAutopilot
 
             int before = GetTotalVolume(containers);
             int transfersBefore = report.PlannedTransfers;
-            Consolidate(actor, containers, reserveContainer, group.Reserve, group.LiquidId, config, report, execute);
+            Consolidate(context, containers, reserveContainer, group.Reserve, group.LiquidId, config, report);
             int transfers = report.PlannedTransfers - transfersBefore;
             if (transfers <= 0)
             {
@@ -592,15 +591,15 @@ namespace QudAutopilot
         }
 
         private static void Consolidate(
-            GameObject actor,
+            AutopilotSafetyContext context,
             List<LiquidContainer> containers,
             LiquidContainer reserveContainer,
             int reserve,
             string liquidId,
             AutopilotLiquidConfig config,
-            AutopilotLiquidReport report,
-            bool execute)
+            AutopilotLiquidReport report)
         {
+            bool execute = context.Execute;
             for (int targetIndex = 0; targetIndex < containers.Count; targetIndex++)
             {
                 LiquidContainer target = containers[targetIndex];
@@ -637,7 +636,7 @@ namespace QudAutopilot
                     AddTransfer(report, description);
 
                     bool transferAccepted = !execute;
-                    if (execute && Transfer(actor, source, target, amount, liquidId, report))
+                    if (execute && Transfer(context, source, target, amount, liquidId, report))
                     {
                         report.CompletedTransfers++;
                         report.CompletedDrams += amount;
@@ -672,7 +671,13 @@ namespace QudAutopilot
             }
         }
 
-        private static bool Transfer(GameObject actor, LiquidContainer source, LiquidContainer target, int amount, string liquidId, AutopilotLiquidReport report)
+        private static bool Transfer(
+            AutopilotSafetyContext context,
+            LiquidContainer source,
+            LiquidContainer target,
+            int amount,
+            string liquidId,
+            AutopilotLiquidReport report)
         {
             if (_liquidTransactionsLocked)
             {
@@ -685,7 +690,7 @@ namespace QudAutopilot
             string failure;
             bool rollbackFailed;
             bool transferred = AutopilotLiquidTransaction.TryTransfer(
-                actor,
+                context,
                 source == null ? null : source.Item,
                 source == null ? null : source.Volume,
                 source == null ? 0 : source.CurrentVolume,

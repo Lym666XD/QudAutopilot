@@ -392,7 +392,7 @@ namespace QudAutopilot
         }
 
         public static bool TryTransfer(
-            GameObject actor,
+            AutopilotSafetyContext context,
             GameObject sourceItem,
             LiquidVolume source,
             int expectedSourceVolume,
@@ -406,7 +406,7 @@ namespace QudAutopilot
             out bool rollbackFailed)
         {
             return TryTransferWithAdapter(
-                actor,
+                context,
                 sourceItem,
                 source,
                 expectedSourceVolume,
@@ -426,7 +426,7 @@ namespace QudAutopilot
         /// process-global delegate; they always use the no-op vanilla adapter.
         /// </summary>
         internal static bool TryTransferWithAdapter(
-            GameObject actor,
+            AutopilotSafetyContext context,
             GameObject sourceItem,
             LiquidVolume source,
             int expectedSourceVolume,
@@ -440,6 +440,7 @@ namespace QudAutopilot
             out string failure,
             out bool rollbackFailed)
         {
+            GameObject actor = context == null ? null : context.Actor;
             failure = string.Empty;
             rollbackFailed = false;
 
@@ -453,7 +454,7 @@ namespace QudAutopilot
             {
                 string preflightReason;
                 if (!Preflight(
-                    actor,
+                    context,
                     sourceItem,
                     source,
                     expectedSourceVolume,
@@ -514,7 +515,7 @@ namespace QudAutopilot
 
                 string revalidationReason;
                 if (!Preflight(
-                    actor,
+                    context,
                     sourceItem,
                     source,
                     expectedSourceVolume,
@@ -614,7 +615,7 @@ namespace QudAutopilot
         }
 
         private static bool Preflight(
-            GameObject actor,
+            AutopilotSafetyContext context,
             GameObject sourceItem,
             LiquidVolume source,
             int expectedSourceVolume,
@@ -626,32 +627,17 @@ namespace QudAutopilot
             string liquidId,
             out string reason)
         {
+            GameObject actor = context == null ? null : context.Actor;
             reason = string.Empty;
+            if (context == null || context.Blocked)
+            {
+                reason = context == null ? "missing safety context" : context.BlockReason;
+                return false;
+            }
             if (!GameObject.Validate(actor) || !actor.IsPlayer())
             {
                 reason = "actor is not the valid player";
                 return false;
-            }
-            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.TidyPack, actor))
-            {
-                reason = "tidy pack gameplay gate is closed";
-                return false;
-            }
-            AutopilotAutomationSettingsFile validatedSettings;
-            string settingsError;
-            if (!AutopilotAutomationSettings.TryGetValidated(out validatedSettings, out settingsError))
-            {
-                reason = "automation settings safe-paused: " + settingsError;
-                return false;
-            }
-            if (AutopilotOption.IsSafeMode)
-            {
-                AutopilotSafetyReport safety = AutopilotSafety.Assess(actor);
-                if (!safety.Safe)
-                {
-                    reason = "unsafe before transfer: " + safety.Summary;
-                    return false;
-                }
             }
             if (actor.IsInStasis())
             {

@@ -14,12 +14,6 @@ namespace QudAutopilot
         public static void TryRun(string reason)
         {
             GameObject actor = The.Player;
-            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.AutoCharge, actor)
-                || (!AutopilotOption.IsAutoChargeMaintenance && !AutopilotOption.IsReactiveCellReplacement))
-            {
-                return;
-            }
-
             try
             {
                 int turn = (int)(The.Game?.Turns ?? -1);
@@ -29,23 +23,23 @@ namespace QudAutopilot
                 }
                 _lastTurn = turn;
 
-                if (actor == null || !actor.IsPlayer())
+                AutopilotSafetyContext context = AutopilotSafetyContext.Capture(
+                    actor,
+                    AutopilotFeature.AutoCharge,
+                    execute: true,
+                    settingsFeatureEnabled: settings =>
+                        settings.Equipment.AutoChargeMaintenance
+                        || settings.Equipment.ReactiveCellReplacement);
+                if (context.Blocked)
                 {
                     return;
                 }
 
-                if (AutopilotOption.IsSafeMode)
-                {
-                    AutopilotSafetyReport safety = AutopilotSafety.Assess(actor);
-                    if (!safety.Safe)
-                    {
-                        return;
-                    }
-                }
+                bool autoMaintenance = context.Settings.Equipment.AutoChargeMaintenance;
 
-                AutopilotChargeReport report = AutopilotOption.IsAutoChargeMaintenance
-                    ? AutopilotCharge.Run(actor)
-                    : AutopilotCharge.RunMissingOrEmpty(actor);
+                AutopilotChargeReport report = AutopilotCharge.Run(
+                    context,
+                    missingOrEmptyOnly: !autoMaintenance);
 
                 if (report.ReplacementsDone <= 0)
                 {

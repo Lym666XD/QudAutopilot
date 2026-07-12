@@ -104,7 +104,8 @@ namespace QudAutopilot
             {
                 return true;
             }
-            if (!CanContinueGameplay(out InterruptReason))
+            AutopilotSafetyContext ignoredContext;
+            if (!CanContinueGameplay(execute: false, out ignoredContext, out InterruptReason))
             {
                 GateClosed = true;
                 return true;
@@ -117,27 +118,17 @@ namespace QudAutopilot
         {
             try
             {
-                if (!CanContinueGameplay(out InterruptReason))
+                AutopilotSafetyContext context;
+                if (!CanContinueGameplay(execute: true, out context, out InterruptReason))
                 {
                     GateClosed = true;
                     return false;
                 }
 
-                if (StopOnHostiles)
-                {
-                    AutopilotSafetyReport safety = AutopilotSafety.Assess(Actor);
-                    if (!safety.Safe)
-                    {
-                        InterruptReason = safety.Summary;
-                        AutopilotLog.Info("Pickup stopped by safety check: " + safety.Summary);
-                        return false;
-                    }
-                }
-
                 while (TrySelectCurrentTarget())
                 {
                     string reason;
-                    if (!AutopilotPickup.TryValidateForExecution(Actor, CurrentTarget, Policy, out reason))
+                    if (!AutopilotPickup.TryValidateForExecution(context, CurrentTarget, Policy, out reason))
                     {
                         RejectCurrentTarget(reason);
                         continue;
@@ -250,23 +241,23 @@ namespace QudAutopilot
             FinalizeOnce();
         }
 
-        private bool CanContinueGameplay(out string reason)
+        private bool CanContinueGameplay(
+            bool execute,
+            out AutopilotSafetyContext context,
+            out string reason)
         {
             reason = string.Empty;
             bool moduleEnabled = AllowMovement
                 ? AutopilotOption.IsZonePickupModule
                 : AutopilotOption.IsPickupModule;
-            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.Autoget, Actor, moduleEnabled))
+            context = AutopilotSafetyContext.Capture(
+                Actor,
+                AutopilotFeature.Autoget,
+                execute,
+                moduleEnabled);
+            if (context.Blocked)
             {
-                reason = "the Qud Autopilot gameplay gate closed";
-                return false;
-            }
-
-            AutopilotAutomationSettingsFile settings;
-            string settingsError;
-            if (!AutopilotAutomationSettings.TryGetValidated(out settings, out settingsError))
-            {
-                reason = "automation settings safe-paused: " + settingsError;
+                reason = context.BlockReason;
                 return false;
             }
             return true;

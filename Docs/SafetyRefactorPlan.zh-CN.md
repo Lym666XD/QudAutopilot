@@ -1,7 +1,7 @@
 # Qud Autopilot 安全修复与重构方案
 
 - 更新日期：2026-07-12
-- 文档状态：实施中；Batch 0–4A 已提交；Batch 4B-0 已实施并通过 50/50 隔离断言，4B-1 至 4B-3 待实施
+- 文档状态：实施中；Batch 0–4A 已提交；Batch 4B-0 已通过 50/50 隔离断言，Batch 4B-1 已通过 66/66 隔离/静态断言，4B-2/4B-3 待实施
 - 基线提交：`90058f8 Simplify QudAutopilot documentation`
 - 方案分支：`audit/safety-refactor-plan`
 - 实施分支：`refactor/safety-hardening`
@@ -63,6 +63,8 @@ Qud Autopilot 的总体方向可以保留：运行时主要通过 Harmony、外�
 以 `9e65136` 为基线的只读复审确认：Local 外置配置、严格 schema、FeatureGate、原版 veto/API 和卸载约束必须保留；但配置全局迁移状态机、液体字段级 rollback、重复 settings/safety 扫描和部分精确 postcondition 已超过原版风险模型，并造成功能退缩或第三方兼容性风险。
 
 完整证据、保留/删除边界和四个独立实施门见 `Docs/MaintainabilityAudit.zh-CN.md`。不整体 revert 或重写旧 commit；以 `9e65136` 为回滚锚点，在后续独立小提交中前向简化。
+
+当前进度：4B-1 已把 settings 私有发布代/编辑深拷贝、来源 SHA 冲突、显式 reload、path+kind repository cache、readiness fingerprint cache、按需目录、并发 logger 和显式 request-scoped `SafetyContext` 落地。该结论来自隔离 harness 与全量静态编译；没有启动 Caves of Qud，不能据此标记 gameplay `verified`。4B-2 的事务语义和 4B-3 的迁移模型没有提前改变。
 
 ## 3. 不可妥协的设计约束
 
@@ -579,11 +581,13 @@ AutopilotConfigRepository
 
 要求：
 
-- 按路径和 mtime/version 缓存；
-- 一次 action 使用同一个 snapshot；
-- reload 成功后再整体替换 snapshot；
+- 按完整路径、schema kind 和可观测文件 generation 缓存；
+- 一次 action 使用同一个 snapshot，编辑在深拷贝上进行；
+- 保存继续验证来源 SHA；reload 成功后再整体替换私有发布代；
 - 日志只记录实际 reload 或错误，不记录每次 cache hit；
 - JSON model 的计算属性使用 `JsonIgnore`，不写回无意义字段。
+
+Batch 4B-1 实施结果：稳定有效或无效的 settings/repository/readiness generation 均复用缓存；`ValidEmpty` 已删除；同长度且同 mtime 的外部编辑必须通过显式 reload/失效发现。临时路径、stat、读取或 validator 故障不会永久负缓存。4B-3 的 per-file migration 不属于本节已完成范围。
 
 需要迁出 mod 安装目录的可变文件不只包括 pickup/sell 等规则，还包括：
 
@@ -596,9 +600,9 @@ AutopilotConfigRepository
 
 ### P2-02 SafetyContext 集中计算
 
-当前多个模块各自扫描安全范围，并可能在同一次动作内重复扫描。
+审计时多个模块各自扫描安全范围，并可能在同一次动作内重复扫描。
 
-拟议结构：
+4B-1 实施结构：
 
 ```text
 AutomationRequest
@@ -611,9 +615,11 @@ AutomationRequest
 
 同一 request 只进行一次危险扫描。SafetyContext 必须明确当前只保证什么，例如可见 Brain hostile 和距离范围；未检查的环境危险、状态效果或其他行动不得在 UI 中暗示为已覆盖。
 
+Batch 4B-1 实施结果：同步 Charge/Auto Charge、Unload、Safe Stack、Liquids/Tidy 和 Disassemble 顶层请求显式捕获并向内传递同一 `AutopilotSafetyContext`；Autoget/Pickup 以及 advisor/simulation 的规则决策也固定同代 settings/rules。对象、holder、topology、阈值和原版 action 必需条件仍在提交前实时重验；OngoingAction 在真实 `Continue()`/turn 边界建立新 request，而不是跨回合复用旧 hostile 结论。
+
 ### P2-03 Autocharge 触发节流
 
-当前 `PlayerTurn` 高频触发时会重复：读取 settings、解析 charge 规则、读取 profile、扫描安全范围和写 Info 日志。
+审计时 `PlayerTurn` 高频触发会重复：读取 settings、解析 charge 规则、读取 profile、扫描安全范围和写 Info 日志。4B-1 已收敛同一同步 request 的 settings/rules/SafetyContext 与 hostile scan；inventory/equipment dirty flag 或游戏 tick 节流尚未实施。
 
 拟议顺序：
 
@@ -868,7 +874,7 @@ Rest 语义：
 | P0-09 rule fail open | Batch 0A 封锁；Batch 1 修复 | `invalid_config_fail_closed` |
 | P0-10 液体事务 | Batch 0A 封锁；Batch 4 实现；Batch 4B 原版风险等价瘦身 | `liquid_transaction` |
 | P0-11 fresh-install 发布指纹 | Batch 4B-0 已实施 | `fresh_install_defaults`, `config_migration_preserves_user_data` |
-| P1-01 设置来源 | Batch 2 | `settings_single_source` |
+| P1-01 设置来源 | Batch 2；Batch 4B-1 快照/缓存 | `settings_single_source` |
 | P1-02 Local Wiki | Batch 6 | `wiki_disclosure_boundary` |
 | P1-03 Psychometry | Batch 6 | `psychometry_activation_gate` |
 | P1-04 markers | Batch 5 | `marker_signal_matrix` |
@@ -959,10 +965,10 @@ Rest 语义：
 
 ### Batch 4B：维护性校正与原版风险等价简化
 
-- 状态：4B-0 `implemented`；4B-1 至 4B-3 待实施。P0-11 已消除，真实游戏 fresh-install 仍待验证。
+- 状态：4B-0/4B-1 `implemented`；4B-2/4B-3 待实施。P0-11 已消除，settings/request hot-path 隔离验证通过；真实游戏仍待验证。
 - 回滚锚点：`9e65136`；不整体 revert 或重写旧历史。
 - 4B-0：已修复 fresh-install 模板指纹与 primary/LKG/备份清理成功语义；隔离 harness 50/50，全 Scripts 编译 0 warning。
-- 4B-1：缓存 settings/migration readiness/directory initialization，每个 request 只取一次 settings/safety snapshot。
+- 4B-1：已缓存 settings/migration readiness/core directory initialization；专用目录按需创建，并发 logger 可重入地串行写入；每个同步 request 只取同代 settings/rules 和一份显式 SafetyContext，安全模式最多扫描一次 hostile；隔离/静态 harness 66/66。
 - 4B-2：删除 liquid 字段 rollback/process-lock；瘦身 Charge/Safe Stack/Unload，恢复手动 Charge 与 Unload 的真正逐项批量语义。
 - 4B-3：将全局迁移改为逐文件幂等，压缩 settings schema migration，删除无效 Legacy Options gate。
 - 四个子门必须独立 review/测试/提交；完整边界见 `Docs/MaintainabilityAudit.zh-CN.md`。

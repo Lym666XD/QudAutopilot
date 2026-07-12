@@ -4,7 +4,7 @@
 
 审计基线：`refactor/safety-hardening` @ `9e65136`
 
-审计状态：只读审计完成；Batch 4B-0 已实施，4B-1 至 4B-3 待实施。
+审计状态：只读审计完成；Batch 4B-0/4B-1 已实施，4B-2/4B-3 待实施。
 
 ## 结论
 
@@ -37,11 +37,13 @@
 
 ### M-02 Settings 与 migration readiness 在热路径重复解析（P1）
 
-`AutopilotAutomationSettings.Current` 每次访问都进入 `Load()`。即使 repository cache 命中，仍可能重复 JSON parse、settings 反序列化、Normalize 与 migration-report 检查。Display marker、autoget、充能阈值和多个 feature getter 都会走该路径。
+审计时，`AutopilotAutomationSettings.Current` 每次访问都进入 `Load()`。即使 repository cache 命中，仍可能重复 JSON parse、settings 反序列化、Normalize 与 migration-report 检查。Display marker、autoget、充能阈值和多个 feature getter 都会走该路径。
 
 `AutopilotConfigReadStatus.ValidEmpty` 没有任何调用方与 `Valid` 区别处理，但缓存命中时仍会为它重新 parse JSON。
 
 验收：同一 action/render batch 使用同一 immutable settings snapshot；文件 snapshot SHA 改变或显式 reload 时才重建模型。
+
+实施状态：Batch 4B-1 已用线程安全的私有发布代缓存完成 strict validation、反序列化与 Normalize 后的 settings model；菜单编辑只修改深拷贝，保存仍检查来源 SHA，成功后发布另一份私有 clone。Repository cache 以完整路径和 schema kind 隔离有效/无效 generation，`ValidEmpty` 已删除。Settings 和 migration/legacy-options readiness 均支持显式失效；稳定有效或无效 readiness generation 按 path + existence + length + mtime fingerprint 只解析一次，临时路径/stat/read/validator 异常不永久负缓存。
 
 ### M-03 全局迁移事务不能提供宣称的全局原子性（P1）
 
@@ -67,17 +69,21 @@
 
 `AutopilotLiquidTransaction` 保存并重写 `LiquidVolume`、parts/effects、Physics 和 context 的大量内部状态。该回滚无法撤销已经发送的事件、声音、伤害或第三方 handler 的外部状态，而且会随原版字段变化漂移。
 
-每笔 transfer 运行两次完整 preflight，液体批次约产生 `1 + 2T` 次 safety scan。任何 mod-provided part/effect 还可能使无关容器被排除。
+审计时每笔 transfer 运行两次完整 preflight，液体批次约产生 `1 + 2T` 次 safety scan。任何 mod-provided part/effect 还可能使无关容器被排除。
 
 目标语义：保留六种 common pure liquid、玩家直接持有、容量/密封/important/兼容性检查和一次原版 `MixWith`；false/异常/简单守恒失败时标记 `possible-partial` 并停批，不手写回滚，不进程锁死。
 
+实施状态：Batch 4B-1 已让顶层 Liquids/Tidy 请求显式传递同一 `SafetyContext`，消除同一同步 request 内重复 hostile scan；字段 snapshot/restore、rollback 和 process lock 仍在，只有 4B-2 才会替换事务语义。
+
 ### M-06 Charge / Safe Stack / Unload 重复 guard 与功能退缩（P1）
 
-- Auto Charge 一次最多可运行三次半径 30 的敌对扫描；阈值 getter 还会重复读 settings。
+- 审计时 Auto Charge 一次最多可运行三次半径 30 的敌对扫描；阈值 getter 还会重复读 settings。
 - Safe Stack 做 O(n²) grouping，又在每个 source 前扫 inventory / `SameAs` / settings / safety，最后原版 `CheckStack()` 再扫一次。
 - Unload 扫描全部物品，但第一个 action 后立即返回，所以当前“Unload”每次只卸一个对象。精确 blueprint/unit postcondition 不能回滚，却可能把第三方合法转换误报为失败。
 
 目标语义：每个顶层 Run 只取一次 settings/safety snapshot；对象只重验有效性、持有关系和当前原版 action 的必要条件。Auto Charge 每回合仍最多一个；手动 Charge 和 Unload 可逐项处理全部候选，首错停批。Safe Stack 保留每次原版调用后的守恒异常检测，不手写回滚。
+
+实施状态：Batch 4B-1 已为 Auto Charge、Charge、Unload、Safe Stack、Tidy、Liquids 与 Disassemble 建立显式 request-scoped `AutopilotSafetyContext`，同步 request 复用同代 settings，并把安全模式的 hostile scan 收敛为一次；Autoget/Pickup 与 inventory advisor/blueprint simulation 也在各自 request 中固定同代 settings/rules。逐项批量恢复、候选算法和 postcondition 瘦身仍属于 4B-2。
 
 ### M-07 Batch 4A 核心正确，只做局部瘦身（P2）
 
@@ -113,10 +119,12 @@ Batch 4B 是一个伞形验收名称，不得压成一个大提交。
 
 ### 4B-1 运行时快照与 guard 去重
 
-- 按 snapshot SHA 缓存 settings model，提供显式 reload/失效语义。
-- 删除无区别调用方的 `ValidEmpty`。
-- 每个顶层 action 只建立一次 settings/safety context；只在真实 turn/action 边界重新扫描。
-- 缓存成功的 core directory 初始化；backup/migration/history 目录按需创建。
+- 状态：`implemented`；隔离 harness 66/66 与全 Scripts 静态编译通过，真实游戏/存档动作待验证。
+- Settings 按 path/SHA 发布一个私有、完整 generation；读路径复用该 model，菜单编辑使用深拷贝，来源 SHA 冲突拒写，显式 reload 可处理同长度/同 mtime 的外部编辑。
+- Repository cache 以 path+kind 隔离有效/无效 generation；删除无区别调用方的 `ValidEmpty`。Migration readiness 以 resolved path+fingerprint 缓存，稳定有效/无效内容不重复 parse，临时 I/O 错误可重试。
+- 每个同步顶层 action 只建立一次 settings/rules/safety context；对象级 live revalidation 保留，只在真实 turn/action 边界重新扫描 hostile。
+- Core runtime/rules/state 目录按解析后的 Local root 一次初始化；logs、backup、migration、history 等专用目录在实际写入时创建。Logger 并发写串行化、session header 单次初始化；同线程递归日志才被抑制。
+- 没有改变存档类型或游戏对象事务语义；4B-2/4B-3 均未提前实施。
 
 ### 4B-2 原版风险等价事务
 
@@ -145,8 +153,7 @@ Batch 4B 是一个伞形验收名称，不得压成一个大提交。
 
 ## 建议验收顺序
 
-1. M-01/M-04 已在 Batch 4B-0 完成，不带交易/库存行为变更。
-2. 完成 M-02 性能清理，建立可测的 action snapshot。
-3. 分别提交 liquid、Charge、Safe Stack、Unload 简化，不压成单一巨型 diff。
-4. 再做迁移状态机瘦身，使用复制的 Local/legacy 树做故障注入，不在原始用户文件上试验。
-5. 按 `TestPlan.zh-CN.md` 运行 disposable-save 与卸载矩阵，再继续 Batch 5。
+1. M-01/M-04 已在 Batch 4B-0 完成；M-02 与 request snapshot 已在 Batch 4B-1 完成静态/隔离验证，均没有改变游戏对象事务。
+2. 分别提交 liquid、Charge、Safe Stack、Unload 简化，不压成单一巨型 diff。
+3. 再做迁移状态机瘦身，使用复制的 Local/legacy 树做故障注入，不在原始用户文件上试验。
+4. 按 `TestPlan.zh-CN.md` 运行 settings/request snapshot、disposable-save 与卸载矩阵，再继续 Batch 5。

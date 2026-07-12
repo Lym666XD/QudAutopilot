@@ -113,8 +113,7 @@ namespace QudAutopilot
                     AutopilotConfigKind.Profile,
                     out snapshot,
                     out error);
-                if (status != AutopilotConfigReadStatus.Valid
-                    && status != AutopilotConfigReadStatus.ValidEmpty)
+                if (status != AutopilotConfigReadStatus.Valid)
                 {
                     AutopilotLog.Warn("Rule profile safe-paused: " + error);
                     return null;
@@ -182,6 +181,7 @@ namespace QudAutopilot
             {
                 throw new InvalidOperationException(error);
             }
+            AutopilotAutoget.InvalidateRuleSnapshot();
         }
 
         private static string NormalizeProfileName(string profileName)

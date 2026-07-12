@@ -248,7 +248,7 @@ namespace QudAutopilot
                 AutopilotConfigKind.State,
                 out snapshot,
                 out error);
-            Check(status == AutopilotConfigReadStatus.ValidEmpty && snapshot != null,
+            Check(status == AutopilotConfigReadStatus.Valid && snapshot != null,
                 "committed primary remains readable after LKG failure");
             string lkg = AutopilotPaths.GetLastKnownGoodFile(primary);
             Check(File.Exists(lkg), "later validated read refreshes the missing LKG best-effort snapshot");

@@ -42,6 +42,12 @@ namespace QudAutopilot
     internal static class AutopilotConfigMigration
     {
         private const string MigrationVersion = "legacy-import-v1";
+        private static readonly AutopilotReadinessFileCache CompletionReadiness =
+            new AutopilotReadinessFileCache();
+        private static readonly Func<string> ResolveCompletionMarkerPath =
+            () => AutopilotPaths.MigrationCompletedFile;
+        private static readonly Func<string, bool> ValidateCompletionMarker =
+            IsValidCompletionMarkerContent;
 
         private enum CandidateMode
         {
@@ -152,6 +158,7 @@ namespace QudAutopilot
                     ["postSnapshotSourceManifest"] = result.PostSnapshotSourceManifest
                 };
                 WriteJsonAtomic(AutopilotPaths.MigrationCompletedFile, completed);
+                CompletionReadiness.Invalidate();
                 result.Completed = true;
                 result.CanInitializeDefaults = true;
             }
@@ -160,10 +167,16 @@ namespace QudAutopilot
 
         private static bool HasValidCompletionMarker()
         {
+            return CompletionReadiness.Read(
+                ResolveCompletionMarkerPath,
+                ValidateCompletionMarker);
+        }
+
+        private static bool IsValidCompletionMarkerContent(string content)
+        {
             try
             {
-                if (!File.Exists(AutopilotPaths.MigrationCompletedFile)) return false;
-                JObject root = JObject.Parse(File.ReadAllText(AutopilotPaths.MigrationCompletedFile));
+                JObject root = JObject.Parse(content);
                 return root.Value<int?>("version") == 1
                     && string.Equals(root.Value<string>("migration"), MigrationVersion, StringComparison.Ordinal)
                     && root.Value<bool?>("verified") != false;
@@ -177,6 +190,11 @@ namespace QudAutopilot
         public static bool IsReadyForActiveConfiguration()
         {
             return HasValidCompletionMarker();
+        }
+
+        internal static void InvalidateReadinessCache()
+        {
+            CompletionReadiness.Invalidate();
         }
 
         /// <summary>

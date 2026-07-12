@@ -107,8 +107,7 @@ namespace QudAutopilot
                 AutopilotConfigKind.Rule,
                 out snapshot,
                 out error);
-            if (status != AutopilotConfigReadStatus.Valid
-                && status != AutopilotConfigReadStatus.ValidEmpty)
+            if (status != AutopilotConfigReadStatus.Valid)
             {
                 throw new InvalidOperationException("Rule file safe-paused: " + error);
             }
