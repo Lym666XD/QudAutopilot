@@ -49,8 +49,8 @@
 
 | 测试 ID | 最小场景与通过条件 | 当前证据 |
 |---|---|---|
-| `fresh_install_defaults` | 在空 Local、无 completion marker 的复制目录启动；当前官方 packaged template 不得被判为用户 ambiguous 文件，不得要求 hash approval；发布模板不得包含启用的个人拾取、拆解、买卖规则。 | **当前静态 fail**：liquids 硬编码旧 SHA `ed4b...2929` 与当前模板 `bfb8...3f61` 不同，无 marker 路径会等待 approval 并封锁 defaults。个人启用规则为 0 的旧静态证据仍成立；修复与空 Local 实机启动待 Batch 4B-0。 |
-| `config_migration_preserves_user_data` | 分别准备当前 packaged template、用户修改 legacy、有效 Local target、无/损坏 completion marker 和 invalid JSON。有效 Local 永远优先；target 缺失时才逐文件备份/迁移；一个文件失败不封锁无关模块；不移动、覆盖或删除未确认字节。 | 当前用户迁移文件证据仍为 14/14 备份 hash、10/10 `ui_*` 规则与 settings/profile/archive 复核 pass；但全局 preflight/marker 丢失/fresh-install 的修订后验收仍 `not verified`。 |
+| `fresh_install_defaults` | 在空 Local、无 completion marker 的复制目录启动；当前官方 packaged template 不得被判为用户 ambiguous 文件，不得要求 hash approval；发布模板不得包含启用的个人拾取、拆解、买卖规则。 | Batch 4B-0 隔离 harness pass：当前 buy/unload/charge/liquids 指纹全部匹配，空 Local 无 approval/failure/conflict 并写入有效 completion marker；实际 Caves of Qud fresh-install 启动仍 `not verified`。 |
+| `config_migration_preserves_user_data` | 分别准备当前 packaged template、用户修改 legacy、有效 Local target、无/损坏 completion marker 和 invalid JSON。有效 Local 永远优先；target 缺失时才逐文件备份/迁移；一个文件失败不封锁无关模块；不移动、覆盖或删除未确认字节。 | 4B-0 已在复制目录验证三类无效 marker、有效 Local target 原字节保留、修改 legacy 精确确认/备份/迁移、损坏 legacy fail-closed 和幂等重跑；per-file 失败隔离仍待 4B-3。 |
 | `master_switch_off` | 关闭总开关，逐项触发命令、Reactive Reload、探索、显示和交易 patch；另在 zone pickup 已运行后关闭总开关，并于下一动作边界确认队列停止和状态清理。结果与未加载 mod 的 vanilla baseline 一致，只允许状态/配置/卸载恢复入口。 | 静态 gate/调用点断言 pass；vanilla gameplay baseline 仍 `not verified`。 |
 | `command_single_dispatch` | 对方向、autoexplore、开容器和菜单命令计数；一个命令只进入一次最深 handler，不重复扫描或执行动作。 | 反射断言 pass：仅两个最深 ref-bool overload；运行时计数仍 `not verified`。 |
 | `autoget_vanilla_veto` | 覆盖 hidden、异相、`NoAutoget`、玩家刚丢下、不可拿取、fungal vision 和模拟其他 mod veto；任何 vanilla `CanAutoget=false` 都不得翻转。 | 静态/纯逻辑检查 pass：不存在 `CanAutoget`/全局 `ShouldAutoget` patch，allow 在 fresh capability=false 时不能生成命令；真实对象/其他 mod veto 仍 `not verified`。 |
@@ -144,7 +144,16 @@
 
 Batch 4 的 40/40 与 Batch 4A 的 38/38 仍是对当时实现的真实历史证据，但不能强制 Batch 4B 保留 snapshot/rollback/精确对象同形等旧内部形状。修订后测试应验收用户可见结果、原版调用次数、停批和数据边界。
 
-本轮是纯文档更新，因此不提前向当前 28-ID 代码矩阵添加未注册 ID。Batch 4B 实施时如需新增 `fresh_install_packaged_fingerprint`、`settings_snapshot_cache`、`single_safety_scan_per_request` 或 `logger_directory_init_once`，必须在同一代码提交同步注册、更新 P0/P1 分界和静态断言；在此之前只复用上表现有 ID。
+审计阶段没有提前向当前 28-ID 代码矩阵添加未注册 ID。Batch 4B-0 继续复用 `fresh_install_defaults` 和 `config_migration_preserves_user_data`，独立 50 项 harness 断言不伪装成游戏内 Test Matrix 记录。后续如需新增 `settings_snapshot_cache`、`single_safety_scan_per_request` 或 `logger_directory_init_once`，必须在同一代码提交同步注册、更新 P0/P1 分界和静态断言。
+
+### 4.7 Batch 4B-0 实施证据（2026-07-12）
+
+- `AutopilotConfigMigration` 的 liquids known-published SHA 已更新为当前发布文件 `bfb8b499...663f61`；修改后 legacy 仍需精确 pending-fingerprint 确认，没有改为运行时自动信任。
+- `TryWriteValidatedJson` 在 primary 原子写成功后立即设置 `written=true`；LKG 单独 best-effort 刷新，失败记录 warning 但不反转 primary 结果。
+- `Tools/Batch4B0Harness` 直接编译生产版 `AutopilotConfigMigration.cs` 和 `AutopilotConfigRepository.cs`，所有路径指向临时复制目录；真实 Local 未读写。
+- Harness 50/50 pass：空 Local、四个 packaged fingerprint、发布 item rules 全为 opt-in、malformed/wrong-version/`verified=false` marker、有效 Local target 原字节保留、修改 legacy 确认与 stale fingerprint 拒绝、损坏 legacy 备份/fail-closed、completion fast path、primary 失败与 LKG 失败分界。
+- Caves of Qud `2.0.211.50` Managed 引用下全部 `Scripts/*.cs` 以 C# 9 编译 exit 0、0 warning；`git diff --check` pass。
+- 未启动 Caves of Qud；实际 `DataManager.LocalPath` 和 bootstrap 运行时仍 `not verified`。
 
 ## 5. P1 永久回归矩阵
 

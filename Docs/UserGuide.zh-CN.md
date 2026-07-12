@@ -44,7 +44,7 @@ Options 只保留总开关、安全、日志/诊断和扫描范围等 8 个全�
 
 `Local` 是 Caves of Qud 的本地数据目录，由 `DataManager.LocalPath("QudAutopilot")` 在游戏初始化后解析。主菜单的 `Show config/log paths` 会显示本机绝对路径。mod 目录的 `Config/README.zh-CN.md` 只是只读位置说明。
 
-JSON 写错时，对应模块会标记 `safe-paused`，不会自动换成更宽的默认配置或 LKG 后继续执行。写入使用同目录临时文件、原子替换和备份；LKG 只能由玩家明确恢复。编辑 JSON 后通常不需要重启游戏，下一次动作会捕获一份经过验证的固定 snapshot。
+JSON 写错时，对应模块会标记 `safe-paused`，不会自动换成更宽的默认配置或 LKG 后继续执行。写入使用同目录临时文件、原子替换和备份；LKG 只能由玩家明确恢复。如果 primary 已成功但 LKG 刷新失败，保存仍按 primary 的真实提交结果报告，并在日志中留下 warning。编辑 JSON 后通常不需要重启游戏，下一次动作会捕获一份经过验证的固定 snapshot。
 
 旧版本升级若出现 ambiguous 文件，先看 Status / config 里的 `Review/approve pending legacy migration`。确认只绑定报告中当前 SHA-256；未来发生变化的文件必须重新确认，目标冲突时不会覆盖。
 

@@ -28,8 +28,10 @@ trade.confirmBulkVendorServicesPrice = true
 
 v2 文件若只混入其中一部分字段会被严格 schema 拒绝，不会被猜测补全。直接从 v1 升级时会同时应用既有的保守 v2 决策，再一次写成 v3；编辑期间若源文件变化或消失，保存会拒绝覆盖。早期 v1→v2 的 `backups/automation-settings-schema-v1/<sha>.json` 与 `migration/automation-settings-v2.json` 仍作为历史恢复证据保留，不会覆盖新的 v3 报告。
 
-## 当前已知迁移问题
+## Batch 4B 迁移状态
 
-2026-07-12 只读复审确认：当前 `Config/rules/liquids.json` 的 SHA-256 为 `bfb8b499...663f61`，但 legacy importer 仍硬编码旧发布指纹 `ed4b9f9a...3ae2929`。在没有 completion marker 的 fresh install 中，官方模板可被误判为 ambiguous 用户文件，全局 preflight 因而暂停所有默认配置初始化。这是 Batch 4B-0 的 P0 release blocker，尚未修复。
+2026-07-12 复审发现的 fresh-install P0 已在 Batch 4B-0 修复：legacy importer 中 `Config/rules/liquids.json` 的官方指纹已从旧值 `ed4b9f9a...3ae2929` 更新为当前发布文件的 `bfb8b499...663f61`。空 Local、三类无效 completion marker、已有有效 Local target、修改/损坏 legacy 和二次启动均已在复制目录验证；真实 Local 未被测试修改。
 
-Batch 4B 将保留 Local 目录、严格 schema、单文件原子写、升级前精确备份和 settings 来源 SHA 冲突保护；全局生死开关将改为逐文件幂等迁移。完整审计见 `Docs/MaintainabilityAudit.zh-CN.md`。
+Routine write 也已把 primary 与 last-known-good 分成两个结果边界：primary 原子提交成功即返回 `written=true`；随后 LKG 刷新失败只记录 best-effort warning，不会让调用方误以为 primary 没有改变。LKG 仍不会在主配置损坏时自动代替它执行破坏性动作。
+
+Batch 4B-3 仍将把全局生死开关改为逐文件幂等迁移；Local 目录、严格 schema、单文件原子写、升级前精确备份和 settings 来源 SHA 冲突保护继续保留。完整审计见 `Docs/MaintainabilityAudit.zh-CN.md`。

@@ -188,20 +188,28 @@ namespace QudAutopilot
                 return false;
             }
 
+            string normalized = EnsureTrailingNewLine(content);
             try
             {
-                string normalized = EnsureTrailingNewLine(content);
                 WriteAllTextAtomic(path, normalized, true);
                 Invalidate(path);
-                WriteLastKnownGood(path, normalized);
                 written = true;
-                return true;
             }
             catch (Exception exception)
             {
-                error = "Atomic write failed for " + path + ": " + exception.Message;
+                error = "Primary atomic write failed for " + path + ": " + exception.Message;
                 return false;
             }
+
+            try
+            {
+                WriteLastKnownGood(path, normalized);
+            }
+            catch (Exception exception)
+            {
+                TryLogLastKnownGoodWarning(path, exception);
+            }
+            return true;
         }
 
         public static void WriteAllTextAtomic(string path, string content, bool keepSingleBackup)
@@ -245,10 +253,6 @@ namespace QudAutopilot
                 {
                     File.Replace(temporary, path, backup);
                     temporary = null;
-                    if (movedPreviousBackup && File.Exists(previousBackup))
-                    {
-                        File.Delete(previousBackup);
-                    }
                 }
                 catch
                 {
@@ -257,6 +261,11 @@ namespace QudAutopilot
                         File.Move(previousBackup, backup);
                     }
                     throw;
+                }
+
+                if (movedPreviousBackup && File.Exists(previousBackup))
+                {
+                    TryDeleteCommittedBackupRemainder(path, previousBackup);
                 }
             }
             finally
@@ -1073,6 +1082,40 @@ namespace QudAutopilot
         private static void WriteLastKnownGood(string activePath, string content)
         {
             WriteAllTextAtomic(AutopilotPaths.GetLastKnownGoodFile(activePath), content, false);
+        }
+
+        private static void TryLogLastKnownGoodWarning(string activePath, Exception exception)
+        {
+            TryLogRepositoryWarning(
+                "Primary configuration committed, but the last-known-good snapshot could not be refreshed for "
+                + activePath + ": " + exception.Message);
+        }
+
+        private static void TryDeleteCommittedBackupRemainder(string activePath, string previousBackup)
+        {
+            try
+            {
+                File.Delete(previousBackup);
+            }
+            catch (Exception exception)
+            {
+                TryLogRepositoryWarning(
+                    "Primary configuration and its current backup committed, but stale backup cleanup failed for "
+                    + activePath + ": " + exception.Message);
+            }
+        }
+
+        private static void TryLogRepositoryWarning(string message)
+        {
+            try
+            {
+                AutopilotLog.Warn(message);
+            }
+            catch
+            {
+                // Logging is also best effort. It must never turn an already committed primary
+                // write back into a reported failure.
+            }
         }
 
         private static void WriteDurableText(string path, string content)

@@ -1,7 +1,7 @@
 # Qud Autopilot 安全修复与重构方案
 
 - 更新日期：2026-07-12
-- 文档状态：实施中；Batch 0–4A 已提交；2026-07-12 维护性复审已完成，Batch 4B 待实施（含 fresh-install P0 release blocker）
+- 文档状态：实施中；Batch 0–4A 已提交；Batch 4B-0 已实施并通过 50/50 隔离断言，4B-1 至 4B-3 待实施
 - 基线提交：`90058f8 Simplify QudAutopilot documentation`
 - 方案分支：`audit/safety-refactor-plan`
 - 实施分支：`refactor/safety-hardening`
@@ -54,7 +54,7 @@ Qud Autopilot 的总体方向可以保留：运行时主要通过 Harmony、外�
 | P0-08 | Autoexplore hostile patch 作用域过宽 | Batch 2 |
 | P0-09 | 空/缺字段规则可能 fail open 为匹配全部 | Batch 0A 封锁；Batch 1 修复 |
 | P0-10 | 液体 split/mix 异常路径可能不守恒 | Batch 0A 封锁；Batch 4 实现；Batch 4B 原版风险等价瘦身 |
-| P0-11 | 发布 liquids 模板指纹漂移导致 fresh install 被迁移器误封锁 | Batch 4B-0 |
+| P0-11 | 发布 liquids 模板指纹漂移导致 fresh install 被迁移器误封锁 | Batch 4B-0 已实施 |
 
 首次建议实施范围见第 14 节；该范围不会一次处理全部 P0，而是先建立可验证的安全基线。
 
@@ -436,7 +436,7 @@ Batch 0A 历史策略与 Batch 4 当前实施：
 
 ### P0-11 发布 liquids 模板指纹漂移封锁 fresh install
 
-静态证据：
+审计时静态证据：
 
 - `AutopilotConfigMigration.BuildCandidates()` 硬编码 `Config/rules/liquids.json` 的旧 SHA-256 `ed4b9f9a...3ae2929`。
 - 当前发布文件 SHA-256 为 `bfb8b499...663f61`。
@@ -446,6 +446,8 @@ Batch 0A 历史策略与 Batch 4 当前实施：
 风险：空 Local 的新安装可能被要求对官方模板做人工 hash approval，且整个 mod 配置初始化被封锁。
 
 验收：在复制的测试目录覆盖空 Local、无/损坏 marker、有效 Local target、当前 packaged template 和用户修改 legacy 文件；不覆盖或删除用户字节。
+
+实施结果：liquids 官方指纹已更新为 `bfb8b499...663f61`；`Tools/Batch4B0Harness` 在临时复制目录中对空 Local、三类无效 marker、有效 Local target、修改/损坏 legacy、stale fingerprint 拒绝与幂等重跑通过 50/50。真实游戏启动仍为 `not verified`。
 
 ## 6. P1 正确性与产品边界
 
@@ -550,13 +552,13 @@ Batch 0A 历史策略与 Batch 4 当前实施：
 
 ### P1-07 配置迁移全局封锁与写入成功语义
 
-已确认问题：
+审计时已确认问题：
 
 - 多文件迁移仍可在文件之间中断，但一个 invalid/ambiguous/conflict 会封锁所有 target 和默认初始化。
 - completion marker 丢失或损坏时，即使 Local targets 各自有效，全局迁移也可能把它们当作 conflict 并封锁 mod。
 - `TryWriteValidatedJson()` 可能在 primary 已成功 replace 后因 LKG 写入失败返回 false，使报告状态与真实文件状态不一致。
 
-已确认方向：有效 Local target 永远优先；target 缺失时才备份并迁移对应 legacy；单文件失败不封锁无关模块；completion marker 仅作诊断。Primary 写入和 LKG 写入分别报告，不伪造未发生的全局原子性。
+实施进度：Batch 4B-0 已将 primary 和 LKG 分开报告；primary 成功后立即设置 `written=true`，LKG 失败只记录 best-effort warning。有效 Local target 优先、单文件失败不封锁无关模块和 completion marker 仅作诊断仍待 Batch 4B-3。
 
 ## 7. P2 性能与维护性重构
 
@@ -865,7 +867,7 @@ Rest 语义：
 | P0-08 hostile 作用域 | Batch 2 | `hostile_scope` |
 | P0-09 rule fail open | Batch 0A 封锁；Batch 1 修复 | `invalid_config_fail_closed` |
 | P0-10 液体事务 | Batch 0A 封锁；Batch 4 实现；Batch 4B 原版风险等价瘦身 | `liquid_transaction` |
-| P0-11 fresh-install 发布指纹 | Batch 4B-0 | `fresh_install_defaults`, `config_migration_preserves_user_data` |
+| P0-11 fresh-install 发布指纹 | Batch 4B-0 已实施 | `fresh_install_defaults`, `config_migration_preserves_user_data` |
 | P1-01 设置来源 | Batch 2 | `settings_single_source` |
 | P1-02 Local Wiki | Batch 6 | `wiki_disclosure_boundary` |
 | P1-03 Psychometry | Batch 6 | `psychometry_activation_gate` |
@@ -957,9 +959,9 @@ Rest 语义：
 
 ### Batch 4B：维护性校正与原版风险等价简化
 
-- 状态：只读审计完成，待实施；包含 P0-11 release blocker，不标记为 `implemented`。
+- 状态：4B-0 `implemented`；4B-1 至 4B-3 待实施。P0-11 已消除，真实游戏 fresh-install 仍待验证。
 - 回滚锚点：`9e65136`；不整体 revert 或重写旧历史。
-- 4B-0：修复 fresh-install 模板指纹与 primary/LKG 成功语义。
+- 4B-0：已修复 fresh-install 模板指纹与 primary/LKG/备份清理成功语义；隔离 harness 50/50，全 Scripts 编译 0 warning。
 - 4B-1：缓存 settings/migration readiness/directory initialization，每个 request 只取一次 settings/safety snapshot。
 - 4B-2：删除 liquid 字段 rollback/process-lock；瘦身 Charge/Safe Stack/Unload，恢复手动 Charge 与 Unload 的真正逐项批量语义。
 - 4B-3：将全局迁移改为逐文件幂等，压缩 settings schema migration，删除无效 Legacy Options gate。

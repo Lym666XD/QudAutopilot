@@ -382,7 +382,7 @@ namespace QudAutopilot
                 "f4dbeb190ac834b736029728f0cf7de2619982843a1ae992d875c855dcad2b7b");
             Add(result, known, "liquids", AutopilotPaths.LegacyLiquidRulesFile, AutopilotPaths.LiquidRulesFile,
                 "Config/rules/liquids.json", AutopilotConfigKind.Liquids, CandidateMode.PackagedTemplate,
-                "ed4b9f9a9ca9e0579a4248f9c2a50866d99df377df1c601ea31322a3a3ae2929");
+                "bfb8b499f024ae95f39c965683ded00fdc1c530cd32d96d88a96a66973663f61");
             Add(result, known, "combat", AutopilotPaths.LegacyCombatRulesFile, null,
                 "Config/rules/combat.json", AutopilotConfigKind.State, CandidateMode.Retired,
                 "d1beac602f6cc4eecff5a2047f6a11af08a4a5953cee215735cbada696c8ba9d");

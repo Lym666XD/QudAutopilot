@@ -4,7 +4,7 @@
 
 审计基线：`refactor/safety-hardening` @ `9e65136`
 
-审计状态：只读完成；结论已记录，源码尚未按本文简化。
+审计状态：只读审计完成；Batch 4B-0 已实施，4B-1 至 4B-3 待实施。
 
 ## 结论
 
@@ -33,6 +33,8 @@
 
 验收：空 Local、无 completion marker、当前发布模板可初始化；真实用户修改文件仍保留且不被覆盖。
 
+实施状态：Batch 4B-0 已把 liquids 官方指纹更新为 `bfb8...3f61`；复制目录 harness 50/50 已覆盖空 Local、无/损坏 marker、有效 Local target、修改/损坏 legacy、stale fingerprint 拒绝和幂等重跑。
+
 ### M-02 Settings 与 migration readiness 在热路径重复解析（P1）
 
 `AutopilotAutomationSettings.Current` 每次访问都进入 `Load()`。即使 repository cache 命中，仍可能重复 JSON parse、settings 反序列化、Normalize 与 migration-report 检查。Display marker、autoget、充能阈值和多个 feature getter 都会走该路径。
@@ -58,6 +60,8 @@
 `TryWriteValidatedJson()` 先提交 primary，再写 last-known-good，最后才设置 `written=true`。如果 LKG 写入失败，调用方收到失败，但 primary 实际已改变。
 
 验收：primary 原子写成功后立即返回真实提交状态；LKG 为 best-effort warning，或提供实际可达的显式恢复入口。
+
+实施状态：Batch 4B-0 已在 primary 成功后立即设置 `written=true`；LKG 刷新和提交后 `.bak.previous` 清理失败只记录不反转提交结果的 warning。
 
 ### M-05 液体 snapshot/rollback 与进程锁过度原子化（P1）
 
@@ -101,9 +105,11 @@ Batch 4B 是一个伞形验收名称，不得压成一个大提交。
 
 ### 4B-0 Fresh-install 正确性
 
-- 消除发布模板旧 SHA 导致的新安装封锁。
-- 验证空 Local、无 marker、marker 损坏、有效 Local target 和用户修改 legacy 五类场景。
-- 不删除现有 Local、legacy、backup 或 migration report。
+- 状态：`implemented`；隔离 harness 50/50，全 Scripts 编译 0 warning，真实游戏启动待验证。
+- 已消除发布模板旧 SHA 导致的新安装封锁。
+- 已验证空 Local、无 marker、三类无效 marker、有效 Local target、用户修改/损坏 legacy 和幂等重跑。
+- primary 成功与 LKG 刷新分开报告；LKG 失败不会否定已提交的 primary。
+- 未删除现有 Local、legacy、backup 或 migration report。
 
 ### 4B-1 运行时快照与 guard 去重
 
@@ -111,7 +117,6 @@ Batch 4B 是一个伞形验收名称，不得压成一个大提交。
 - 删除无区别调用方的 `ValidEmpty`。
 - 每个顶层 action 只建立一次 settings/safety context；只在真实 turn/action 边界重新扫描。
 - 缓存成功的 core directory 初始化；backup/migration/history 目录按需创建。
-- 修正 primary 与 LKG 的成功报告。
 
 ### 4B-2 原版风险等价事务
 
@@ -140,8 +145,8 @@ Batch 4B 是一个伞形验收名称，不得压成一个大提交。
 
 ## 建议验收顺序
 
-1. 先修 M-01，不带交易/库存行为变更。
-2. 完成 M-02/M-04 性能和成功语义清理，建立可测的 action snapshot。
+1. M-01/M-04 已在 Batch 4B-0 完成，不带交易/库存行为变更。
+2. 完成 M-02 性能清理，建立可测的 action snapshot。
 3. 分别提交 liquid、Charge、Safe Stack、Unload 简化，不压成单一巨型 diff。
 4. 再做迁移状态机瘦身，使用复制的 Local/legacy 树做故障注入，不在原始用户文件上试验。
 5. 按 `TestPlan.zh-CN.md` 运行 disposable-save 与卸载矩阵，再继续 Batch 5。

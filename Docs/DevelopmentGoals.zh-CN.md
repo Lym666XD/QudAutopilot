@@ -38,7 +38,7 @@
 | 日志/路径/调试 | 已完成 | 外部日志、路径面板、debug dump、重复日志折叠。 |
 | 安全/卸载 | `implemented`，待完整卸载矩阵 | loaded-scope footprint audit、prepare uninstall、无自定义存档类型原则；不能替代物理移除 mod 后的读档测试。 |
 | 规则系统 | 已完成，需要降复杂度 | 高级 JSON + 简化白名单 + profile；玩家可配置但菜单仍偏复杂。 |
-| 配置/迁移维护性 | Batch 4B 待实施；含 P0 | 已静态确认 liquids 发布模板 SHA 与迁移器旧指纹不同，无 marker fresh install 会被误封锁。将改为逐文件幂等迁移和 settings snapshot cache，保留 Local/严格 schema/单文件原子写/精确备份。 |
+| 配置/迁移维护性 | 4B-0 `implemented`；4B-1/4B-3 待实施 | Fresh-install 指纹和 primary/LKG/备份清理报告歧义已修复，隔离 harness 50/50。后续改为 settings snapshot cache 与逐文件幂等迁移，继续保留 Local/严格 schema/单文件原子写/精确备份。 |
 | 自动拾取 | `implemented`，Batch 3 静态验证通过 | Autoget 服从 fresh vanilla capability veto；附近/区域拾取已单步化并限制 topology/path budget。墙门、能量与中断仍待游戏内验证；铜线特例已退役。 |
 | 自动拆解 | `implemented`，需要继续实测 | 手动预览/执行、最高 bit tier、玩家制作物保护、scrap key 归一保留；pickup 后同步批量触发因动作预算暂时 `safe-paused`。 |
 | 自动交易/商人服务 | `implemented`，Batch 4A 静态验证通过、游戏内待验证 | Trade UI 选择卖出/买入、Zone Trade 安全浏览且不自动确认 `Offer`；可选空交易入口过滤与现代 TradeScreen 批量维修/充能默认关闭，按原版链逐项提交。 |
@@ -54,22 +54,20 @@
 
 ## 近期开发顺序
 
-1. Batch 4B-0：以 `9e65136` 为回滚 checkpoint，先修复 fresh-install 发布指纹误封锁，不同时改 gameplay。
+1. Batch 4B-1：建立每 request 一份 settings/safety snapshot，清理重复 JSON parse、区域扫描和 directory initialization。
 
-2. Batch 4B-1：建立每 request 一份 settings/safety snapshot，清理重复 JSON parse、区域扫描、directory initialization 和 primary/LKG 报告歧义。
+2. Batch 4B-2/4B-3：分提交瘦身 liquid/Charge/Safe Stack/Unload，再将全局迁移改为逐文件幂等；不删除 Local/legacy/backup 证据。
 
-3. Batch 4B-2/4B-3：分提交瘦身 liquid/Charge/Safe Stack/Unload，再将全局迁移改为逐文件幂等；不删除 Local/legacy/backup 证据。
+3. 在 disposable save 验证 Batch 3、修订后 Batch 4/4A，然后推进 Batch 5–6 的 marker、Wiki 与 Psychometry 边界。
 
-4. 在 disposable save 验证 Batch 3、修订后 Batch 4/4A，然后推进 Batch 5–6 的 marker、Wiki 与 Psychometry 边界。
-
-5. Batch 7：原版 message log 降噪与长时性能回归。
+4. Batch 7：原版 message log 降噪与长时性能回归。
    - 参考 `You Pass by.. Nothing!`。
    - 先做独立开关，只过滤低价值重复消息。
    - 不隐藏战斗、敌人、危险、任务、交易提示。
 
-6. Batch 8：按已确认策略在真实 zone change 与至少运行一回合的 `r`/`r+`/`z` 休息后排队 Tidy；敌对打断清 pending。
+5. Batch 8：按已确认策略在真实 zone change 与至少运行一回合的 `r`/`r+`/`z` 休息后排队 Tidy；敌对打断清 pending。
 
-7. Batch 8A：优先用原版自动装备工具；第一次 bump 只装备，下一次 bump 再由 vanilla 挖掘，不安全的 contextual attack 保持关闭。
+6. Batch 8A：优先用原版自动装备工具；第一次 bump 只装备，下一次 bump 再由 vanilla 挖掘，不安全的 contextual attack 保持关闭。
 
 ## 暂不做
 

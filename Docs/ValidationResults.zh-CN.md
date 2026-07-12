@@ -200,14 +200,14 @@ Crash 边界：正常 TOCTOU 路径已使用确认指纹、immutable snapshot �
 
 本轮只读取当前本地 v2 `automation_settings.json` 做 strict-schema 检查；其 SHA-256 始终为 `9623243cb10e3efce2f2a0d8600081934f0e720cffe4d4382e501736f484c5fe`，未提前触发真实 v3 迁移。鼠标/手柄 menu element 是否可达、`Shift+R/C` 输入、对话动态补货、真实维修/锈蚀/未鉴定、stack/capacitor/socket、余额不足/异常、UI 重建、两个 Workshop 单独与共存、禁用和物理卸载均需 disposable-save 实测。
 
-## Batch 4B 维护性复审（只读）
+## Batch 4B 维护性复审（只读历史基线）
 
-状态：2026-07-12 完成源码、历史提交和当前 2.0.211.50 原版事务边界的只读复审。本次没有修改源码，没有启动 Caves of Qud；Batch 4B 仍为待实施计划。
+状态：2026-07-12 完成源码、历史提交和当前 2.0.211.50 原版事务边界的只读复审。本节保留实施前基线；当时没有修改源码或启动 Caves of Qud，后续 4B-0 实施结果见下一节。
 
 可复核证据：
 
 - 审计锚点为 `9e65136`；安全重构起点约 19,035 行 C#，当前约 28,320 行。增长同时包含新功能，行数本身不等于失败。
-- **P0 静态 fail：**`AutopilotConfigMigration.BuildCandidates()` 中 liquids known-published SHA 为 `ed4b9f9a...3ae2929`，当前 `Config/rules/liquids.json` 为 `bfb8b499...663f61`。无 completion marker 时当前官方模板会进入 approval 路径，全局 preflight 不初始化 defaults。
+- **审计时 P0 静态 fail：**`AutopilotConfigMigration.BuildCandidates()` 中 liquids known-published SHA 为 `ed4b9f9a...3ae2929`，当前 `Config/rules/liquids.json` 为 `bfb8b499...663f61`。无 completion marker 时当前官方模板会进入 approval 路径，全局 preflight 不初始化 defaults。
 - `AutopilotAutomationSettings.Current` 的每次 getter 均重进 `Load()`；底层 snapshot cache 命中后仍存在语义空检查、反序列化、Normalize 和 migration-report 检查。`ValidEmpty` 没有区分调用方。
 - `AutopilotLog.AppendLineLocked()` 每条落盘日志均调用 `EnsureDirectories()`，而后者每次尝试创建 core/backup/migration/archive/history 等 13 个目录。
 - `AutopilotLiquidTransaction` 的 snapshot 记录并恢复 LiquidVolume/parts/effects/Physics/context 内部字段，但不能撤销已发事件、声音、伤害或第三方 handler 状态。每 transfer 两次 preflight，批次约为 `1 + 2T` 次 safety scan。
@@ -217,3 +217,30 @@ Crash 边界：正常 TOCTOU 路径已使用确认指纹、immutable snapshot �
 决策结论：不整体 revert 或重写旧提交；保留 Local 路径、严格 schema、单文件原子写、精确备份、FeatureGate、原版 veto/API 和稀有/未知/混合液体硬排除。在后续独立提交中前向实施 fresh-install 修复、snapshot cache、原版风险等价事务和 per-file 幂等迁移。完整范围见 `Docs/MaintainabilityAudit.zh-CN.md`。
 
 Batch 4 的 40/40 和 Batch 4A 的 38/38 作为历史证据保留，但 Batch 4B 实施后必须以修订后用户可见契约重新建立静态与游戏内证据。
+
+## Batch 4B-0 Fresh-install 与 primary/LKG 结果语义
+
+状态：2026-07-12 实施完成；全 Scripts 编译和隔离配置 harness 通过。未启动 Caves of Qud，不标记 gameplay `verified`。
+
+实施结果：
+
+- `Config/rules/liquids.json` 当前 SHA-256 与 migration known-published 指纹均为 `bfb8b499f024ae95f39c965683ded00fdc1c530cd32d96d88a96a66973663f61`。
+- 不使用“运行时自动信任当前文件”的宽松修复；修改过的 legacy liquids 仍分类为 ambiguous，要求与报告绑定的精确 pending fingerprint。
+- `TryWriteValidatedJson` 的 primary 与 LKG 已拆分为两个结果边界。Primary 成功后立即失效缓存并设置 `written=true`；LKG 失败仅记录 best-effort warning，日志自身失败也不能改写 primary 结果。
+- 无 gameplay、交易、背包或存档类型变更。
+
+隔离 harness：
+
+| 检查 | 结果 |
+|---|---|
+| 空 Local + 无 marker，buy/unload/charge/liquids 官方指纹 | pass |
+| malformed / wrong-version / `verified=false` marker | pass |
+| 已有有效 Local target 原字节保留 | pass |
+| 修改 legacy 精确备份、stale fingerprint 拒绝、新指纹确认后迁移 | pass |
+| 损坏 legacy 精确备份且 fail closed | pass |
+| completion marker 二次启动 fast path 幂等 | pass |
+| LKG 目录故障时 primary `true/true`、warning、后续刷新 | pass |
+| primary 不可写时 `false/false` 且错误定位 primary | pass |
+| 总计 | **50/50 pass** |
+
+编译：Caves of Qud `2.0.211.50` Managed 引用、C# 9、全部 `Scripts/*.cs`，exit 0、0 warning。`git diff --check` pass。Harness 仅在 `/tmp/qud-autopilot-4b0-*` 复制树下运行并清理，未读写真实 `DataManager.LocalPath("QudAutopilot")`。
