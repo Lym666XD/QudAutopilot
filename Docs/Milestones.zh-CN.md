@@ -36,7 +36,7 @@
 | Batch 4B 维护性/原版风险等价简化 | 4B-0/4B-1/4B-2/4B-3 均 `implemented`；游戏内待验证 | Fresh-install/request snapshot、vendor preview、四条事务路径与逐文件迁移均已收口。4B-0 50/50、4B-1 66/66、4B-2 为 33/33 + 37/37 + 34/34、4B-3 为 72/72；全 Scripts 对当前游戏程序集 warnings-as-errors 编译通过。未启动 gameplay。 |
 | Batch 5 Markers / Zone Trade | `implemented`；5.1–5.4 静态收口，游戏内待验证 | 只读路径无惰性 `GameObject.ID`；可靠 vanilla signals、纯 display、Zone Trade、PlayerTurn observation、默认关闭的 vanilla notes 与跨 GameID transient/cache 已通过 Batch 5 harness 50/50 和全 Scripts 编译。未启动 gameplay。 |
 | Batch 6 Wiki / Psychometry | `implemented`；66/66 隔离/源码边界通过，游戏内待验证 | Local Wiki 总开关与默认关闭 spoiler toggle 在 action/handler/final renderer 三层重验，Structured Preview/nested objects 脱敏或显式 `[SPOILER]`；Mass Psychometry 只从玩家原版 ability 入口触发，首次确认后恰调用一次 `Activate` gate。 |
-| Batch 7 日志与性能 | 待实施 | 精确 watervine/blocked-path 降噪；拆分开关并加入缓存/节流。 |
+| Batch 7 日志与性能 | `implemented`；56/56 隔离/源码边界通过，游戏内待验证 | 外部 log dedup 与两个独立 default-off vanilla filter 拆开；routine `Watervine`（exact + 无 seen/important/Brain）、3-turn same-context blocked-path 和 duplicate hot path 已收口，全 Scripts 编译通过。 |
 | Batch 8 Tidy | 待实施 | 保留手动按钮；默认关闭 toggle 控制 zone change 与休息结束触发。 |
 | Batch 8A Auto-dig | `deferred`（当前实现） | 先验证原版自动装备、下一次 bump 挖掘的稳定回退；实验 contextual attack 默认关闭。 |
 | Batch 9 卸载与 RC | 待实施 | 三类存档完成禁用/物理移除矩阵；所有 P0/P1 有证据或公开限制。 |
@@ -65,6 +65,8 @@
 - Zone Trade、trainer、ritual 和 quest marker 的旧猜测信号已删除并有隔离断言；真实游戏正负例仍待验证。
 - Batch 6 已用共享 disclosure snapshot 收口 Local Wiki：未鉴定且 spoiler toggle 关闭时不出现 item action，伪造 handler/direct panel 也被最终 renderer 拒绝；picker、Structured Preview 的列表/搜索/详情/外部日志及已鉴定 root 引用的未鉴定 ammo/cell/reflected object 都不再请求 `AsIfKnown=true`/blueprint/parts/XML。Toggle 开启时 UI 与报告明确标为 spoiler。
 - Mass Psychometry 已删除独立 Preview/Run command 旁路，只在玩家主动激活原版能力、owner/actor/settings 全部匹配时接管。流程为预飞真实候选 `N`→首次确认→恰一次 `Psychometry.Activate(first)` 保留 confused、ability availability/cooldown 与 Reality Distortion veto→重新规划→只在 identity/key 集合变化时二次确认；纯枚举顺序变化不会多弹确认。候选使用 visible direct inventory、actor-specific vanilla action、epistemic status 2、Sifrah/complexity、exact ActiveBlueprint/recipe/known 语义；sample 成功并再次重验后才提交 vanilla learned/known recipe state。Batch 6 harness 66/66；真实 ability、UI、Sundries 共存和 recipe 存档仍 `not verified`。
+- Batch 7 已删除原有全局 `Player.Messages.Terse` 切换和无效 `LiquidVolume.ProcessContact` patch。两个新 Options 独立且默认关闭：Watervine 过滤只在 `Physics.SkipInPassingBy` 对 blueprint exact `Watervine`、无 runtime `SeenMessage`、非原版 important、无 Brain 的对象返回 skip，Gnawed/Chiliad/Bloody 等变体保留，异常 fail-open；blocked-path transpiler 只替换普通地面 “The way is blocked by ...” 唯一调用。
+- Blocked-path 只折叠同 GameID/zone/player/blocker/exact text 且距离最后实际显示行不超过 3 turns 的重复；不同 blocker 对象等上下文不折叠。Process-only blocker/player cache 使用弱引用，不强持有旧存档对象。IL 锚点/opcode 缺失/歧义时返回原指令 fail-open，thread-local 上下文由 Harmony finalizer 恢复。外部 log dedup 保持独立，exact duplicate 在 timestamp format、key/List 分配和 file append 前返回。Batch 7 harness 56/56、全 Scripts 编译通过；真实 UI/gameplay、Workshop 共存和长时性能仍 `not verified`。
 - Footprint audit 是有限 loaded-scope 扫描，不能证明完整卸载安全。
 
 这些是已知审计结果，不得用旧的“已完成”清单覆盖。
@@ -103,6 +105,6 @@
 
 ## 下一验收门
 
-1. 实施 Batch 7 的精确 watervine/blocked-path 原版 message filter 与外部 logger 热路径优化；三类开关必须彼此独立。
-2. 在受控存档补跑 Batch 5/6 的 journal/marker/Zone Trade、Wiki modern/classic/context、Psychometry confused/cooldown/Reality Distortion/Sundries 矩阵；同时执行既有配置/库存/交易矩阵。
+1. 实施 Batch 8 的 zone/rest Tidy 调度，保留手动按钮、默认关闭 toggle 和安全边界。
+2. 在受控存档补跑 Batch 5–7 的 journal/marker/Zone Trade、Wiki modern/classic/context、Psychometry confused/cooldown/Reality Distortion/Sundries、Watervine/blocked-path/Workshop `3395456880` 矩阵及长时性能 trace；同时执行既有配置/库存/交易矩阵。
 3. 任何游戏内验证前先检查现有 Caves of Qud 进程，并明确 disposable save、其他 mod 集合和回滚边界。

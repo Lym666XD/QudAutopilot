@@ -1,7 +1,7 @@
 # Qud Autopilot 安全修复与重构方案
 
 - 更新日期：2026-07-12
-- 文档状态：实施中；Batch 0–6 已完成静态/隔离实现；Batch 5 harness 50/50、Batch 6 harness 66/66，Batch 4B 各 harness 保持通过；未启动游戏，所有真实 UI/gameplay/save/卸载证据仍需受控回归
+- 文档状态：实施中；Batch 0–7 已完成静态/隔离实现；Batch 5 harness 50/50、Batch 6 harness 66/66、Batch 7 harness 56/56，Batch 4B 各 harness 保持通过；未启动游戏，所有真实 UI/gameplay/save/卸载证据仍需受控回归
 - 基线提交：`90058f8 Simplify QudAutopilot documentation`
 - 方案分支：`audit/safety-refactor-plan`
 - 实施分支：`refactor/safety-hardening`
@@ -672,14 +672,14 @@ QudAutopilot/state/<GameID>/...
 
 ### 8.1 原版 message log 降噪
 
-当前问题：
+审计起点问题：
 
 - `DeduplicateLogMessages` 的文案只描述外部日志去重，但实际还切换原版 `Player.Messages.Terse`。
 - 同一开关默认开启。
 - `LiquidVolume.ProcessContact` 在当前本体并不通过 Terse 控制 swim/wade 文本，因此现有 patch 无效。
 - prefix/postfix 没有 Harmony finalizer；异常时全局 Terse 状态可能无法恢复。
 
-拟议方案：
+已确认方案：
 
 - 外部日志去重和 vanilla message filtering 完全拆开。
 - vanilla filtering 使用独立、默认关闭的选项。
@@ -687,6 +687,15 @@ QudAutopilot/state/<GameID>/...
 - 针对 watervine、blocked path 的实际消息生产点或消息 ID 做精确 patch。
 - 不对 MessageQueue 做宽泛 substring 全局过滤。
 - 若必须临时改变全局状态，使用 depth counter + finalizer 确保异常恢复。
+
+实施结果：
+
+- Batch 7 删除了全局 `Player.Messages.Terse` 切换、旧 `Physics.EnterCell` wrapper 和对当前本体无效的 `LiquidVolume.ProcessContact` patch。外部 Qud Autopilot log dedup 保留自己的开关与状态，不再联动 vanilla message filtering。
+- 新增两个独立、默认关闭 Options。Watervine 路径只 Postfix 原版 `Physics.SkipInPassingBy(GameObject)`，且只对 blueprint ordinal exact `Watervine`、无 runtime `SeenMessage`、`IsImportant()==false`、无 `Brain` 的 routine object 返回 skip；原版已 skip 不被翻转，Gnawed/Chiliad/Bloody、QuestItem/Storied/玩家 mark 和 creature 等保留，异常 fail-open。
+- Blocked-path 路径只在 `Physics.HandleEvent(ObjectEnteringCellEvent)` 中查找唯一 exact “The way is blocked by ” string anchor，并验证后续 opcode 为 `call`/`callvirt` 且 method 是同签名 `AddPlayerMessage`，然后只替换 call operand。锚点不存在、多义、opcode 或 call 形状不匹配时返回完整原 IL 并 fail-open；thread-static blocker/mover 上下文由 Harmony finalizer 在正常和异常退出时恢复。
+- 窗口键是同 GameID、zone ID、player 引用、blocker 引用和 exact text。第一行显示；距离最后一条实际显示行 `<=3` turns 的同键重复被折叠，被折叠尝试不刷新窗口。不同对象即使文字相同也不折叠；缺 GameID/zone/turn、非玩家、碰撞、world-map/战斗/危险与其他文本均保留原版。最后 blocker/mover 在 process-only cache 中以 `WeakReference` 保存，不强留旧存档对象。
+- External logger 的 exact duplicate 热路径在 timestamp formatting、复合 key/临时 `List`、Recent/file/Unity 写入前返回；下一不同行才以相同顺序 flush summary。Thread reentrancy 使用 `[ThreadStatic]` guard，共享状态在同一 `Gate` 内串行；Warn/Error/exception/force/多行/过长行不折叠。
+- `Tools/Batch7Harness` 56/56，全 Scripts C# 9 warnings-as-errors 编译通过。游戏未启动；真实 UI/gameplay、Workshop `3395456880` 共存和长时性能仍 `not verified`。该 Workshop 自己的全局 pass-by 选项默认开启，测试 Qud Autopilot 精确 Watervine 路径时必须先关闭它。
 
 验收：
 
@@ -1007,10 +1016,11 @@ Rest 语义：
 
 ### Batch 7：日志与性能
 
-- 拆分外部 log dedup 和 vanilla filtering。
-- 精确处理 watervine/blocked path。
-- 复核 Batch 4B 已建立的 settings/SafetyContext 基线，本批只补日志过滤和长时性能回归。
-- 建立性能基线，避免只凭日志数量判断。
+- 状态：`implemented`；Batch 7 harness 56/56、全 Scripts 编译通过，真实 UI/gameplay/Workshop/性能仍待验证。
+- 外部 log dedup 和 vanilla filtering 已完全拆分；全局 Terse 与无效 liquid patch 已删除。
+- Watervine 只在 exact-blueprint + 无 runtime `SeenMessage` + 非 important + 无 `Brain` 的 `SkipInPassingBy` 层跳过，任一查询失败 fail-open；blocked path 只替换普通地面唯一 message call，同 GameID/zone/player/blocker/text 按最后显示行 3-turn 窗口折叠。
+- IL 锚点/opcode/call 失配 fail-open，thread context finalizer 必定恢复外层，process cache 用弱引用；logger exact duplicate 在 format/key/List/file/Unity 前返回，并保留 Clear/session、cross-level、reentrant 与并发顺序。
+- 真实长时性能基线尚未建立，不能只凭 56/56 隔离断言推导帧时或日志体积改善。
 
 ### Batch 8：Tidy 事件触发
 

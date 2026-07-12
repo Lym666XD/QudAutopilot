@@ -22,8 +22,7 @@ namespace QudAutopilot
         [ThreadStatic]
         private static bool _writing;
         private static string _ensuredLogDirectory;
-        private static string _lastSuppressionKey;
-        private static string _lastSuppressionSample;
+        private static string _lastSuppressionMessage;
         private static AutopilotLogLevel _lastSuppressionLevel;
         private static int _suppressedDuplicateCount;
 
@@ -84,8 +83,7 @@ namespace QudAutopilot
                 string logFile = EnsureLogDirectoryLocked(force: true);
                 File.WriteAllText(logFile, string.Empty);
                 RecentLines.Clear();
-                _lastSuppressionKey = null;
-                _lastSuppressionSample = null;
+                _lastSuppressionMessage = null;
                 _suppressedDuplicateCount = 0;
                 _sessionStarted = false;
                 StartSession("log cleared");
@@ -120,31 +118,32 @@ namespace QudAutopilot
             _writing = true;
             try
             {
-                string line = FormatLine(level, message, exception);
-                string suppressionKey = BuildSuppressionKey(level, message, exception, force);
-                List<LogWrite> unityWrites = new List<LogWrite>();
+                bool canSuppress = CanSuppress(level, message, exception, force);
+                List<LogWrite> unityWrites;
 
                 lock (Gate)
                 {
-                    if (suppressionKey != null && suppressionKey == _lastSuppressionKey)
+                    if (canSuppress
+                        && level == _lastSuppressionLevel
+                        && string.Equals(message, _lastSuppressionMessage, StringComparison.Ordinal))
                     {
                         _suppressedDuplicateCount++;
                         return;
                     }
 
+                    string line = FormatLine(level, message, exception);
+                    unityWrites = new List<LogWrite>(2);
                     FlushSuppressedLocked(unityWrites);
                     AppendLineLocked(level, line, force, unityWrites);
 
-                    if (suppressionKey == null)
+                    if (!canSuppress)
                     {
-                        _lastSuppressionKey = null;
-                        _lastSuppressionSample = null;
+                        _lastSuppressionMessage = null;
                         _suppressedDuplicateCount = 0;
                     }
                     else
                     {
-                        _lastSuppressionKey = suppressionKey;
-                        _lastSuppressionSample = message ?? string.Empty;
+                        _lastSuppressionMessage = message;
                         _lastSuppressionLevel = level;
                     }
                 }
@@ -160,7 +159,7 @@ namespace QudAutopilot
             }
         }
 
-        private static string BuildSuppressionKey(AutopilotLogLevel level, string message, Exception exception, bool force)
+        private static bool CanSuppress(AutopilotLogLevel level, string message, Exception exception, bool force)
         {
             if (force
                 || exception != null
@@ -171,10 +170,10 @@ namespace QudAutopilot
                 || message.IndexOf('\n') >= 0
                 || message.IndexOf('\r') >= 0)
             {
-                return null;
+                return false;
             }
 
-            return level + ":" + message;
+            return true;
         }
 
         private static void FlushSuppressedLocked(List<LogWrite> unityWrites)
@@ -184,7 +183,7 @@ namespace QudAutopilot
                 return;
             }
 
-            string sample = _lastSuppressionSample ?? string.Empty;
+            string sample = _lastSuppressionMessage ?? string.Empty;
             if (sample.Length > 160)
             {
                 sample = sample.Substring(0, 160) + "...";

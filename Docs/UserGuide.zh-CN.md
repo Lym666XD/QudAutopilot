@@ -17,7 +17,7 @@
 
 大部分功能都在主菜单里，不再建议绑定大量独立 keybind。
 
-Options 只保留总开关、安全、日志/诊断和扫描范围等 8 个全局项；拾取、拆解、装备维护、Wiki、notes 和探索行为由主菜单写入外部 `automation_settings.json`。总开关关闭时，gameplay patch 必须停止；状态、配置、诊断、note 清理和卸载准备入口仍可使用。
+Options 只保留总开关、安全、日志/诊断、两个原版消息过滤和扫描范围等 10 个全局项；拾取、拆解、装备维护、Wiki、notes 和探索行为由主菜单写入外部 `automation_settings.json`。总开关关闭时，gameplay patch 必须停止；状态、配置、诊断、note 清理和卸载准备入口仍可使用。
 
 ## 菜单分组
 
@@ -59,6 +59,20 @@ Settings 按完整文件 generation 缓存：一次动作只使用一份已经�
 - `confirmBulkVendorServicesPrice=true`
 
 历史上三个隐藏 Options（autoget hook、pickup 后拆解、scrap-key 标准化）现在只在每次启动进程中做一次 best-effort 只读诊断；它们不会覆盖 `automation_settings.json`，也不会阻止功能运行。
+
+## 日志与原版消息降噪
+
+这是三个相互独立的 Options：
+
+- `Reduce repeated log lines`：只折叠 `Local/QudAutopilot/logs/QudAutopilot.log` / Qud Autopilot 自己的短 Info/Debug 重复行，默认开启。它不再修改原版 `Terse`，不决定下面两类原版消息。Warn、Error、exception、force、多行或过长报告不折叠。
+- `Hide routine watervine pass-by messages`：默认关闭。开启后只在原版 `Physics.SkipInPassingBy` 的单对象决策中忽略 blueprint 精确等于 `Watervine`、没有 runtime `SeenMessage`、不被原版 `IsImportant()` 视为重要（包括 QuestItem/Storied/玩家 mark）且没有 `Brain` 的普通对象。任一检查异常都 fail-open。`Gnawed Watervine`、Chiliad/Bloody 等异常或任务可能有意义的变体仍保留在原版 “You pass by ...” 列表。
+- `Reduce repeated blocked-path messages`：默认关闭。它只替换普通地面移动中唯一的 “The way is blocked by ...” 显示调用。第一行始终显示；之后只在同 GameID、同 zone、同一玩家对象、同一 blocker 对象、完全相同文本，且距离最后一条实际显示的该行不超过 3 个 turn 时折叠。被折叠的尝试不刷新窗口，所以持续撞同一堵墙仍会稀疏提醒。不同物体即使文字一样也不折叠；碰撞、world map、战斗、危险和其他文本不受影响。
+
+两个原版消息开关都服从 Qud Autopilot 总开关；Options 读取失败或当前游戏 IL 锚点不唯一时 fail-open，保留原版消息。Blocked-path patch 的 thread-local blocker/mover 上下文由 Harmony finalizer 在正常或异常退出时恢复，不切换全局 `Terse`。
+
+如果同时启用 Workshop `3395456880`（`You Pass by.. Nothing!`），它自己的 `Hide 'You pass by ..' messages` 选项默认为 Yes，会通过全局 `Terse` 隐藏整类 pass-by 消息。要单独测试 Qud Autopilot 的精确 Watervine 过滤，必须先关闭该 Workshop 选项。
+
+Batch 7 隔离/源码边界 harness 为 56/56，全 Scripts 编译通过。尚未启动游戏；真实 UI/gameplay、Workshop 共存、长时日志体积/性能仍为 `not verified`。
 
 ## 规则怎么用
 

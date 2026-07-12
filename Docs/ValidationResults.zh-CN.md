@@ -408,3 +408,34 @@ Mass Psychometry：
 | Batch 6 总计 | **66/66 pass** |
 
 Renderer 部分的主要证据是源码边界断言和全 Scripts 编译，不等于真实 UI 绘制证据。尚缺：modern/classic inventory/context 返回、真实 unidentified/nested object、confused/cooldown/Reality Distortion、Sundries 单独与共存、recipe 保存/重载、禁用与物理卸载后读档。
+
+## Batch 7 Vanilla Messages / External Logger
+
+状态：2026-07-12 完成隔离/源码边界实现；`Tools/Batch7Harness` 56/56，全部 `Scripts/*.cs` 对当前 Caves of Qud Managed 引用 C# 9 warnings-as-errors 编译通过。未启动 Caves of Qud，不标记 UI、gameplay、Workshop 共存或长时性能 `verified`。
+
+Vanilla message filters：
+
+- 旧 `AutopilotTerseMessages` 全局 `Player.Messages.Terse` 切换、`Physics.EnterCell` wrapper 和对当前原版无效的 `LiquidVolume.ProcessContact` patch 已删除。两个新 Options 互相独立、默认关闭，并与外部 log dedup 分离；总开关关闭或 Options 读取失败时保留 vanilla。
+- Watervine Postfix 只作用于 `Physics.SkipInPassingBy(GameObject)`，且只将 ordinal exact blueprint `Watervine`、无 runtime `SeenMessage`、`IsImportant()==false`、无 `Brain` 的 routine object 改为 skip。不翻转原版已有 skip；`Gnawed Watervine`、`Clue_BloodyWatervine`/Chiliad、runtime seen、QuestItem/Storied/玩家 mark 等 important 对象与 creature/Brain 保留，任一检查异常 fail-open。
+- Blocked-path transpiler 只在 `Physics.HandleEvent(ObjectEnteringCellEvent)` 中有唯一 exact “The way is blocked by ” string anchor，且后续 opcode 是 `call`/`callvirt` 并命中三参数 `AddPlayerMessage` 时替换 call operand。缺失/多义锚点、opcode 或 call 形状不匹配时记录 error 并原样返回 IL，fail-open。
+- 运行窗口要求同 GameID、zone ID、player 引用、blocker 引用和 exact text。第一行显示，距离最后实际显示行不超过 3 turns 的同键重复才折叠；折叠尝试不刷新窗口。不同 object、zone/save、non-player、missing identity、collision 文本和 option reset 都不复用旧窗口。
+- Blocker/mover 是 thread-static 嵌套上下文，Harmony finalizer 在正常或异常退出时恢复前一层状态。跨调用的最后 blocker/mover process cache 使用 `WeakReference`，不因降噪强持有旧存档对象。
+
+External logger：
+
+- `Reduce repeated log lines` 仍只处理符合资格的 exact 连续 short Info/Debug，不处理 Warn/Error/exception/force/多行/过长行。它不读取或写入 vanilla filter 状态。
+- Exact duplicate 在 timestamp `FormatLine`、复合 suppression key/临时 `List`、Recent buffer、file append 和 Unity mirror 之前返回。下一不同行才按 Unity/Recent/file 可观察顺序先 flush suppression summary，再写新行。
+- Logger reentrancy 使用 `[ThreadStatic]` guard，Recent/file/session/suppression 共享状态在同一 `Gate` 内串行。隔离断言另覆盖 `Clear`/`StartSession`、cross-level、reentrant call、并发 writer 和 Unity 精确写入数。
+
+隔离证据：
+
+| 检查 | 结果 |
+|---|---|
+| 两个 default-off Options、master/read failure fail-open、external dedup 独立 | pass |
+| routine exact Watervine 与 variant/seen/important/Brain 负例；无 global Terse/liquid patch | pass |
+| blocked-path 3-turn displayed-line window、identity/reference/text 键与负例 | pass |
+| unique-call/opcode transpiler、IL fail-open、nested thread context/finalizer、weak process cache | pass |
+| logger pre-format/key/List/Recent/file/Unity return、summary 顺序、session/reentrancy/concurrency | pass |
+| Batch 7 总计 | **56/56 pass** |
+
+Workshop `3395456880` 自己默认启用的 pass-by 选项会通过全局 `Terse` 隐藏整类消息；单独测试 Qud Autopilot exact-Watervine 路径前需先关闭该选项。尚缺真实 pass-by/blocked/collision/world-map UI、Workshop 单独/共存、`Player.log` patch 加载证据，以及长时日志体积、分配和帧时基线。

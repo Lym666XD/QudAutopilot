@@ -35,7 +35,7 @@
 | 模块 | 状态 | 说明 |
 |---|---|---|
 | 入口/菜单 | 已完成 | `QudAutopilot_OpenMenu` 统一入口，大部分功能不再占 keybind。 |
-| 日志/路径/调试 | `implemented`；4B-1 隔离验证通过，游戏内待验证 | 外部日志、路径面板、debug dump、重复日志折叠；core 目录按 Local root 一次初始化，专用目录按需创建，并发 logger 串行落盘且只建立一个 session header。 |
+| 日志/原版消息/调试 | Batch 7 `implemented`；56/56 隔离证据，游戏内待验证 | 外部 log dedup 与 vanilla filtering 独立；routine Watervine（exact blueprint + 无 seen/important/Brain）和同上下文 3-turn blocked-path 开关默认关闭。重复外部日志在 format/key/List/file 前返回；全局 Terse 与无效 liquid patch 已删除。 |
 | 安全/卸载 | `implemented`，待完整卸载矩阵 | loaded-scope footprint audit、prepare uninstall、无自定义存档类型原则；不能替代物理移除 mod 后的读档测试。 |
 | 规则系统 | 已完成，需要降复杂度 | 高级 JSON + 简化白名单 + profile；玩家可配置但菜单仍偏复杂。 |
 | 配置/迁移维护性 | Batch 4B 全部 `implemented`；游戏内待验证 | Fresh-install、primary/LKG、settings snapshot/cache 与逐文件幂等迁移已收口。有效 Local 权威；无效 Local 原字节保留并只封锁本文件；v1 证据只读、新证据写入 v2 namespace。Legacy Options 三 ID 只读诊断且无 runtime gate；settings v1/v2→v3 采用精确备份、来源 SHA 重验和正常 validated atomic writer。4B-3 隔离 harness 72/72。 |
@@ -54,18 +54,11 @@
 
 ## 近期开发顺序
 
-1. Batch 7：以独立默认关闭开关精确过滤 routine watervine pass-by 与短窗口重复 blocked-path，并优化 QudAutopilot 外部 logger 的重复热路径。
+1. Batch 8：按已确认策略在真实 zone change 与至少运行一回合的 `r`/`r+`/`z` 休息后排队 Tidy；敌对打断清 pending。
 
-2. 在 disposable save 验证 Batch 3、Batch 4B 配置/request snapshot、修订后 Batch 4/4A、Batch 5 journal/marker/Zone Trade 以及 Batch 6 Wiki modern/classic/context、Psychometry/RD/Sundries/save；静态 harness 不代替 gameplay。
+2. 在 disposable save 验证 Batch 3–7，特别是 Wiki modern/classic/context、Psychometry/RD/Sundries/save、Watervine/blocked-path 真实 UI 与 Workshop `3395456880` 共存；补做长时日志体积/性能 trace。
 
-3. Batch 7 完成后补做原版 message log 降噪与长时性能回归。
-   - 参考 `You Pass by.. Nothing!`。
-   - 先做独立开关，只过滤低价值重复消息。
-   - 不隐藏战斗、敌人、危险、任务、交易提示。
-
-4. Batch 8：按已确认策略在真实 zone change 与至少运行一回合的 `r`/`r+`/`z` 休息后排队 Tidy；敌对打断清 pending。
-
-5. Batch 8A：优先用原版自动装备工具；第一次 bump 只装备，下一次 bump 再由 vanilla 挖掘，不安全的 contextual attack 保持关闭。
+3. Batch 8A：优先用原版自动装备工具；第一次 bump 只装备，下一次 bump 再由 vanilla 挖掘，不安全的 contextual attack 保持关闭。
 
 ## 暂不做
 

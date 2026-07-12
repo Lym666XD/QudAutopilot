@@ -60,6 +60,26 @@
     </helptext>
   </option>
 
+  <option ID="QudAutopilot_OptionHideRoutineWatervinePassBy"
+          DisplayText="Hide routine watervine pass-by messages"
+          Category="Mod: Qud Autopilot"
+          Type="Checkbox"
+          Default="No">
+    <helptext>
+      Removes only ordinary Watervine objects from the vanilla "You pass by ..." list. Other nearby objects and unusual watervine variants remain visible. This is independent from external Qud Autopilot log deduplication.
+    </helptext>
+  </option>
+
+  <option ID="QudAutopilot_OptionDeduplicateBlockedPathMessages"
+          DisplayText="Reduce repeated blocked-path messages"
+          Category="Mod: Qud Autopilot"
+          Type="Checkbox"
+          Default="No">
+    <helptext>
+      Suppresses short-window repeats of the ordinary "The way is blocked by ..." message only for the same player, zone, and blocking object. Collision, world-map, combat, danger, and other messages are unchanged.
+    </helptext>
+  </option>
+
   <option ID="QudAutopilot_OptionTraceCommands"
           DisplayText="Trace handled commands"
           Category="Mod: Qud Autopilot"

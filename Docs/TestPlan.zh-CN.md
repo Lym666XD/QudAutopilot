@@ -214,6 +214,16 @@ Batch 4 的 40/40 与 Batch 4A 的 38/38 仍是对当时实现的真实历史证
 - Harmony 共存形状为 Qud Autopilot 在自身开关启用时优先领取原版 Psychometry command，关闭时 fail-open 让 Sundries/原版继续处理。这一项只有源码边界证据，不是 Sundries 实机共存证明。
 - 没有启动 Caves of Qud。真实 modern/classic inventory/context 返回、ability/cooldown/confused、Reality Distortion、Sundries 单独/共存、recipe 存档与物理卸载后读档均为 `not verified`。
 
+### 4.13 Batch 7 vanilla message / logger 隔离证据（2026-07-12）
+
+- `Tools/Batch7Harness` **56/56 pass**，全部 `Scripts/*.cs` 对当前 Caves of Qud Managed 引用以 C# 9 warnings-as-errors 编译通过。没有启动游戏。
+- Options 矩阵覆盖两个 vanilla filter 独立 default-off、总开关关闭时同时失效、Options 读取失败 fail-open，以及 external log dedup 开关不会联动 vanilla filters。
+- Watervine 断言覆盖 `Physics.SkipInPassingBy` Postfix 只把 blueprint exact `Watervine`、无 runtime `SeenMessage`、`IsImportant()==false`、无 `Brain` 的 routine object 改为 skip，不翻转原版已有 skip。`Gnawed Watervine`、`Clue_BloodyWatervine`、runtime seen、QuestItem/Storied/玩家 mark 等 important 对象和 creature/Brain 负例都保留，检查异常 fail-open。原有全局 `Player.Messages.Terse`、`Physics.EnterCell` 和无效 `LiquidVolume.ProcessContact` patch 已从生产源码删除。
+- Blocked-path 窗口覆盖第一行显示，之后仅对同 GameID/zone/player 引用/blocker 引用/exact text 且距离最后实际显示行 `<=3` turns 折叠；turn 4 再显示。不同 blocker、zone、GameID、非玩家、缺失存档身份、碰撞文本与 option off/on reset 均不借用旧窗口。
+- Transpiler 只在 `Physics.HandleEvent(ObjectEnteringCellEvent)` 中找到唯一 exact “The way is blocked by ” string anchor，且其后是 `call`/`callvirt` opcode + 同签名 `AddPlayerMessage` 时替换 call operand，不改堆栈形状。锚点缺失、多义、opcode 或 call 不匹配时返回原 IL 并记录 patch error；thread-static blocker/mover 在嵌套调用和异常退出时由 Harmony finalizer 恢复。上一个 blocker/mover 窗口用 `WeakReference` 持有，不为 process-only dedup 强留旧存档对象。
+- External logger 仍只折叠符合资格的 exact 连续 short Info/Debug；Warn/Error/exception/force/多行/过长行不折叠。Exact duplicate 在 timestamp `FormatLine`、composite-key/临时 `List`、Recent/file/Unity 写入前返回，下一不同行按 Unity、Recent 和 file 一致顺序先 flush summary 再写新行。`Clear`/`StartSession`、cross-level、reentrant 和并发 writer 也在隔离 harness 覆盖。
+- 仍需实机：分别在两个 filter off/on 下穿过普通 Watervine 与 Gnawed/Chiliad/Bloody 变体；持续撞同/不同 blocker、换 zone/切档/碰撞/world map；检查 `Player.log` 无 transpiler 失败。Workshop `3395456880` 单独/共存时，测试 Qud Autopilot 精确 pass-by 过滤前必须关闭该 mod 默认开启的全局 pass-by 选项。另记录长时日志体积、分配/帧时与并发顺序。上述 UI/gameplay/Workshop/性能证据均为 `not verified`。
+
 ## 5. P1 永久回归矩阵
 
 | 测试 ID | 最小场景与通过条件 | 当前证据 |

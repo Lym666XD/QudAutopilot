@@ -67,6 +67,8 @@ namespace QudAutopilot
         public const string DebugLogging = "QudAutopilot_OptionDebugLogging";
         public const string UnityLogging = "QudAutopilot_OptionUnityLogging";
         public const string DeduplicateLogMessages = "QudAutopilot_OptionDeduplicateLogMessages";
+        public const string HideRoutineWatervinePassBy = "QudAutopilot_OptionHideRoutineWatervinePassBy";
+        public const string DeduplicateBlockedPathMessages = "QudAutopilot_OptionDeduplicateBlockedPathMessages";
         public const string TraceCommands = "QudAutopilot_OptionTraceCommands";
         public const string SafetyRange = "QudAutopilot_OptionSafetyRange";
         public const string RuleEditorModule = "QudAutopilot_OptionRuleEditorModule";
@@ -125,6 +127,10 @@ namespace QudAutopilot
         public static bool IsDebugLogging => Options.GetOption(DebugLogging, "Yes").EqualsNoCase("Yes");
         public static bool IsUnityLogging => Options.GetOption(UnityLogging, "Yes").EqualsNoCase("Yes");
         public static bool IsDeduplicateLogMessages => Options.GetOption(DeduplicateLogMessages, "Yes").EqualsNoCase("Yes");
+        public static bool IsHideRoutineWatervinePassBy => IsEnabled
+            && Options.GetOption(HideRoutineWatervinePassBy, "No").EqualsNoCase("Yes");
+        public static bool IsDeduplicateBlockedPathMessages => IsEnabled
+            && Options.GetOption(DeduplicateBlockedPathMessages, "No").EqualsNoCase("Yes");
         public static bool IsTraceCommands => Options.GetOption(TraceCommands, "No").EqualsNoCase("Yes");
         public static bool IsRuleEditorModule => true;
         public static bool IsDisassembleModule => true;

@@ -4,7 +4,7 @@
 
 审计基线：`refactor/safety-hardening` @ `9e65136`
 
-审计状态：只读审计完成；Batch 4B 的前向简化已实施，Batch 5/6 也已按独立边界完成静态/隔离实现。Batch 6 harness 66/66；真实游戏 UI、Sundries、save 与卸载仍待验证。
+审计状态：只读审计完成；Batch 4B 的前向简化已实施，Batch 5–7 也已按独立边界完成静态/隔离实现。Batch 6 harness 66/66、Batch 7 harness 56/56；真实游戏 UI、Workshop 共存、长时性能、save 与卸载仍待验证。
 
 ## 结论
 
@@ -153,6 +153,13 @@ Batch 4B 是一个伞形验收名称，不得压成一个大提交。
 - Legacy Options migration 的 gate/状态机已删除；只在每进程 Options 首次可用后 best-effort 读取并记录 `HookAutoget`、`AutoDisassembleAfterPickup`、`NormalizeScrapToggleKeys` 三个历史 ID，不修改 external settings 或旧报告。
 - 未来只有字段重命名、删除或语义变更才提升 schema major version；单纯新增默认关闭的 opt-in 字段不再自动建立多阶段状态机。
 
+### Batch 7 日志热路径与精确过滤
+
+- 状态：`implemented`；Batch 7 harness 56/56、全 Scripts C# 9 warnings-as-errors 编译通过。未启动游戏，不把隔离计数当作真实帧时/内存/日志体积证据。
+- 删除了影响范围大且异常恢复不完整的全局 `Terse` wrapper，以及对当前本体不生效的 liquid patch。代替它们的是两个独立 default-off 开关和两个精确产生点：`SkipInPassingBy` 的 routine Watervine 单对象决策，以及普通地面 blocked-path 唯一 message call。
+- Watervine 除 exact blueprint 外，还要求无 runtime `SeenMessage`、原版 `IsImportant()==false`、无 `Brain`；异常 fail-open。Blocked-path 用 GameID/zone/player/blocker/text 和从最后显示行起算的 3-turn 窗口，对象引用在 process-only cache 中使用 `WeakReference`，避免为降噪强持有旧存档对象。IL 失配原样 fail-open，thread context 用 finalizer 恢复。
+- External logger 不再为 exact duplicate 先构造复合 suppression key。连续同 level/message 在 timestamp formatting、临时 `List`、Recent/file/Unity 前增计数并返回；只在后续不同行需要可观察 summary 时做这些工作。`[ThreadStatic]` 只防同线程递归，共享状态仍由单一 `Gate` 保护，没有为少分配牺牲并发顺序。
+
 ## 非目标
 
 - 不回到 mod 安装目录作为可变配置源。
@@ -164,5 +171,5 @@ Batch 4B 是一个伞形验收名称，不得压成一个大提交。
 ## 建议验收顺序
 
 1. M-01/M-04 已在 Batch 4B-0 完成；M-02/request snapshot 已在 4B-1 完成；liquid、Charge、Safe Stack、Unload 已在 4B-2 完成静态验证；M-03 已在 4B-3 完成隔离验证。
-2. Batch 5 marker/Zone Trade/observation/journal 与 Batch 6 Wiki/Psychometry 已完成静态收口；下一个实施批次是 Batch 7 独立日志降噪开关和长时性能回归。
-3. 按 `TestPlan.zh-CN.md` 运行 config migration、settings/request snapshot、Batch 5/6 disposable-save、Sundries 共存与卸载矩阵；静态 harness 不替代 gameplay 证据。
+2. Batch 5 marker/Zone Trade/observation/journal、Batch 6 Wiki/Psychometry 和 Batch 7 精确消息/外部 logger 已完成静态收口；下一个实施批次是 Batch 8 zone/rest Tidy 调度。
+3. 按 `TestPlan.zh-CN.md` 运行 config migration、settings/request snapshot、Batch 5–7 disposable-save、Sundries/Workshop `3395456880` 共存、长时性能与卸载矩阵；静态 harness 不替代 gameplay 证据。

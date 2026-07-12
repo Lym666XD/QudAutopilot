@@ -18,6 +18,7 @@ Qud Autopilot consolidates common QoL automation into one menu:
 - Importance markers for unread books, unlearned data disks, low cells, merchants, legendary/ritual NPCs, quest/trainer/restock signals.
 - Optional journal notes for important targets and current location.
 - Mass Psychometry prompt from the vanilla ability only, with preflight confirmation, exactly one vanilla activation gate, post-gate replanning, live candidate revalidation, and vanilla learned-recipe state; no independent Preview/Run bypass.
+- Two independent, default-off vanilla-message filters: exact ordinary-Watervine pass-by suppression and a three-turn same-context blocked-path deduplicator. External Qud Autopilot log deduplication remains a separate option.
 - Autoexplore QoL: distant non-targeting hostile handling, stop reasons, and pre-explore preparation.
 - Auto-digging is currently safe-paused; only carried drill-tool detection remains active.
 
@@ -36,6 +37,8 @@ Batch 4B-3 is implemented and passes 72/72 isolated assertions, with the revised
 Batch 5 markers, Zone Trade, and journal observation are implemented and pass 50/50 isolated assertions. Display formatting is read-only, reliable vanilla signals are shared, optional vanilla notes remain default-off, and transient state is isolated by the vanilla GameID. Real display, journal, zone-change, and third-party-mod behavior is still pending in-game verification.
 
 Batch 6 Local Wiki/Psychometry is implemented and passes 66/66 isolated/source-boundary assertions. Unidentified disclosure is fail-closed unless the explicit spoiler switch is on, and Mass Psychometry is reachable only through the player's vanilla ability command. Modern/classic inventory return behavior, real Reality Distortion and ability behavior, Sundries coexistence, recipe save persistence, and uninstall behavior remain unverified in game.
+
+Batch 7 message filtering/logger work is implemented and passes 56/56 isolated/source-boundary assertions, with all production scripts compiling against the current game assemblies. It removes global `Terse` toggling and the ineffective liquid patch, hides only exact ordinary Watervine objects without runtime seen/important/creature signals, patches the unique ordinary ground-blocked message call, keeps its process cache weak, and returns from exact external-log duplicates before formatting/allocation/file work. Caves of Qud was not launched; real UI/gameplay, Workshop coexistence, and long-session performance remain unverified.
 
 ## Design Rule
 
@@ -91,7 +94,7 @@ Release hygiene:
 
 ## Next Work
 
-1. Implement Batch 7's independent vanilla-message filters and logger hot-path checks.
-2. Validate the completed Batch 5/6 marker, journal, Wiki, Psychometry, and Sundries paths in disposable saves alongside the existing configuration, pickup, inventory, and trade matrices.
-3. Implement the Batch 8 zone/rest Tidy trigger and Batch 8A vanilla auto-equip/next-bump Auto-dig fallback.
+1. Implement the Batch 8 zone/rest Tidy trigger while preserving the manual action and default-off toggle.
+2. Validate the completed Batch 5–7 marker, journal, Wiki, Psychometry, message-filter, Workshop-coexistence, and performance paths in disposable saves alongside the existing configuration, pickup, inventory, and trade matrices.
+3. Implement the Batch 8A vanilla auto-equip/next-bump Auto-dig fallback.
 4. Complete disposable-save and physical-uninstall regression matrices before release-candidate status.

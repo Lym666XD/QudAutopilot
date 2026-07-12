@@ -36,7 +36,7 @@
 | 重要目标/位置 | `You Spot a Legendary!`、`Automatic Player Location Note`、`Parasang Region` | 已实现运行时 importance markers、可选 journal note、当前位置 note、parasang 3x3 标记。 | Journal note 继续默认关闭；增强 `[quest]`、`[trainer]`、`[restocks]` 信号。 |
 | 自动探索 | `Autoexplore+` | 已实现远处非追击感官敌人不打断、停止原因日志、探索前轻量准备。 | 继续加 stop reason 和测试材料。 |
 | 自动挖掘 | `Auto Digging Tool` | 当前安全暂停，只保留 carried Drill 工具检测和日志。 | 下一步做无 part 的“撞墙时用背包工具挖一次”。 |
-| 日志降噪 | `You Pass by.. Nothing!`、`Sundries` | 已折叠 Qud Autopilot 自己的重复日志。 | 尚未过滤原版 message log 的 watervine/blocked path 刷屏。 |
+| 日志降噪 | `You Pass by.. Nothing!`、`Sundries` | Batch 7 已删除全局 Terse/无效 liquid patch；外部 log dedup 与两个独立 default-off vanilla filter 分离。只隐藏 routine exact `Watervine`（无 seen/important/Brain），blocked path 按同 GameID/zone/player/blocker/text 的 3-turn 显示窗口折叠。 | Batch 7 harness 56/56、全 Scripts 编译通过；真实 UI、`3395456880` 共存和长时性能仍待验证。 |
 | 自动战斗 | `Automated fight and movement` | 暂缓。 | Milestone 9 暂不做。 |
 
 ## 参考价值最高的 Mod
@@ -47,12 +47,18 @@
 - `Manage Liquids`：液体容器排序、reserve、液体电池补充是液体模块核心参考。
 - `QudUX`：UI 和 workflow 值得参考，但玩家 part / screen state 持久化策略不适合照搬。
 - `Auto Digging Tool`：说明“背包工具参与自动挖掘”是明确需求，但我们不能采用给武器/玩家临时加 part 的路线。
-- `You Pass by.. Nothing!`：原版消息降噪参考，后续应做成独立开关。
+- `You Pass by.. Nothing!`：证明 pass-by 降噪是真实需求，但它默认开启的主选项会通过全局 `Terse` 隐藏整类 pass-by。Qud Autopilot Batch 7 改为自己的独立 default-off exact-Watervine 开关。
 
 ## Batch 6 共存边界
 
 - `Sundries` 的 mass Psychometry 与 Qud Autopilot 监听同一原版 command。Qud Autopilot 使用明确的 Harmony 优先级/先后关系：本功能开启时优先领取 command，避免双弹窗和双写入；本功能关闭时 fail-open，不阻止 Sundries 或原版。这是静态共存设计，不是真实订阅组合的已验证结果。
 - Qud Autopilot 的 Local Wiki disclosure gate 只能约束自己的 action、panel 和 Structured Preview。`Let Me Wiki That For You` 等其他 mod 独立注册的网络 Wiki/action 可以使用原始 blueprint 打开外部页面，不会自动经过我们的未鉴定 toggle。测试防剧透时必须分别检查/关闭这些外部 action，不能用 Qud Autopilot 的 toggle 推断其他 mod 也已脱敏。
+
+## Batch 7 与 `You Pass by.. Nothing!`
+
+- Qud Autopilot 只 Postfix 原版 `Physics.SkipInPassingBy` 的单对象决策。即使 blueprint exact `Watervine`，只要有 runtime `SeenMessage`、`IsImportant()` 为 true（包括 QuestItem/Storied/玩家 mark 等原版重要信号）或存在 `Brain`，也保留；查询异常 fail-open。Gnawed/Chiliad/Bloody 等非 exact blueprint 始终保留。
+- Workshop `3395456880` 的 `Hide 'You pass by ..' messages` 选项默认 Yes，它会在更外层临时切换全局 `Terse`，因此可以先于 Qud Autopilot 的精确决策隐藏整类 pass-by 消息。测试我们的 Watervine 开关时必须关闭该 Workshop 选项；否则“没看到消息”不能证明 Qud Autopilot 过滤生效。
+- Blocked-path 过滤不使用全局 Terse，只替换普通地面 “The way is blocked by ...” 唯一 call；与 `3395456880` 的 pass-by 开关无关。两 mod 的真实 Harmony 顺序、UI 及长时性能尚未实机验证。
 
 ## 明确不照搬
 
@@ -69,4 +75,4 @@
 2. Trade UI 买/卖和 Zone Trade 需要继续实测。
 3. Tidy Pack 按已确认的 zone change / 有效 rest 事件触发，不再采用 pickup 后或每日一次。
 4. Auto-dig 先实现“原版自动装备，本次结束；下一次 bump 原版挖掘”的稳定回退。
-5. 原版 message log 降噪尚未完成。
+5. Batch 7 原版 message log 降噪已实现，但真实 UI、Workshop `3395456880` 共存和长时性能仍待验证。

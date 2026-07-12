@@ -26,7 +26,7 @@
 
 旧文件迁移顺序是 dry-run 分类 → 全局 schema/来源/目标预检 → 逐字节内容寻址备份 → SHA-256 复核 → 精确哈希确认 → 原子写入。任一候选失败或目标内容冲突时本轮不写任何 active target；诊断报告与备份仍可安全落盘。玩家确认绑定刚显示的 pending-hash 指纹；phase 2 只从已验证 backup/immutable snapshot 写，并在写入前及完成标记前复核来源。确认快照之后才出现的新字节保留在 legacy 原位、另做内容寻址 backup 并标为未应用。目标已与预期完全一致时可作为幂等续跑点。旧 test matrix 只进 history，旧日志只进 archive，空的全局 important-target state 不会被分配给任意 GameID，combat/protected-storage 不激活。
 
-全局 Options 只保留 XML 中真实注册的 8 项；行为开关统一由 settings v3 和主菜单管理。v3 新增 `hideEmptyTradeConversationOption=false`、`bulkVendorServices=false`、`confirmBulkVendorServicesPrice=true`。v1/v2 来源会先按来源版本和 SHA-256 写逐字节精确备份与独立迁移报告，再原子升级；严格 schema 不接受把一部分 v3 字段塞进 v2。一次性 legacy Options migration 只迁移历史上确实由 Options 提供的 autoget hook、pickup 后拆解和 scrap-key 标准化三个值；捕获失败或非法值不会写完成标记，也不会把目标设置静默改成 false。其他退役隐藏 Options 值只记录，不覆盖外部 settings 权威。
+全局 Options 只保留 XML 中真实注册的 10 项；Batch 7 新增的 Watervine pass-by 和 blocked-path 过滤各自独立、默认关闭，与默认开启的外部 log dedup 分离。其他自动化行为开关统一由 settings v3 和主菜单管理。v3 新增 `hideEmptyTradeConversationOption=false`、`bulkVendorServices=false`、`confirmBulkVendorServicesPrice=true`。v1/v2 来源会先按来源版本和 SHA-256 写逐字节精确备份与独立迁移报告，再原子升级；严格 schema 不接受把一部分 v3 字段塞进 v2。一次性 legacy Options migration 只迁移历史上确实由 Options 提供的 autoget hook、pickup 后拆解和 scrap-key 标准化三个值；捕获失败或非法值不会写完成标记，也不会把目标设置静默改成 false。其他退役隐藏 Options 值只记录，不覆盖外部 settings 权威。
 
 ## 高级规则
 
@@ -188,6 +188,16 @@
 - Activate 成功后废弃预飞计划并从 live inventory 重建。重建集为空时零写入结束；identity/key 集合变化时以新 `N` 二次确认，未变化时直接继续。
 - 每个候选提交前再次检查持有关系、action、epistemic/Sifrah/复杂度、exact blueprint 和 recipe 状态。Sample 建立、`MakeUnderstood()` 或 recipe 生成失败时跳过/停止并准确报告；成功只写原版 learned blueprint / known recipe 集合。
 - Harmony 指定 Qud Autopilot 在自身功能启用时优先于 `Ceres_Sundries` 处理精确 command，避免双弹窗/双提交；本功能关闭时不领取 command。真实 Sundries 共存仍需游戏内验证。
+
+### 外部日志与原版消息过滤
+
+- `Reduce repeated log lines` 只影响 Qud Autopilot 外部日志/可选 Unity mirror，不切换 `Player.Messages.Terse`。它只折叠 exact 连续 short Info/Debug；Warn/Error/exception/force/多行/过长行不进入 dedup。
+- Exact duplicate 在 `FormatLine`、复合 suppression key/临时 `List`、Recent buffer、file append 和 Unity mirror 前增加计数并返回。下一不同行才先 flush 一条 summary，再写新行；Unity/Recent/file 保持同样的可观察顺序。`[ThreadStatic]` guard 只抑制同线程递归，所有共享 session/recent/suppression/file 状态在同一 `Gate` 内串行。
+- `Hide routine watervine pass-by messages` 默认关闭。Postfix 不翻转原版 `Physics.SkipInPassingBy` 已有 true；只在 blueprint ordinal exact `Watervine`、无 runtime `SeenMessage`、`IsImportant()==false`（因而 QuestItem/Storied/玩家 mark 等重要对象保留）、无 `Brain` 时改为 skip。任一对象查询异常 fail-open；Gnawed/Chiliad/Bloody 等非 exact 变体始终保留。
+- `Reduce repeated blocked-path messages` 默认关闭。Transpiler 只在 `Physics.HandleEvent(ObjectEnteringCellEvent)` 中唯一 exact “The way is blocked by ” string anchor 与后续 `call`/`callvirt` opcode + 同签名 `AddPlayerMessage` 都成立时，把该 call operand 替换为 wrapper。不改指令数/堆栈形状；锚点缺失、多义、opcode 或 call 不匹配时原样返回 IL 并 fail-open。
+- Blocked wrapper 只在 mover 是 `The.Player`，GameID/zone/turn 都可用，文本 ordinal 以 “The way is blocked by ” 开头时考虑折叠。键为 GameID、zone ID、player 引用、blocker 引用和 exact text；同键且距离最后一条实际显示行 `<=3` turns 才折叠，折叠尝试不延长窗口。不同 object 即使文本一样也不折叠。
+- Blocker/mover 上下文用 thread-static stack-like save/restore，Harmony finalizer 在正常/异常退出时恢复外层。跨调用窗口只以 `WeakReference` 持有上一 blocker/mover，不为 process-only dedup 强留旧存档对象。两个 vanilla filter 服从总开关，Options 读取异常时全部 fail-open。
+- Workshop `3395456880` 的主 pass-by 选项默认开启并使用全局 `Terse`。要验证 Qud Autopilot 的 exact routine-Watervine 策略，必须先关闭该 Workshop 选项。Batch 7 harness 56/56、全 Scripts 编译通过；真实 UI/gameplay/Workshop/长时性能仍 `not verified`。
 
 ### 临时 `safe-paused`
 
