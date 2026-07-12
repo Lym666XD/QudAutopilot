@@ -289,4 +289,6 @@ Charge 子步已完成：手动 Charge 逐项处理规划候选，Auto Charge �
 
 Liquid/Tidy 子步已完成：collection 只接受六种 common ID 且当前 registry definition 必须属于原版 assembly；同名 mod replacement、其他 ID、混合与稀有液体均不进入 preview。每笔只有一次显式 `AllowLiquidCollectionEvent` 和一次原版 `MixWith(... Amount, UseTempSplit:false)`，无 caller split、字段 snapshot/restore、手写 rollback、fault adapter 或 process lock。失败首错停批并保留已完成计数；Tidy 的 Safe Stack 因排除所有液体对象而独立运行。
 
-证据：Charge harness 33/33、Liquid harness 37/37、全 Scripts C# 9 warnings-as-errors 编译、Batch 4B-0 50/50 与 4B-1 66/66 回归均通过。未启动 Caves of Qud，真实对象、事件、能量、veto、其他 mod handler 和 partial failure 尚未验证。Safe Stack 与 Unload 子步仍在实施。
+Safe Stack 子步已完成：候选按 ordinal blueprint 线性分桶，不再调用 `SameAs` 预分组或逐 source 扫全背包；每次原版 `CheckStack` 前要求计划 bucket 仍有第二个 live safe peer。每次调用后观察 direct-inventory 总单位与 stack reduction，异常/不守恒/返回矛盾首错停批并保留原版结果；不写 Count、不销毁、不回滚。
+
+证据：Charge harness 33/33、Liquid harness 37/37、全 Scripts C# 9 warnings-as-errors 编译、Batch 4B-0 50/50 与 4B-1 66/66 回归均通过。未启动 Caves of Qud，真实对象、事件、能量、veto、其他 mod handler 和 partial failure 尚未验证。Unload 子步仍在实施；Safe Stack/Unload 的合并静态边界 harness 将随最后一个子步提交。

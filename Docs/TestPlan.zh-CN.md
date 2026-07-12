@@ -56,7 +56,7 @@
 | `autoget_vanilla_veto` | 覆盖 hidden、异相、`NoAutoget`、玩家刚丢下、不可拿取、fungal vision 和模拟其他 mod veto；任何 vanilla `CanAutoget=false` 都不得翻转。 | 静态/纯逻辑检查 pass：不存在 `CanAutoget`/全局 `ShouldAutoget` patch，allow 在 fresh capability=false 时不能生成命令；真实对象/其他 mod veto 仍 `not verified`。 |
 | `pickup_topology` | 覆盖同格、合法相邻、隔墙、关闭/打开门、绕路、目标消失、超重、敌人出现和用户中断；每个回调最多一个耗能动作，退出后清理状态。 | 静态编译与动作结构断言 pass；实际 topology、energy trace、敌对/用户中断及 N=100 计数仍 `not verified`。 |
 | `charge_transaction` | 覆盖普通/堆叠 cell、损坏、锈蚀、EMP、socket 变化、`CanBeSlotted`/replace/remove veto、能量不足和异常。Auto Charge 每回合最多一个；手动 Run 可逐项处理候选，每项只提交一次原版 Replace Cell。以最小最终 socket、返回值、能量和事件 trace 结算；原版 partial 可保留，首错停批，不重试或手写修复。 | Batch 4B-2 Charge harness 33/33 pass：静态确认 stack `Count` 逐单位规划、手动逐项、Auto 每回合一个、普通 stale 跳过、请求级错误/原版 false/异常/最小结果失败首错停批，且没有手写 socket/cell/能量操作。真实对象、事件、能量和 partial trace 仍 `not verified`。 |
-| `safe_stack_transaction` | 准备普通同类堆叠、`AllowInventoryStack` veto、`SameAs` 边界、异常和第三方 mod 监听。每个 source 最多一次原版 `CheckStack`；同一 Run 只建立一次 settings/safety snapshot，不在原版扫描前多轮 O(n²) `SameAs` 扫描。每次调用后核对必要单位守恒；异常立即停批，不手写 Count 或回滚原版 partial state。 | Batch 4 旧实现静态/IL 断言 pass；4B-1 静态确认同一同步 Run 只捕获一份 SafetyContext。4B-2 候选/事务去重、veto/异常与 N 组实测待验证。 |
+| `safe_stack_transaction` | 准备普通同类堆叠、`AllowInventoryStack` veto、`SameAs` 边界、异常和第三方 mod 监听。每个 source 最多一次原版 `CheckStack`；同一 Run 只建立一次 settings/safety snapshot，不在原版扫描前多轮 O(n²) `SameAs` 扫描。每次调用后核对必要单位守恒；异常立即停批，不手写 Count 或回滚原版 partial state。 | Batch 4B-2 已静态确认线性 blueprint bucket、无手写 `SameAs` 预分组、live-peer gate、每 source 单一 `CheckStack` call site、单位守恒/stack reduction 与 possible-partial 报告；全 Scripts 编译通过。真实 veto、异常、原版目标选择与 N 组实测仍 `not verified`。 |
 | `unload_transaction` | ammo 覆盖原版 `UnloadMagazineAmmo` false/veto/异常；cell 覆盖 `AttemptRemoveCell` 的 `BeforeRemoveCell`、`CommandTakeObject`、能量和 stack。手动 Run 对快照中候选逐项提交；普通失效可跳过，原版 false/异常首错停批，已完成项保留。最终 loader/socket 结果和 cell 外层事件缺口要公开；不要求第三方 handler 后 blueprint/unit 必须与执行前精确同形。 | Batch 4 旧实现静态/IL 断言 pass；4B-1 静态确认同一同步 Run 固定 settings/rules/SafetyContext。当前一次只卸一个；4B-2 批量恢复与游戏内事件/能量/equipped/异常待验证。 |
 | `journal_display_reentrancy` | 开关 important note，重复查看显示名、换 zone、清理和重建；不得递归、重复写 note 或留下无法清理记录。 | `not verified` |
 | `zone_trade_merchant_signal` | 使用 vanilla merchant、restocker、modded merchant、Mehmet、watervine farmer、同伴、玩家拥有生物和普通 Commerce 对象；只纳入可靠 merchant 正例。 | `not verified` |
@@ -174,6 +174,8 @@ Batch 4 的 40/40 与 Batch 4A 的 38/38 仍是对当时实现的真实历史证
 - Liquid collection 只接受六种 common ID 且当前 registry definition 必须来自原版 assembly；同名 mod replacement、其他 ID、混合/稀有液体在 group/preview 前排除。每笔恰有一次显式 collection veto 和一次原版 `MixWith`，无 caller-side `Split`、字段 snapshot/restore、手写 rollback 或进程锁。
 - Liquid veto/false/异常/live drift/postcondition mismatch 首错停批并保留已完成计数；Tidy 随后独立运行 Safe Stack，因为 Safe Stack 硬排除所有带 `LiquidVolume` 的对象。
 - `Tools/Batch4B2LiquidHarness` **37/37 pass**。静态证据不覆盖真实 liquid handler、事件、声音或原版 partial failure，仍需 disposable save。
+- Safe Stack 使用 stable ordinal blueprint bucket，不再以 `SameAs` 做 O(n²) 预分组，也不在每个 source 前重扫整个 inventory。提交前若计划 bucket 已无第二个 live safe peer则跳过；否则最终兼容目标仍由原版 `CheckStack` 选择。
+- 每次原版调用后观察 direct-inventory unit total 与 stack reduction；异常、不守恒或返回/数量明显矛盾时首错停批并报告可能半提交，不直接写 Count、销毁对象或回滚。
 
 ## 5. P1 永久回归矩阵
 

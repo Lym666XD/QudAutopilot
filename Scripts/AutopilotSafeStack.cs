@@ -19,6 +19,7 @@ namespace QudAutopilot
         public int VanillaReportedMerges;
         public int ObservedStackReductions;
         public bool Interrupted;
+        public bool PossiblePartial;
         public int InventoryStacksBefore;
         public int InventoryStacksAfter;
         public long InventoryUnitsBefore;
@@ -32,7 +33,9 @@ namespace QudAutopilot
             {
                 if (Blocked)
                 {
-                    return "blocked after " + CheckStackCalls + " vanilla CheckStack call(s): " + BlockReason;
+                    return "blocked after " + CheckStackCalls + " vanilla CheckStack call(s): "
+                        + BlockReason
+                        + (PossiblePartial ? " Possible partial result; inspect inventory before retrying." : string.Empty);
                 }
                 if (Executed)
                 {
@@ -40,7 +43,8 @@ namespace QudAutopilot
                         + ObservedStackReductions + " inventory stack reduction(s), "
                         + InventoryStacksBefore + " -> " + InventoryStacksAfter + ".";
                 }
-                return "found " + StackGroups + " safe stack group(s), " + StacksInGroups + " item stack(s).";
+                return "found " + StackGroups + " possible blueprint bucket(s), "
+                    + StacksInGroups + " item stack(s); vanilla decides actual compatibility.";
             }
         }
 
@@ -56,11 +60,12 @@ namespace QudAutopilot
             builder.AppendLine("Vanilla-reported merges: " + VanillaReportedMerges);
             builder.AppendLine("Observed inventory stack reductions: " + ObservedStackReductions);
             builder.AppendLine("Interrupted: " + Interrupted);
+            builder.AppendLine("Possible partial result: " + PossiblePartial);
             builder.AppendLine("Inventory stacks before: " + InventoryStacksBefore);
             builder.AppendLine("Inventory stacks after: " + InventoryStacksAfter);
             builder.AppendLine("Inventory units before: " + InventoryUnitsBefore);
             builder.AppendLine("Inventory units after: " + InventoryUnitsAfter);
-            builder.AppendLine("Risk model: vanilla-risk-equivalent; the mod calls CheckStack once per revalidated source and never edits counts or rolls back native results.");
+            builder.AppendLine("Risk model: vanilla-risk-equivalent; blueprint buckets only select possible peers, and vanilla CheckStack decides actual compatibility once per revalidated source. The mod never edits counts or rolls back native results.");
             if (Blocked)
             {
                 builder.AppendLine("Blocked: " + BlockReason);
@@ -115,31 +120,41 @@ namespace QudAutopilot
 
         private static AutopilotSafeStackReport BuildReportNoThrow(AutopilotSafetyContext context)
         {
+            AutopilotSafeStackReport report = new AutopilotSafeStackReport
+            {
+                Executed = context != null && context.Execute
+            };
             try
             {
-                return BuildReport(context);
+                return BuildReport(context, report);
             }
             catch (Exception exception)
             {
-                AutopilotLog.Error("Safe Stack stopped; earlier vanilla CheckStack calls, if any, were not rolled back", exception);
-                return new AutopilotSafeStackReport
+                report.Blocked = true;
+                report.Interrupted = true;
+                report.PossiblePartial = report.PossiblePartial
+                    || (report.Executed && report.CheckStackCalls > 0);
+                report.BlockReason = "safe stack failed after " + report.CheckStackCalls
+                    + " vanilla CheckStack call(s): " + exception.Message;
+                try
                 {
-                    Executed = context != null && context.Execute,
-                    Blocked = true,
-                    Interrupted = true,
-                    BlockReason = "safe stack failed: " + exception.Message
-                };
+                    AutopilotLog.Error(
+                        "Safe Stack stopped; completed vanilla CheckStack calls were retained",
+                        exception);
+                }
+                catch
+                {
+                }
+                return report;
             }
         }
 
-        private static AutopilotSafeStackReport BuildReport(AutopilotSafetyContext context)
+        private static AutopilotSafeStackReport BuildReport(
+            AutopilotSafetyContext context,
+            AutopilotSafeStackReport report)
         {
             bool execute = context != null && context.Execute;
             GameObject actor = context == null ? null : context.Actor;
-            AutopilotSafeStackReport report = new AutopilotSafeStackReport
-            {
-                Executed = execute
-            };
 
             if (context == null)
             {
@@ -182,62 +197,72 @@ namespace QudAutopilot
             }
 
             report.SafeCandidates = candidates.Count;
-            List<List<GameObject>> groups = BuildGroups(candidates);
-            SummarizeGroups(report, groups);
+            List<StackBucket> buckets = BuildBuckets(candidates);
+            SummarizeBuckets(report, buckets);
 
             if (execute && report.StackGroups > 0)
             {
-                RunCheckStack(context, inventory, groups, report);
+                RunCheckStack(context, inventory, buckets, report);
             }
 
             report.InventoryStacksAfter = inventory.GetObjectsDirect().Count;
             report.InventoryUnitsAfter = CountInventoryUnits(inventory.GetObjectsDirect());
             if (execute
+                && !report.Blocked
                 && report.InventoryUnitsBefore >= 0
                 && report.InventoryUnitsAfter >= 0
                 && report.InventoryUnitsAfter != report.InventoryUnitsBefore)
             {
-                string diagnostic = "diagnostic only: vanilla CheckStack changed inventory units from "
-                    + report.InventoryUnitsBefore + " to " + report.InventoryUnitsAfter + "; no rollback was attempted";
-                AddSkip(report, null, diagnostic);
-                AutopilotLog.Warn("Safe Stack " + diagnostic);
+                StopStackBatch(
+                    report,
+                    null,
+                    "the final direct-inventory unit total changed from " + report.InventoryUnitsBefore
+                        + " to " + report.InventoryUnitsAfter
+                        + "; native state was retained and no rollback was attempted",
+                    null,
+                    possiblePartial: true);
             }
             return report;
         }
 
-        private static List<List<GameObject>> BuildGroups(List<GameObject> candidates)
+        private sealed class StackBucket
         {
-            candidates.Sort((a, b) => string.Compare(a?.Blueprint, b?.Blueprint, StringComparison.OrdinalIgnoreCase));
-            List<List<GameObject>> groups = new List<List<GameObject>>();
+            public string Blueprint;
+            public readonly List<GameObject> Items = new List<GameObject>();
+        }
+
+        private static List<StackBucket> BuildBuckets(List<GameObject> candidates)
+        {
+            Dictionary<string, StackBucket> byBlueprint =
+                new Dictionary<string, StackBucket>(StringComparer.Ordinal);
+            List<StackBucket> buckets = new List<StackBucket>();
 
             for (int i = 0; i < candidates.Count; i++)
             {
                 GameObject item = candidates[i];
-                bool added = false;
-                for (int j = 0; j < groups.Count; j++)
+                string blueprint = item.Blueprint;
+                StackBucket bucket;
+                if (!byBlueprint.TryGetValue(blueprint, out bucket))
                 {
-                    if (groups[j].Count > 0 && CanStackTogether(item, groups[j][0]))
+                    bucket = new StackBucket
                     {
-                        groups[j].Add(item);
-                        added = true;
-                        break;
-                    }
+                        Blueprint = blueprint
+                    };
+                    byBlueprint.Add(blueprint, bucket);
+                    buckets.Add(bucket);
                 }
-
-                if (!added)
-                {
-                    groups.Add(new List<GameObject> { item });
-                }
+                bucket.Items.Add(item);
             }
 
-            return groups;
+            return buckets;
         }
 
-        private static void SummarizeGroups(AutopilotSafeStackReport report, List<List<GameObject>> groups)
+        private static void SummarizeBuckets(AutopilotSafeStackReport report, List<StackBucket> buckets)
         {
-            for (int i = 0; i < groups.Count; i++)
+            for (int i = 0; i < buckets.Count; i++)
             {
-                List<GameObject> group = groups[i];
+                StackBucket bucket = buckets[i];
+                List<GameObject> group = bucket.Items;
                 if (group.Count < 2)
                 {
                     continue;
@@ -265,20 +290,22 @@ namespace QudAutopilot
 
                 report.StackGroups++;
                 report.StacksInGroups += group.Count;
-                report.Groups.Add(group.Count + " stack(s), total count " + totalCount + ": " + DescribeNoThrow(group[0]));
+                report.Groups.Add("blueprint " + bucket.Blueprint + ": " + group.Count
+                    + " possible stack(s), total count " + totalCount
+                    + "; vanilla compatibility is decided only by CheckStack");
             }
         }
 
         private static void RunCheckStack(
             AutopilotSafetyContext context,
             Inventory inventory,
-            List<List<GameObject>> groups,
+            List<StackBucket> buckets,
             AutopilotSafeStackReport report)
         {
             GameObject actor = context.Actor;
-            for (int i = 0; i < groups.Count; i++)
+            for (int i = 0; i < buckets.Count; i++)
             {
-                List<GameObject> group = groups[i];
+                List<GameObject> group = buckets[i].Items;
                 if (group.Count < 2)
                 {
                     continue;
@@ -292,7 +319,8 @@ namespace QudAutopilot
                         if (!GameObject.Validate(actor) || !actor.IsPlayer())
                         {
                             StopStackBatch(report, source,
-                                "actor is no longer a valid player before the next CheckStack call", null);
+                                "actor is no longer a valid player before the next CheckStack call", null,
+                                possiblePartial: report.CheckStackCalls > 0);
                             return;
                         }
 
@@ -302,21 +330,15 @@ namespace QudAutopilot
                             AddSkip(report, source, "skipped before CheckStack: " + sourceReason);
                             continue;
                         }
-
-                        bool hasLiveTarget;
-                        string targetValidationReason;
-                        if (!TryValidateLiveTargets(
-                            actor,
-                            source,
-                            inventory,
-                            out hasLiveTarget,
-                            out targetValidationReason))
+                        if (!string.Equals(source.Blueprint, buckets[i].Blueprint, StringComparison.Ordinal))
                         {
-                            AddSkip(report, source, "skipped before CheckStack: " + targetValidationReason);
+                            AddSkip(report, source, "skipped before CheckStack: blueprint changed after planning");
                             continue;
                         }
-                        if (!hasLiveTarget)
+                        if (!HasLiveBucketPeer(actor, source, buckets[i]))
                         {
+                            AddSkip(report, source,
+                                "skipped before CheckStack: no second live safe item remains in the planned blueprint bucket");
                             continue;
                         }
 
@@ -326,7 +348,8 @@ namespace QudAutopilot
                         if (unitsBeforeCall < 0)
                         {
                             StopStackBatch(report, source,
-                                "could not establish the diagnostic unit baseline before CheckStack", null);
+                                "could not establish the diagnostic unit baseline before CheckStack", null,
+                                possiblePartial: report.CheckStackCalls > 0);
                             return;
                         }
                         report.CheckStackCalls++;
@@ -346,7 +369,8 @@ namespace QudAutopilot
                                 "the diagnostic unit total changed across vanilla CheckStack from "
                                 + unitsBeforeCall + " to " + unitsAfterCall
                                 + "; remaining sources were not attempted and no rollback was attempted",
-                                null);
+                                null,
+                                possiblePartial: true);
                             return;
                         }
 
@@ -358,7 +382,8 @@ namespace QudAutopilot
                                 StopStackBatch(report, source,
                                     "vanilla CheckStack reported a merge but the observed direct-inventory stack reduction was "
                                     + observedReduction + " instead of exactly one; native state was left unchanged by the mod",
-                                    null);
+                                    null,
+                                    possiblePartial: true);
                                 return;
                             }
                         }
@@ -366,7 +391,8 @@ namespace QudAutopilot
                         {
                             StopStackBatch(report, source,
                                 "vanilla CheckStack returned false but the direct-inventory stack count changed; native state was left unchanged by the mod",
-                                null);
+                                null,
+                                possiblePartial: true);
                             return;
                         }
                         else
@@ -379,79 +405,54 @@ namespace QudAutopilot
                     {
                         StopStackBatch(report, source,
                             "CheckStack threw; remaining sources were not attempted and earlier native merges were not rolled back",
-                            exception);
+                            exception,
+                            possiblePartial: true);
                         return;
                     }
                 }
             }
         }
 
-        private static bool TryValidateLiveTargets(
+        private static bool HasLiveBucketPeer(
             GameObject actor,
             GameObject source,
-            Inventory inventory,
-            out bool hasLiveTarget,
-            out string reason)
+            StackBucket bucket)
         {
-            hasLiveTarget = false;
-            reason = string.Empty;
-            IList<GameObject> directItems = inventory.GetObjectsDirect();
-            for (int i = 0; i < directItems.Count; i++)
-            {
-                GameObject candidate = directItems[i];
-                if (ReferenceEquals(candidate, source))
-                {
-                    continue;
-                }
-
-                if (!CouldBeVanillaStackTarget(candidate, source))
-                {
-                    continue;
-                }
-
-                string targetReason;
-                if (!IsSafeStackCandidate(actor, candidate, out targetReason))
-                {
-                    reason = "a possible vanilla destination is not a safe candidate: "
-                        + DescribeNoThrow(candidate) + " (" + targetReason + ")";
-                    return false;
-                }
-
-                // Stacker.CheckInventoryForStacking invokes target.SameAs(source), so preserve
-                // that direction during the final candidate revalidation.
-                hasLiveTarget = true;
-            }
-            return true;
-        }
-
-        private static bool CouldBeVanillaStackTarget(GameObject target, GameObject source)
-        {
-            if (CanStackTogether(target, source))
-            {
-                return true;
-            }
-            try
-            {
-                return target != null
-                    && source != null
-                    && target.HasTag("AlwaysStack")
-                    && string.Equals(target.Blueprint, source.Blueprint, StringComparison.Ordinal)
-                    && target.IsTemporary == source.IsTemporary;
-            }
-            catch
+            if (bucket == null
+                || source == null
+                || !string.Equals(source.Blueprint, bucket.Blueprint, StringComparison.Ordinal))
             {
                 return false;
             }
+
+            for (int i = 0; i < bucket.Items.Count; i++)
+            {
+                GameObject peer = bucket.Items[i];
+                if (ReferenceEquals(peer, source))
+                {
+                    continue;
+                }
+
+                string peerReason;
+                if (IsSafeStackCandidate(actor, peer, out peerReason)
+                    && string.Equals(peer.Blueprint, bucket.Blueprint, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static void StopStackBatch(
             AutopilotSafeStackReport report,
             GameObject source,
             string reason,
-            Exception exception)
+            Exception exception,
+            bool possiblePartial)
         {
             report.Interrupted = true;
             report.Blocked = true;
+            report.PossiblePartial = report.PossiblePartial || possiblePartial;
             report.BlockReason = reason;
             AddSkip(report, source, reason);
             string message = "Safe Stack stopped after " + report.CheckStackCalls
@@ -496,31 +497,6 @@ namespace QudAutopilot
                 }
             }
             return total;
-        }
-
-        private static bool CanStackTogether(GameObject a, GameObject b)
-        {
-            if (a == null || b == null || a == b)
-            {
-                return false;
-            }
-            if (!string.Equals(a.Blueprint, b.Blueprint, StringComparison.OrdinalIgnoreCase))
-            {
-                return false;
-            }
-            if (a.GetIntProperty("Number") != b.GetIntProperty("Number"))
-            {
-                return false;
-            }
-
-            try
-            {
-                return a.SameAs(b);
-            }
-            catch
-            {
-                return false;
-            }
         }
 
         private static bool IsSafeStackCandidate(GameObject actor, GameObject item, out string reason)
@@ -612,6 +588,11 @@ namespace QudAutopilot
             if (item.Count <= 0)
             {
                 reason = "invalid stack count";
+                return false;
+            }
+            if (string.IsNullOrEmpty(item.Blueprint))
+            {
+                reason = "missing blueprint bucket key";
                 return false;
             }
 
