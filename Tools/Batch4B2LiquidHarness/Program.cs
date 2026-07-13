@@ -2,7 +2,7 @@ using System.Text;
 
 internal static class Program
 {
-    private const int ExpectedAssertions = 49;
+    private const int ExpectedAssertions = 52;
     private static int _assertions;
 
     private static int Main()
@@ -157,10 +157,28 @@ internal static class Program
             Check(processGroup.IndexOf("return;", StringComparison.Ordinal)
                     < processGroup.IndexOf("List<LiquidContainer> containers", StringComparison.Ordinal),
                 "unsafe registry metadata stops preview before transfer planning");
-            Check(processGroup.Contains("if (execute && container.SocketedCell)")
-                && processGroup.Contains("socketed liquid cell is preview-only")
-                && processGroup.Contains("if (!execute && container.SocketedCell)"),
-                "socketed liquid cells may be previewed but are always skipped during execution");
+            Check(processGroup.Contains("if (container.SocketedCell)")
+                && processGroup.Contains("socketed liquid cell is not part of the executable plan")
+                && processGroup.IndexOf("continue;", processGroup.IndexOf("if (container.SocketedCell)", StringComparison.Ordinal), StringComparison.Ordinal)
+                    < processGroup.IndexOf("IsContainerCompatibleForLiquid", StringComparison.Ordinal),
+                "socketed liquid cells may be reported by preview but never enter its executable plan");
+            Check(processGroup.Contains("if (!container.ExecutionSourceAllowed && !container.ExecutionTargetAllowed)")
+                && processGroup.Contains("functional or nonstandard liquid object is not part of the executable plan"),
+                "objects with no executable liquid role are excluded from both preview and run planning");
+            string targetSpace = Slice(
+                liquids,
+                "private static int GetTargetSpace",
+                "private static int GetSourceAvailable");
+            string sourceAvailable = Slice(
+                liquids,
+                "private static int GetSourceAvailable",
+                "private static LiquidContainer PickReserveContainer");
+            Check(targetSpace.Contains("if (!target.ExecutionTargetAllowed)")
+                && sourceAvailable.Contains("if (!source.ExecutionSourceAllowed)"),
+                "preview and run apply the same executable source/target role gates");
+            Check(!targetSpace.Contains("bool execute")
+                && !sourceAvailable.Contains("bool execute"),
+                "liquid role planning cannot diverge by preview/run mode");
             string reportBoundary = Slice(
                 liquids,
                 "private static AutopilotLiquidReport BuildReportNoThrow",

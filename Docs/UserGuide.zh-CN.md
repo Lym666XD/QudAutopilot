@@ -60,7 +60,7 @@ Settings 按完整文件 generation 缓存：一次动作只使用一份已经�
 
 历史上三个隐藏 Options（autoget hook、pickup 后拆解、scrap-key 标准化）现在只在每次启动进程中做一次 best-effort 只读诊断；它们不会覆盖 `automation_settings.json`，也不会阻止功能运行。
 
-拆解策略第一次升级时另有一个一次性兼容桥：它会先把 `automation_settings.json` 和旧 `rules/disassemble.json` 逐字节保存到 `backups/disassembly-policy-v1/` 的 SHA-256 命名文件，再只导入当前 profile 中 enabled、`action=disassemble`、且纯粹由 `blueprintEquals` 构成的规则。旧 rule 文件不会被改写；模糊、contains、bits、tier 或复合规则不会导入。成功提交后写 `migration/disassembly-policy-v1.json`，因此玩家日后主动从 allowlist 删除某 blueprint，不会在重启时从旧文件重复加回。备份和 marker 也提供了明确的人工回滚证据。
+拆解策略第一次升级时另有一个一次性兼容桥：它会先把 `automation_settings.json` 和旧 `rules/disassemble.json` 逐字节保存到 `backups/disassembly-policy-v1/` 的 SHA-256 命名文件，再只导入当前 profile 中 enabled、`action=disassemble`、且纯粹由 `blueprintEquals` 构成的规则。旧 rule 文件不会被改写；模糊、contains、bits、tier 或复合规则不会导入。成功提交后写 `migration/disassembly-policy-v1.json`，因此玩家日后主动从 allowlist 删除某 blueprint，不会在重启时从旧文件重复加回。人工回滚导入结果时应恢复内容寻址的 settings 备份并保留有效 marker；删除 marker 的含义是要求下次加载重新执行迁移。
 
 ## 日志与原版消息降噪
 
@@ -132,12 +132,14 @@ Nearby 与 Zone Pickup 都是逐回合动作：每个调度回调最多拿一堆
 
 菜单直接控制原版 `Automatically disassemble scrap` 开关，并提供：
 
-- `Edit exact blueprint allowlist`
+- `Manage/remove exact blueprint allowlist`
 - `Add exact blueprint from inventory item`
 - `Preview disassembly`
 - `Run disassembly`
 
 自动触发仍走原版 `TookEvent/Autoexplore -> WantToDisassemble -> ConsiderScrap -> DisassembleAll`。原版开关是自动路径的唯一总开关：所有带标准 Scrap tag/property 的物品无需设置；其他物品只有 runtime `Blueprint` 与 external `automation_settings.json` allowlist 精确匹配时才允许。旧 bits/tier/`MaxHighestBitTier`、高级 `disassemble.json` 和原版 `Treat as Scrap` 标记都不会扩大这个范围。
+
+游戏内菜单不再接受任意 Blueprint 文本。新条目只能从玩家直接背包中的当前合格物品加入；important、任务、特殊、owned、未鉴定、装备、含内容物或其他硬保护对象不能借此建立规则。管理页只负责逐项移除或清空已有条目。外部 JSON 即使被手工写入受保护 Blueprint，运行时硬保护仍优先并拒绝拆解。
 
 这里读取的是所有 XML merge 完成后的 runtime Scrap tag/property。比如 Workshop `1440350071` Auto Disassemble Rifles 会显式把 Desert Rifle 标成 Scrap；启用它时步枪无需 Qud Autopilot allowlist，禁用它后才恢复为需要 exact Blueprint。这不是 Qud Autopilot 的名称猜测。Sundries 等 Mod 对 `ConsiderScrap` 的 postfix 仍可继续阻止其装饰物；同一收窄结果也用于 Preview、Run、背包顾问与蓝图模拟。
 
@@ -202,7 +204,7 @@ Trade / buy / sell 菜单另有三个 v3 开关：
 
 危险液体 `acid/lava/neutronflux/warmstatic`，特殊液体 `brainbrine/cloning/convalessence/proteangunk/sunslag`，以及 mixed、未知、新增、mod-provided 或用已知 ID 替换原版 definition 的液体，都会在规划前直接跳过，不能通过 JSON include 放开。
 
-`liquids.json` 仍按 v1 schema 读取。`includeLiquids` 仅为兼容旧文件而保留，不再决定固定 18-ID 范围；`excludeLiquids` 可以让玩家逐项关闭其中的安全液体。`reserveDrams` 继续生效，发布默认保留 64 drams water。旧 `includeSocketedCells=true` 最多让 socketed cell 出现在 preview；执行仍会跳过并提示先取下。
+`liquids.json` 仍按 v1 schema 读取。`includeLiquids` 仅为兼容旧文件而保留，不再决定固定 18-ID 范围；`excludeLiquids` 可以让玩家逐项关闭其中的安全液体。`reserveDrams` 继续生效，发布默认保留 64 drams water。旧 `includeSocketedCells=true` 最多让 socketed cell 作为 skip 说明出现在 preview；它不会进入 transfer 计划，执行仍会跳过并提示先取下。
 
 液体 preview 会标明仅预览/仅目标的容器。Safe Stack 会跳过 data disk、未识别 artifact、液体容器、普通容器、有 cell 的物品；它不直接改 stack Count。
 

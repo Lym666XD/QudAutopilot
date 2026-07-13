@@ -597,28 +597,36 @@ namespace QudAutopilot
                         continue;
                     }
                 }
-                if (execute && container.SocketedCell)
+                if (container.SocketedCell)
                 {
-                    report.ExecutionPolicySkips++;
-                    AddSkip(report, container.Item, "socketed liquid cell is preview-only; remove it before liquid consolidation");
+                    if (execute)
+                    {
+                        report.ExecutionPolicySkips++;
+                    }
+                    else
+                    {
+                        report.PreviewOnlyCandidates++;
+                    }
+                    AddSkip(report, container.Item, "socketed liquid cell is not part of the executable plan; remove it before liquid consolidation");
                     continue;
                 }
-                if (!execute && container.SocketedCell)
+                if (!container.ExecutionSourceAllowed && !container.ExecutionTargetAllowed)
                 {
-                    report.PreviewOnlyCandidates++;
-                    AddSkip(report, container.Item, "socketed liquid cell is execution-restricted");
-                }
-                if (execute && !container.ExecutionSourceAllowed && !container.ExecutionTargetAllowed)
-                {
-                    report.ExecutionPolicySkips++;
-                    AddSkip(report, container.Item, "functional or nonstandard liquid object is preview-only");
+                    if (execute)
+                    {
+                        report.ExecutionPolicySkips++;
+                    }
+                    else
+                    {
+                        report.PreviewOnlyCandidates++;
+                    }
+                    AddSkip(report, container.Item, "functional or nonstandard liquid object is not part of the executable plan");
                     continue;
                 }
-                if (!execute && (!container.ExecutionSourceAllowed || !container.ExecutionTargetAllowed))
+                if (!execute && !container.ExecutionSourceAllowed)
                 {
                     report.PreviewOnlyCandidates++;
-                    string role = container.ExecutionTargetAllowed ? "target-only" : "preview-only";
-                    AddSkip(report, container.Item, "liquid execution role is " + role);
+                    AddSkip(report, container.Item, "liquid execution role is target-only");
                 }
                 if (IsContainerCompatibleForLiquid(container, group.LiquidId, config))
                 {
@@ -664,7 +672,7 @@ namespace QudAutopilot
             for (int targetIndex = 0; targetIndex < containers.Count; targetIndex++)
             {
                 LiquidContainer target = containers[targetIndex];
-                int space = GetTargetSpace(target, reserveContainer, reserve, execute);
+                int space = GetTargetSpace(target, reserveContainer, reserve);
                 if (space <= 0)
                 {
                     continue;
@@ -679,7 +687,7 @@ namespace QudAutopilot
                     }
 
                     LiquidContainer source = containers[sourceIndex];
-                    int available = GetSourceAvailable(source, reserveContainer, reserve, execute);
+                    int available = GetSourceAvailable(source, reserveContainer, reserve);
                     if (available <= 0)
                     {
                         continue;
@@ -727,7 +735,7 @@ namespace QudAutopilot
                         target.CurrentVolume += amount;
                     }
 
-                    space = GetTargetSpace(target, reserveContainer, reserve, execute);
+                    space = GetTargetSpace(target, reserveContainer, reserve);
                 }
             }
         }
@@ -762,13 +770,13 @@ namespace QudAutopilot
             return StopAfterTransferFailure(report, source, failure, possiblePartial);
         }
 
-        private static int GetTargetSpace(LiquidContainer target, LiquidContainer reserveContainer, int reserve, bool execute)
+        private static int GetTargetSpace(LiquidContainer target, LiquidContainer reserveContainer, int reserve)
         {
             if (target == null || target.Volume == null)
             {
                 return 0;
             }
-            if (execute && !target.ExecutionTargetAllowed)
+            if (!target.ExecutionTargetAllowed)
             {
                 return 0;
             }
@@ -780,13 +788,13 @@ namespace QudAutopilot
             return maxSpace;
         }
 
-        private static int GetSourceAvailable(LiquidContainer source, LiquidContainer reserveContainer, int reserve, bool execute)
+        private static int GetSourceAvailable(LiquidContainer source, LiquidContainer reserveContainer, int reserve)
         {
             if (source == null || source.Volume == null)
             {
                 return 0;
             }
-            if (execute && !source.ExecutionSourceAllowed)
+            if (!source.ExecutionSourceAllowed)
             {
                 return 0;
             }

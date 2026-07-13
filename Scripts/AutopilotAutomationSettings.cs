@@ -5,6 +5,7 @@ using System.IO;
 using Newtonsoft.Json;
 using XRL.UI;
 using XRL.World;
+using XRL.World.Tinkering;
 
 namespace QudAutopilot
 {
@@ -299,18 +300,57 @@ namespace QudAutopilot
             }
         }
 
-        public static void EditDisassembleWhitelist()
+        public static void ManageDisassembleWhitelist()
         {
-            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
-            string input = Popup.AskString(
-                "Exact runtime blueprint IDs allowed for automatic disassembly. Standard Scrap needs no entry. Use commas between IDs; blank clears the list.",
-                Default: JoinList(settings.Disassemble.Whitelist.Blueprint),
-                MaxLength: 1000,
-                ReturnNullForEscape: true);
-            if (input != null)
+            while (true)
             {
-                settings.Disassemble.Whitelist.Blueprint = ParseList(input);
-                Save(settings);
+                AutopilotAutomationSettingsFile settings = CreateEditableCopy();
+                List<string> allowlist = settings.Disassemble.Whitelist.Blueprint;
+                List<string> options = new List<string>();
+                for (int i = 0; i < allowlist.Count; i++)
+                {
+                    options.Add("Remove: " + allowlist[i]);
+                }
+
+                int clearIndex = -1;
+                if (allowlist.Count > 0)
+                {
+                    clearIndex = options.Count;
+                    options.Add("Clear all exact blueprint entries");
+                }
+                options.Add("Back");
+
+                int choice = Popup.PickOption(
+                    Title: "Qud Autopilot: Exact Disassembly Blueprints",
+                    Intro: allowlist.Count == 0
+                        ? "No non-Scrap blueprints are allowed. Add one by selecting an eligible item carried directly in your inventory."
+                        : "Select an entry to remove it. New entries can only be added from an eligible item carried directly in your inventory; protected items cannot create rules.",
+                    Options: options.ToArray());
+
+                if (choice < 0 || choice == options.Count - 1)
+                {
+                    return;
+                }
+                if (choice == clearIndex)
+                {
+                    if (Popup.ShowYesNo("Remove all exact disassembly blueprint entries?") == DialogResult.Yes)
+                    {
+                        allowlist.Clear();
+                        Save(settings);
+                    }
+                    continue;
+                }
+                if (choice >= allowlist.Count)
+                {
+                    return;
+                }
+
+                string blueprint = allowlist[choice];
+                if (Popup.ShowYesNo("Remove exact disassembly blueprint " + blueprint + "?") == DialogResult.Yes)
+                {
+                    allowlist.RemoveAt(choice);
+                    Save(settings);
+                }
             }
         }
 
@@ -319,33 +359,12 @@ namespace QudAutopilot
             GameObject item,
             out string message)
         {
-            message = null;
-            if (actor == null || item == null || !ReferenceEquals(item.InInventory, actor))
+            if (!IsDisassembleBlueprintAddCandidate(actor, item, out message))
             {
-                message = "Choose an item carried directly in your inventory.";
-                return false;
-            }
-            if (item.HasTagOrProperty("Scrap"))
-            {
-                message = "Standard Scrap is already automatically eligible and needs no blueprint rule.";
                 return false;
             }
 
-            string protectionReason;
-            if (!AutopilotDisassemble.IsSafeDisassembleCandidate(actor, item, out protectionReason))
-            {
-                message = "This blueprint cannot be added from the selected protected item: "
-                    + protectionReason + ".";
-                return false;
-            }
-            string blueprint = item.Blueprint;
-            if (string.IsNullOrWhiteSpace(blueprint))
-            {
-                message = "The selected item has no stable runtime blueprint ID.";
-                return false;
-            }
-            blueprint = blueprint.Trim();
-
+            string blueprint = item.Blueprint.Trim();
             AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             List<string> allowlist = settings.Disassemble.Whitelist.Blueprint;
             for (int i = 0; i < allowlist.Count; i++)
@@ -364,6 +383,38 @@ namespace QudAutopilot
                 return false;
             }
             message = "Added exact disassembly blueprint: " + blueprint + ".";
+            return true;
+        }
+
+        internal static bool IsDisassembleBlueprintAddCandidate(
+            GameObject actor,
+            GameObject item,
+            out string message)
+        {
+            message = null;
+            if (actor == null || item == null || !ReferenceEquals(item.InInventory, actor))
+            {
+                message = "Choose an item carried directly in your inventory.";
+                return false;
+            }
+            if (TinkeringHelpers.ConsiderStandardScrap(item))
+            {
+                message = "Standard Scrap is already automatically eligible and needs no blueprint rule.";
+                return false;
+            }
+
+            string protectionReason;
+            if (!AutopilotDisassemble.IsSafeDisassembleCandidate(actor, item, out protectionReason))
+            {
+                message = "This blueprint cannot be added from the selected protected item: "
+                    + protectionReason + ".";
+                return false;
+            }
+            if (string.IsNullOrWhiteSpace(item.Blueprint))
+            {
+                message = "The selected item has no stable runtime blueprint ID.";
+                return false;
+            }
             return true;
         }
 

@@ -78,6 +78,17 @@ namespace XRL.World
     }
 }
 
+namespace XRL.World.Tinkering
+{
+    public static class TinkeringHelpers
+    {
+        public static bool ConsiderStandardScrap(XRL.World.GameObject item)
+        {
+            return item != null && item.HasTagOrProperty("Scrap");
+        }
+    }
+}
+
 namespace XRL.Messages
 {
     public static class MessageQueue

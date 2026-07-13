@@ -77,7 +77,7 @@ Nearby/Zone Pickup 覆盖同格、合法相邻、隔墙、关闭/打开门、绕
 分别测试原版 `Automatically disassemble scrap` 自动路径，以及 Qud Autopilot 手动 Preview/Run：
 
 - 原版开关 off/on；标准 `Scrap` 无规则也自动入选；配置损坏时标准 Scrap 仍可用、非标准物品 fail closed；
-- 非标准物品只有 exact runtime Blueprint 位于 `automation_settings.json` allowlist 才入选；大小写、重复项、添加/移除和从背包选择 blueprint；
+- 非标准物品只有 exact runtime Blueprint 位于 `automation_settings.json` allowlist 才入选；大小写、重复项、添加/逐项移除/清空和从背包选择 blueprint；游戏内不得通过自由文本创建条目，受保护背包物品不能创建条目；
 - bits、tier、`MaxHighestBitTier`、高级 `disassemble.json` 广泛/模糊规则及原版 `Treat as Scrap` 都不得扩大候选范围；
 - important、QuestItem/任务/特殊、owned、未鉴定、已装备、植入物、自然身体对象；
 - 非空液体容器、液体电池、含 ammo/cell/普通 payload 的对象、Count > 1 堆叠、嵌套容器；
@@ -157,7 +157,7 @@ Ammo 覆盖原版 unload false/veto/异常；cell 覆盖 `AttemptRemoveCell` 的
 
 危险 `acid/lava/neutronflux/warmstatic`、特殊 `brainbrine/cloning/convalessence/proteangunk/sunslag`、mixed、unknown、新 vanilla、mod-provided 和已知 ID 的同名 replacement 必须在规划前 fail closed，零 `MixWith`，且没有爆炸、glitch、温度或永久效果副作用。
 
-v1 `includeLiquids` 只验证兼容读取，不能缩小或扩大固定 18-ID 边界；`excludeLiquids` 可逐项 opt-out。历史 `acid/lava/other` 与 `neutronflux` / `neutron flux` alias 不能变成可执行或 safe wildcard。配置关闭及每个 safe ID 的 exclude、缺失/损坏配置、preview/run 候选一致性都要覆盖。
+v1 `includeLiquids` 只验证兼容读取，不能缩小或扩大固定 18-ID 边界；`excludeLiquids` 可逐项 opt-out。历史 `acid/lava/other` 与 `neutronflux` / `neutron flux` alias 不能变成可执行或 safe wildcard。配置关闭及每个 safe ID 的 exclude、缺失/损坏配置、preview/run 可执行计划一致性都要覆盖；socketed/functional 对象可作为 skip 说明出现，但不能增加 Preview 的 planned transfer/dram 数。
 
 当前证据：18-ID policy 和事务边界已实现并有静态验证；本批次没有重启后的 gameplay 证据。
 

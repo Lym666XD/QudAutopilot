@@ -11,7 +11,7 @@ namespace QudAutopilot
 {
     internal static class Program
     {
-        private const int ExpectedAssertions = 68;
+        private const int ExpectedAssertions = 71;
         private static int _passed;
         private static string _root;
 
@@ -374,6 +374,9 @@ namespace QudAutopilot
                 "request implementations do not bypass the explicit safety context");
 
             string disassembly = File.ReadAllText(Path.Combine(scripts, "AutopilotDisassemble.cs"));
+            string settingsUi = File.ReadAllText(Path.Combine(scripts, "AutopilotAutomationSettings.cs"));
+            string mainMenu = File.ReadAllText(Path.Combine(scripts, "QudAutopilot.cs"));
+            string ruleEditor = File.ReadAllText(Path.Combine(scripts, "AutopilotRuleEditor.cs"));
             string advisor = File.ReadAllText(Path.Combine(scripts, "AutopilotInventoryAdvisor.cs"));
             string simulation = File.ReadAllText(Path.Combine(scripts, "AutopilotBlueprintSimulation.cs"));
             Check(disassembly.Contains("internal static bool TrySelectWithCompatibility")
@@ -382,6 +385,22 @@ namespace QudAutopilot
                 && simulation.Contains("AutopilotDisassemble.TrySelectWithCompatibility")
                 && disassembly.Contains("__result = AutopilotDisassemble.TrySelectRuntime(obj"),
                 "automatic and interactive disassembly share the hard selector while interactive consumers honor live narrowing postfixes");
+            string disassemblyManager = Slice(
+                settingsUi,
+                "public static void ManageDisassembleWhitelist",
+                "public static bool AddDisassembleBlueprint");
+            Check(!disassemblyManager.Contains("Popup.AskString")
+                && disassemblyManager.Contains("Remove: ")
+                && disassemblyManager.Contains("Clear all exact blueprint entries"),
+                "game menu can only remove or clear existing exact disassembly blueprints");
+            Check(mainMenu.Contains("Manage/remove exact blueprint allowlist")
+                && mainMenu.Contains("Add exact blueprint from inventory item")
+                && !mainMenu.Contains("Edit exact blueprint allowlist"),
+                "disassembly menu separates protected inventory addition from removal-only management");
+            Check(ruleEditor.Contains("IsDisassembleBlueprintAddCandidate")
+                && ruleEditor.Contains("objects.Add(carried[i])")
+                && settingsUi.Contains("TinkeringHelpers.ConsiderStandardScrap(item)"),
+                "inventory picker lists only items that pass the same protected-item and standard-Scrap add gate");
             string configMigration = File.ReadAllText(Path.Combine(scripts, "AutopilotConfigMigration.cs"));
             Check(configMigration.Contains("2644f9bc7ec2ab0beea606bb8bde2f9d5c6b9d0e418ce60192b1a05d1b0ed60d")
                 && configMigration.Contains("c169f50240624832326aacb83b51abb4c5818beed5af529c0acdce84d7fbe47a"),
@@ -438,6 +457,14 @@ namespace QudAutopilot
                 offset += value.Length;
             }
             return count;
+        }
+
+        private static string Slice(string text, string start, string end)
+        {
+            int startIndex = text.IndexOf(start, StringComparison.Ordinal);
+            int endIndex = text.IndexOf(end, startIndex + start.Length, StringComparison.Ordinal);
+            Require(startIndex >= 0 && endIndex >= 0, "Could not slice source between " + start + " and " + end + ".");
+            return text.Substring(startIndex, endIndex - startIndex);
         }
 
         private static void WriteSettingsFile(int threshold, DateTime stamp)

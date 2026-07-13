@@ -614,7 +614,7 @@ namespace QudAutopilot
                     Options: new string[]
                     {
                         CheckBox(Options.AutoDisassembleScrap) + "Original Automatically disassemble scrap",
-                        "Edit exact blueprint allowlist",
+                        "Manage/remove exact blueprint allowlist",
                         "Add exact blueprint from inventory item",
                         "Preview eligible carried items",
                         "Run eligible carried items now",
@@ -627,7 +627,7 @@ namespace QudAutopilot
                         Options.SetOption("OptionAutoDisassembleScrap", !Options.AutoDisassembleScrap);
                         continue;
                     case 1:
-                        AutopilotAutomationSettings.EditDisassembleWhitelist();
+                        AutopilotAutomationSettings.ManageDisassembleWhitelist();
                         continue;
                     case 2:
                         AutopilotRuleEditor.AddDisassembleBlueprintFromInventory(actor);

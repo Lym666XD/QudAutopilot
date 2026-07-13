@@ -75,12 +75,27 @@ namespace QudAutopilot
             }
 
             Inventory inventory = actor.GetPart<Inventory>();
-            List<GameObject> objects = inventory == null
+            List<GameObject> carried = inventory == null
                 ? new List<GameObject>()
                 : inventory.GetObjectsDirect();
-            if (objects == null || objects.Count == 0)
+            List<GameObject> objects = new List<GameObject>();
+            if (carried != null)
             {
-                Popup.Show("Your direct inventory is empty.");
+                for (int i = 0; i < carried.Count; i++)
+                {
+                    string ignored;
+                    if (AutopilotAutomationSettings.IsDisassembleBlueprintAddCandidate(
+                        actor,
+                        carried[i],
+                        out ignored))
+                    {
+                        objects.Add(carried[i]);
+                    }
+                }
+            }
+            if (objects.Count == 0)
+            {
+                Popup.Show("Your direct inventory has no eligible non-Scrap item that can create an exact disassembly rule.");
                 return;
             }
 

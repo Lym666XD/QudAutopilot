@@ -20,8 +20,10 @@ namespace QudAutopilot
     /// One-way compatibility bridge from the old general-purpose disassembly rule
     /// engine to the exact-blueprint product policy. It never edits the legacy rule
     /// file. Both inputs are copied byte-for-byte before an unambiguous exact rule is
-    /// added to automation_settings.json; removing the marker and restoring the
-    /// content-addressed backup provides a direct rollback path.
+    /// added to automation_settings.json. To roll back the imported allowlist,
+    /// restore the content-addressed settings backup while retaining the valid
+    /// completion marker; deleting the marker deliberately requests migration
+    /// again on the next load.
     /// </summary>
     internal static class AutopilotDisassemblyPolicyMigration
     {

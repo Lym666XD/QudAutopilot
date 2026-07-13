@@ -157,6 +157,7 @@
 - `Options.AutoDisassembleScrap` 是自动路径唯一总开关。模块关闭时完全让步给原版；模块开启时，标准 Scrap 无需规则，非标准物品只接受 external settings exact runtime Blueprint allowlist。
 - “标准 Scrap”按 XML merge 完成后的 runtime `Scrap` tag/property 判定，不额外猜测 vanilla 来源。因此 Workshop `1440350071` Auto Disassemble Rifles 开启时给 Desert Rifle 添加的 Scrap property 会使步枪进入标准 Scrap 类别；关闭该 Workshop 后则恢复为需要 exact Blueprint。这个变化属于该 Workshop 的显式 XML 产品语义。
 - 旧 bits/tier/`MaxHighestBitTier`、高级 `disassemble.json` 和 vanilla `ScrapToggle` / Treat as Scrap 不扩大范围。
+- 游戏内只允许从玩家直接背包中的当前合格物品新增 exact Blueprint；管理页仅删除/清空已有条目，不提供任意文本新增。外部 JSON 仍可人工编辑，但不能覆盖下一条运行时硬保护。
 - equipped、implanted、important、QuestItem/特殊、owned、未鉴定、creature、stasis、含液体、含普通/ammo/socket payload、玩家制作/maker mark、无 `TinkerItem`、原版拒绝或需确认的物品硬跳过；allowlist 无权覆盖。
 - 手动 Preview/Run 和原版自动链共享同一 hard selector。交互/报告路径在本地规则接受后还会经过 fully patched `ConsiderScrap`，因此 Sundries 等 postfix 可以继续收窄但不能扩大范围。Run 对 direct holder 和 live safety 再验证，然后每件只调用一次原版 `DisassembleAll`。
 
@@ -176,7 +177,7 @@
 
 - 固定候选为 18 种普通原版纯液体：`algae/asphalt/blood/cider/gel/goo/honey/ink/oil/ooze/putrid/salt/sap/slime/sludge/water/wax/wine`。每个 ID 还必须解析为当前本体程序集中的预期原版 liquid type；同名 mod replacement 失败。
 - `acid/lava/neutronflux/warmstatic` 四种危险液体和 `brainbrine/cloning/convalessence/proteangunk/sunslag` 五种特殊液体不在候选表；mixed、unknown、新 vanilla 与 mod liquid 同样在 group/preview/transaction 前跳过。配置不能放开这些边界。
-- v1 `includeLiquids` 继续解析但运行时忽略；固定 18 种默认启用，`excludeLiquids` 可逐项 opt-out。`reserveDrams` 保留，发布默认 water reserve 为 64。
+- v1 `includeLiquids` 继续解析但运行时忽略；固定 18 种默认启用，`excludeLiquids` 可逐项 opt-out。`reserveDrams` 保留，发布默认 water reserve 为 64。Preview 与 Run 使用相同 source/target 角色建立可执行计划；socketed 和 functional 对象只记录 skip，不增加 Preview 的 planned transfer/dram，松脱原版液体电池只可作为 target。
 - 调用方不预先 `Split`；每笔只调用一次原版 `LiquidVolume.MixWith(... Amount, UseTempSplit:false)`。source 只允许普通原版液体容器；target 允许普通容器或松脱的原版 liquid-fueled cell。cell 永不作 source；socketed cell 执行跳过，旧 `includeSocketedCells=true` 最多让它进入 preview。带自定义/功能性 liquid handler 的对象不执行。
 - 每笔在原版 collection veto 后重验必要 live state，并核验 volume/composition 结果。false、异常、veto、state drift 或后置不符时停止整个 liquid 批次、报告 `possible-partial` 并保留原版状态；不恢复字段、不手写逆事务、不锁死后续运行。
 - Safe Stack 排除 data disk、未识别 artifact、液体容器、普通容器、有 cell 的物品；它不直接改 Count，只调用原版 `CheckStack`。本体 `CheckStack` 自身仍可能 partial/non-conserving，mod 只检测后停批并报告，不手写回滚。因为液体对象已硬排除，liquid step blocked 后本次 Tidy 仍可独立运行 Safe Stack。
