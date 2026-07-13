@@ -1,6 +1,6 @@
 # Rules 与处理流水线
 
-更新日期：2026-07-12
+更新日期：2026-07-13
 
 本文档说明自动拾取、拆解、购买、出售当前怎么判定。规则和状态都写在 mod 外部文件，不向游戏对象添加 Qud Autopilot 自定义持久状态。
 
@@ -24,9 +24,9 @@
 
 运行时配置先经过严格 schema：重复/未知字段、错误类型、越界值、重复 rule ID、未知 action、空 action 或无有效约束都会使整份相关配置 fail closed。一次 preview/run 捕获同一个 immutable snapshot；同一 request 的 settings 与追加的简化 rules 来自同一发布代，不在途中拼接两个版本。菜单编辑只修改深拷贝，写入前继续验证来源 SHA；稳定有效/无效 generation 都会缓存，显式 reload 可强制重新读取同大小、同 mtime 的外部编辑。坏主文件不会自动用 LKG 或宽松默认值继续执行。LKG 只用于诊断和玩家明确恢复；primary 成功但 LKG 刷新失败时，返回值仍如实表示 primary 已提交并记录 warning。
 
-旧文件迁移顺序是 dry-run 分类 → 全局 schema/来源/目标预检 → 逐字节内容寻址备份 → SHA-256 复核 → 精确哈希确认 → 原子写入。任一候选失败或目标内容冲突时本轮不写任何 active target；诊断报告与备份仍可安全落盘。玩家确认绑定刚显示的 pending-hash 指纹；phase 2 只从已验证 backup/immutable snapshot 写，并在写入前及完成标记前复核来源。确认快照之后才出现的新字节保留在 legacy 原位、另做内容寻址 backup 并标为未应用。目标已与预期完全一致时可作为幂等续跑点。旧 test matrix 只进 history，旧日志只进 archive，空的全局 important-target state 不会被分配给任意 GameID，combat/protected-storage 不激活。
+旧文件迁移按 target 独立处理：先分类并验证当前来源/目标；有效 Local 权威，无效 Local 原字节保留并只暂停自身；target 缺失时才为 known packaged/default 初始化，或为用户修改 legacy 建立并验证内容寻址 backup。一个文件的 schema、backup、write 或 report 失败不封锁无关文件。玩家确认绑定当前 review-ready 集合的精确 fingerprint；写入前复核来源。若来源漂移，本轮保留 legacy 原位并 fail/withhold，强制重新分析/审阅；下一轮批准前再建立对应精确 backup。Completion marker 只作诊断。旧 test matrix 只进 history，旧日志只进 archive，空的全局 important-target state 不会被分配给任意 GameID，combat/protected-storage 不激活。
 
-全局 Options 只保留 XML 中真实注册的 10 项；Batch 7 新增的 Watervine pass-by 和 blocked-path 过滤各自独立、默认关闭，与默认开启的外部 log dedup 分离。其他自动化行为开关统一由 settings v3 和主菜单管理。v3 新增 `hideEmptyTradeConversationOption=false`、`bulkVendorServices=false`、`confirmBulkVendorServicesPrice=true`。v1/v2 来源会先按来源版本和 SHA-256 写逐字节精确备份与独立迁移报告，再原子升级；严格 schema 不接受把一部分 v3 字段塞进 v2。一次性 legacy Options migration 只迁移历史上确实由 Options 提供的 autoget hook、pickup 后拆解和 scrap-key 标准化三个值；捕获失败或非法值不会写完成标记，也不会把目标设置静默改成 false。其他退役隐藏 Options 值只记录，不覆盖外部 settings 权威。
+全局 Options 只保留 XML 中真实注册的 10 项；Watervine pass-by 和 blocked-path 过滤各自独立、默认关闭，与默认开启的外部 log dedup 分离。其他自动化行为开关统一由 settings v3 和主菜单管理。v3 新增 `hideEmptyTradeConversationOption=false`、`bulkVendorServices=false`、`confirmBulkVendorServicesPrice=true`。v1/v2 来源会先按来源版本和 SHA-256 写逐字节精确 backup、重验来源，再经正常 validated atomic writer 保存；schema upgrade 不新写独立迁移报告。严格 schema 不接受把一部分 v3 字段塞进 v2。历史 legacy Options 只在每个进程中做一次 best-effort 只读诊断：记录过去的 autoget hook、pickup 后拆解和 scrap-key 标准化值，但不修改 external settings、旧报告或运行 gate。
 
 ## 高级规则
 
@@ -127,7 +127,7 @@
 | 商人批量服务 | 现代 TradeScreen；玩家可见持有树 | settings v3 toggles + 原版能力/价格 | 先 preview/总价确认，再逐项提交原版维修或充能；可部分完成。 |
 | Charge | 玩家直接背包和装备中的单件 socket 目标；replacement 来自直接背包 | `charge` | 手动 Run 逐项处理规划候选；Auto Charge 每回合最多一个原版 Replace Cell action。stack `Count` 只作为候选容量，最终按最小 socket 结果结算。 |
 | Unload | 玩家直接背包和规则明确允许的装备 | `unload` | 固定候选快照后逐项执行；ammo 走原版 inventory action，cell 走原版 `AttemptRemoveCell` 子事务。普通 stale 跳过，首错停批。 |
-| 液体整理 | 玩家直接背包和装备 | `liquids.json` | 只为当前由原版注册的六种 common 纯液体建立 transfer；每笔一次原版 `MixWith`，失败报告 possible-partial 并首错停批，无字段回滚或进程锁。 |
+| 液体整理 | 玩家直接背包和装备 | `liquids.json` | 当前只为六种 canonical pure liquid 建立 transfer；每笔一次原版 `MixWith`，失败报告 possible-partial 并首错停批，无字段回滚或进程锁。18 种 known-safe 扩展仍是未来设计。 |
 | Safe Stack | 玩家直接背包 | 无 | 每个重新验证的 source 最多一次原版 `CheckStack`；逐次核对总单位和 stack reduction。 |
 | Tidy Pack | 玩家直接背包和装备 | liquids + safe stack | 手动入口始终可用；默认关闭的单一 toggle 可由真实 playable ZoneID 变化或有效 `r`/`r+`/`z` 休息排队。下一 PlayerTurn 单次消费后，先执行受限 common-liquid 事务，再独立运行排除所有液体对象的原版 restacking。 |
 | 手动 bump Auto-dig | 相邻目标格 + 玩家直接背包 | settings `autoDigging` + 原版 `Dig on move` | 第一次符合条件的玩家手动 bump 只调用原版 `AutoEquip` 并截断 Move；下一次 bump 原样进入 vanilla `GameObject.Move`/Combat/Drill 链。不自动换回。 |
@@ -163,11 +163,12 @@
 - 稀有液体从 D-08 的代码候选域完全排除：只做排除判定，不进入可服务对象、可充能部件枚举、估价、收费或转换。批量服务不复用可由配置扩大的液体列表，也不会以未知液体作“最佳努力”处理。
 - Preview 固定候选数和估算总价；若 `confirmBulkVendorServicesPrice=true`，执行前进行一次总价确认。维修 preview/execution 直接调用原版 `IsRepairableBy` 并接受其 vanilla repair-cost cache。Run 对每项重验当前商人、持有关系、能力、对象状态和原版价格，然后沿用原版相同的支付、堆叠、充能和维修事件链顺序提交。它不承诺整批回滚：余额不足在下一项付款前停，异常首错停批，并报告 completed/skipped/failed、实际费用和 possible-partial 状态。
 - Workshop `3424547553` 的同类批量服务启用时，D-08 UI 入口让步，避免重复按钮和双重执行。D-07/D-08 都只写运行时 UI/判定和原版交易结果，不向存档挂 Qud Autopilot 自定义对象。
-- D-07/D-08 源码实现已完成；交易对话、价格、余额不足、异常、嵌套容器、UI refresh 与 Workshop 共存矩阵仍待游戏内验证。
+- 交易对话、价格、余额不足、异常、嵌套容器、UI refresh 与 Workshop 共存矩阵见 TestPlan；当前不得因静态实现完成而删减。
 
 ### 液体/Tidy Pack
 
 - 只处理 `water`、`blood`、`oil`、`honey`、`cider`、`acid` 六种纯液体，不混合不同液体。其他 liquid ID 在建组和 transfer preview 前统一忽略；配置不能扩展这个 hard allowlist。
+- `acid` 是当前实现中的历史危险例外。未来“排除所有危险液体”策略若获批，必须移除 acid，并迁移旧显式配置；本轮没有改变代码。
 - 调用方不预先 `Split`；每笔只调用一次原版 `LiquidVolume.MixWith(... Amount, UseTempSplit:false)`。source 只允许普通原版液体容器；target 允许普通容器或经过限制的 liquid-fueled cell，socketed cell 和带自定义/功能性 liquid handler 的对象不执行。
 - 每笔在原版 collection veto 后重验必要 live state，并核验 volume/composition 结果。false、异常、veto、state drift 或后置不符时停止整个 liquid 批次、报告 `possible-partial` 并保留原版状态；不恢复字段、不手写逆事务、不锁死后续运行。
 - Safe Stack 排除 data disk、未识别 artifact、液体容器、普通容器、有 cell 的物品；它不直接改 Count，只调用原版 `CheckStack`。本体 `CheckStack` 自身仍可能 partial/non-conserving，mod 只检测后停批并报告，不手写回滚。因为液体对象已硬排除，liquid step blocked 后本次 Tidy 仍可独立运行 Safe Stack。
@@ -177,7 +178,15 @@
 - Rest 会话仅识别 exact AutoAct setting `r`、`r+`、`z`；玩家必须在会话内完成至少一次 `GameObject.PassTurn`。正常结束或此后手动取消都会入队；非玩家 PassTurn、会话前 PassTurn、普通 Wait/Wait N/Make Camp 都不算。全局 PassTurn postfix 先在 lock 外排除 NPC 和非 rest 流量。
 - `AutoAct.CheckHostileInterrupt`、两个明确 threat/hostile `AutoAct.Interrupt` overload，以及休息中玩家成功 `ProcessTakeDamage` 且 `Damage.Amount > 0`，会删除 rest reason。零伤害、失败的伤害事务、他人受伤与普通/手动 Interrupt 不误删。若同时有独立 zone reason，威胁只移除 rest reason。
 - Zone/rest reason 在进程内合并；下一 `XRLCore.PlayerTurn` 在任何可失败自动化调用前清除 pending，最多尝试一次。只在 playable 且 `AutoAct.Setting` 为空时提交；如果该消费边界 AutoAct 忙，当次直接跳过。非 playable 上下文、busy AutoAct、settings/safety gate、异常或无实际变化都不会进入之后回合重试。静态状态绑定 live `XRLGame` 引用 + vanilla GameID，任一变化都整体重置；不写存档或外部 cooldown/state 文件。
-- Batch 8 harness 59/59 覆盖上述状态机与源码边界，全 Scripts 手动 C# 9 warnings-as-errors 编译通过；所有旧 harness 回归通过。后来完成过一次 zone-triggered Tidy smoke，但真实 Harmony 调用顺序、完整 zone/rest UI、中断、inventory 事务和长时热路径仍 `not verified`。
+
+未来 known-safe pure-liquid policy 不会直接接受所有注册液体：
+
+- 自动候选：`algae/asphalt/blood/cider/gel/goo/honey/ink/oil/ooze/putrid/salt/sap/slime/sludge/water/wax/wine`；
+- 硬排除：`acid/lava/neutronflux/warmstatic`；
+- 特殊/任务/永久效果默认跳过：`brainbrine/cloning/convalessence/proteangunk/sunslag`；
+- 未知、新 vanilla、mod liquid、同名 replacement 和 mixed liquid fail-closed。
+
+该策略尚未实现；当前行为仍是六-ID allowlist。设计和迁移门见 `FutureWork.zh-CN.md`。
 
 ### 手动 bump Auto-dig
 
@@ -188,7 +197,6 @@
 - 第一次 bump 调用 `actor.AutoEquip(tool, Forced:false, ForceHeld:true, Silent:false)`。从调用开始便无条件截断该次 Move：返回 true 时由原版 `Equip Item` 动作消耗能量并提示再次 bump；返回 false、异常、failure reporter、Info/player message/Debug 任一异常也不在同一输入中继续移动或攻击。它不手写装备槽、不恢复原武器，也不补偿原版或其他 mod 已形成的 partial equipment state。
 - 下一次 bump 时，合法的 vanilla 装备已经提供原版 `Digging`，wrapper 直接让步，完整执行 `GameObject.Move -> Combat.AttackObject -> BeginAttack -> PerformMeleeAttack/Drill`。墙的伤害许可、敌对后果、能量、电池、EMP、损坏、HitsRequired 和 penetration 都只由这条唯一 vanilla 链决定。
 - Contextual attack spike 证明：当前没有办法在不改变对象结构/装备关系的前提下指定背包中的 unequipped tool，同时保证完整原版 BeginAttack/Combat/Drill 选择与事件链。`autoDiggingContextExperimental` 保持默认 false，生产 Auto-dig 不读取它，也没有 thread-static token、自定义 part/effect/ability 或 `PathAsBurrower` patch。
-- Batch 8A harness 53/53 覆盖 IL 数量/替换边界、资格矩阵、原版事务委托和所有截断路径；全 Scripts 对当前游戏程序集编译通过。后来的真实 smoke session 未覆盖 Auto-dig；真实槽位/不可卸装备、动作能量、墙/门/creature、Drill/EMP/电池、敌对确认、其他 mod Harmony 顺序与卸载仍 `not verified`。
 
 ### Local Wiki / Structured Preview 披露边界
 
@@ -216,12 +224,12 @@
 - `Reduce repeated blocked-path messages` 默认关闭。Transpiler 只在 `Physics.HandleEvent(ObjectEnteringCellEvent)` 中唯一 exact “The way is blocked by ” string anchor 与后续 `call`/`callvirt` opcode + 同签名 `AddPlayerMessage` 都成立时，把该 call operand 替换为 wrapper。不改指令数/堆栈形状；锚点缺失、多义、opcode 或 call 不匹配时原样返回 IL 并 fail-open。
 - Blocked wrapper 只在 mover 是 `The.Player`，GameID/zone/turn 都可用，文本 ordinal 以 “The way is blocked by ” 开头时考虑折叠。键为 GameID、zone ID、player 引用、blocker 引用和 exact text；同键且距离最后一条实际显示行 `<=3` turns 才折叠，折叠尝试不延长窗口。不同 object 即使文本一样也不折叠。
 - Blocker/mover 上下文用 thread-static stack-like save/restore，Harmony finalizer 在正常/异常退出时恢复外层。跨调用窗口只以 `WeakReference` 持有上一 blocker/mover，不为 process-only dedup 强留旧存档对象。两个 vanilla filter 服从总开关，Options 读取异常时全部 fail-open。
-- Workshop `3395456880` 的主 pass-by 选项默认开启并使用全局 `Terse`。要验证 Qud Autopilot 的 exact routine-Watervine 策略，必须先关闭该 Workshop 选项。Batch 7 harness 56/56、全 Scripts 编译通过；真实 UI/gameplay/Workshop/长时性能仍 `not verified`。
+- Workshop `3395456880` 的主 pass-by 选项默认开启并使用全局 `Terse`。要验证 Qud Autopilot 的 exact routine-Watervine 策略，必须先关闭该 Workshop 选项。
 
 ### 临时 `safe-paused`
 
 - Charge 的旧手写 cell replacement 已删除；当前执行单次原版 Replace Cell，不再固定 `safe-paused`。本体自身的 partial-failure 是公开限制，mod 只按最终 socket 报告并停止。
-- Important-target note preview/index/cleanup 保留；新 note 创建不可执行。
+- 旧 display-path 自动写 note 保持不可达；正式 note 只允许默认关闭 toggle 开启后的独立 observation 路径，并保留 preview/index/cleanup。
 - Liquid 不再维护进程内恢复锁；正常 common-liquid 路径可执行，失败只停止当前批次并报告。Auto-dig 的 contextual attack 优化和 pickup 后同步批量拆解仍保持暂停；Auto-dig 的原版 auto-equip/下一次 bump 回退已实现，不属于 `safe-paused`。
 
 > 维护性说明：`9e65136` 的 liquid snapshot/rollback/process-lock 已由 Batch 4B-2 前向替换为原版风险等价的单次 `MixWith` + `possible-partial` + 首错停批；Safe Stack 独立报告。详见 `Docs/MaintainabilityAudit.zh-CN.md`。
@@ -235,12 +243,6 @@
 - Cell unload 的无 UI API 只有原版 `EnergyCellSocket.AttemptRemoveCell` 子事务。它保留 `BeforeRemoveCell`、`CommandTakeObject`、原版能量和 cell stack 链，但不发送 Replace Cell 外层的 `BeforeReplaceCell`、`CellChangedEvent`、`AfterInventoryActionEvent`/owner-after 事件。依赖这些外层事件的 mod 需要纳入兼容测试。
 - 手动 Unload 一次遍历规划快照；候选在 action 前重新验证。普通 stale 只跳过，原版 false/异常或 action 后 loader/socket 未清空会停止后续候选。此前完成的原版结果不回滚，报告标明可能半提交。
 
-## 模拟和测试
+## 测试入口
 
-全 blueprint 模拟入口已撤下。原因是它需要批量临时创建对象，可能触发对象初始化、part 初始化或卡顿。
-
-安全测试方式：
-
-- 用当前格、相邻格、当前 zone、当前 Trade UI 的真实对象 preview。
-- 先 preview，再 run。
-- 出现异常时查看 `Local/QudAutopilot/logs/QudAutopilot.log` 和 `Player.log`。
+全 blueprint 实例化模拟已撤下。测试使用当前格、相邻格、当前 zone 和当前 Trade UI 的真实对象，先 preview 再 run。活跃矩阵见 `TestPlan.zh-CN.md`；证据见 `ValidationResults.zh-CN.md`。

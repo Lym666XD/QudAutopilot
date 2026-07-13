@@ -1,6 +1,6 @@
 # Workshop 功能对照
 
-更新日期：2026-07-12
+更新日期：2026-07-13
 
 本文件只保留和 `Qud Autopilot` 直接相关的 Workshop 对照。完整逐项清单已不再维护，避免文档和代码状态脱节。
 
@@ -29,14 +29,14 @@
 | 自动拆解 | `Auto Disassemble Rifles`、`Sundries`、`Recoverable Item Mod Bits` | 手动预览/执行、最高 bit tier 保护、scrap key 归一保留；pickup 后批量链暂时 `safe-paused`。 | 规则 UI 还需更直观；自动触发恢复前需要独立单步调度器。 |
 | 自动出售/购买 | `M32's QoL`、`Shopping List`、`Zone Loot List` | 已实现 Trade UI 选择出售/购买候选、Zone Trade 安全浏览，不自动确认交易。 | 需要更多 Trade UI 实测；保留水量目前主要是提示和人工确认。 |
 | 交易入口/商人服务 | `You're Not a Dromad!`、`Bulk Trader Services!` | Batch 4A clean-room 实现已通过编译/静态断言：默认关闭地隐藏空交易入口；现代 TradeScreen 批量维修/充能只处理玩家可见物品并按原版规则逐项提交。 | 外部前者会通过 `TradeUI.GetObjects` 提前执行 `Seen()`；后者 1.3.0 在 2.0.211.50 有两处 `CS0854`、选项 ID 错配、商人侧扫描和堆叠只处理一件等问题，不能原样复制；共存仍待实机验证。 |
-| 液体整理 | `Manage Liquids`、`Consolidate Liquids`、`Fluid Storage`、`M32's QoL` | Batch 4B-2 只处理当前由原版注册的六种 common 纯液体：单次原版 `MixWith`、必要守恒观察、possible-partial 与首错停批；无字段 rollback/process lock。Safe Stack 排除所有液体对象并独立运行。 | 游戏内验证 veto、事件、partial failure 和第三方 handler；不做混合/稀有液体合并。 |
+| 液体整理 | `Manage Liquids`、`Consolidate Liquids`、`Fluid Storage`、`M32's QoL` | 当前六种 canonical pure liquid：单次原版 `MixWith`、必要守恒、possible-partial 与首错停批；Safe Stack 独立。 | 当前事务实测；未来扩到 18 个 known-safe ID，四危险、五特殊、未知/mod/mixed 跳过。 |
 | 装备维护 | `Automatically Reload`、`M32's QoL` | reload 保留；手动 Charge/Unload 按快照逐项、Auto Charge 每回合一个；每项分别走原版 Replace Cell、ammo 完整 action 或 cell removal 子事务。 | 游戏内验证 veto、能量、partial failure 和第三方事件兼容；不做 ammo recovery。 |
-| Psychometry/烹饪 | `Sundries`、`QudUX` | Batch 6 只从原版 ability command 触发：预飞/首次确认后恰一次原版 Activate，再规划并仅在集合变化时二次确认；没有独立 Preview/Run 旁路。 | 隔离/源码边界 harness 66/66；真实 ability/RD、Sundries 共存和 recipe 存档仍待验证。 |
-| 本地信息/Wiki | `Let Me Wiki That For You`、`Show Weapon, Item Stats`、`Highlight unread` | Batch 6 已建立 Local Wiki 总开关 + 默认关闭 spoiler toggle；action/handler/final renderer 三层重验，Structured Preview 与 nested object 同步脱敏或显式 `[SPOILER]`。 | 隔离/源码边界 harness 66/66；现代/经典 inventory 返回与其他 Wiki action 共存仍待实测。 |
-| 重要目标/位置 | `You Spot a Legendary!`、`Automatic Player Location Note`、`Parasang Region` | 已实现运行时 importance markers、可选 journal note、当前位置 note、parasang 3x3 标记。 | Journal note 继续默认关闭；增强 `[quest]`、`[trainer]`、`[restocks]` 信号。 |
-| 自动探索 | `Autoexplore+` | 已实现远处非追击感官敌人不打断、停止原因日志、探索前轻量准备；旧方法级 Harmony wrapper 的 Rosetta 卡死已前向替换为单一 item-event return hook。 | hotfix harness 30/30；真实 autoexplore、停止原因与 Autoexplore+ 共存仍待复测。 |
-| 自动挖掘 | `Auto Digging Tool` (`3602041641`) | Batch 8A 已实现窄范围手动 bump assistance：第一次只走原版 `AutoEquip`，下一次 bump 完整 vanilla 挖掘；不影响 autoexplore、不自动换回。 | 53/53 隔离/IL/源码边界通过；真实装备/能量/墙/Drill 和 Workshop 共存仍待验证。 |
-| 日志降噪 | `You Pass by.. Nothing!`、`Sundries` | Batch 7 已删除全局 Terse/无效 liquid patch；外部 log dedup 与两个独立 default-off vanilla filter 分离。只隐藏 routine exact `Watervine`（无 seen/important/Brain），blocked path 按同 GameID/zone/player/blocker/text 的 3-turn 显示窗口折叠。 | Batch 7 harness 56/56、全 Scripts 编译通过；真实 UI、`3395456880` 共存和长时性能仍待验证。 |
+| Psychometry/烹饪 | `Sundries`、`QudUX` | 只从原版 ability command 触发：预飞/首次确认后恰一次原版 Activate，再规划并仅在集合变化时二次确认；没有独立 Preview/Run 旁路。 | 真实 ability/RD、Sundries 共存和 recipe 存档。 |
+| 本地信息/Wiki | `Let Me Wiki That For You`、`Show Weapon, Item Stats`、`Highlight unread` | Local Wiki 总开关 + 默认关闭 spoiler toggle；action/handler/final renderer 三层重验，Structured Preview 与 nested object 同步脱敏或显式 `[SPOILER]`。 | 现代/经典 inventory 返回与其他 Wiki action 共存。 |
+| 重要目标/位置 | `You Spot a Legendary!`、`Automatic Player Location Note`、`Parasang Region` | 已实现运行时 importance markers、可选 journal note、当前位置 note、parasang 3x3 标记。 | Journal note 继续默认关闭；实机验证 `[quest]`、`[trainer]`、`[restocks]` 正负例。 |
+| 自动探索 | `Autoexplore+` | 远处非追击感官敌人、停止原因、探索前准备；旧 Rosetta 卡死 wrapper 已替换，新 hook 真实命中后长期运行/保存无旧异常。 | 普通/adjacent/AutogetOnly、停止原因与 Autoexplore+ 共存。 |
+| 自动挖掘 | `Auto Digging Tool` (`3602041641`) | 窄范围手动 bump assistance：第一次只走原版 `AutoEquip`，下一次完整 vanilla 挖掘；不影响 autoexplore、不自动换回。 | 真实装备/能量/墙/Drill 和 Workshop 共存。 |
+| 日志降噪 | `You Pass by.. Nothing!`、`Sundries` | 外部 log dedup 与两个独立 default-off vanilla filter 分离。只隐藏 routine exact `Watervine`，blocked path 按同上下文 3-turn 窗口折叠。 | 真实 UI、`3395456880` 共存、charge-rule 热路径和长时性能。 |
 | 自动战斗 | `Automated fight and movement` | 暂缓。 | Milestone 9 暂不做。 |
 
 ## 参考价值最高的 Mod
@@ -45,9 +45,10 @@
 - `Sundries`：模块化、默认关闭、批量 Psychometry、scrap 归一值得参考。
 - `Zone Loot List`：区域战利品浏览和排序很有价值，但默认 beacon/持久方案不适合我们。
 - `Manage Liquids`：液体容器排序、reserve、液体电池补充是液体模块核心参考。
-- `QudUX`：UI 和 workflow 值得参考，但玩家 part / screen state 持久化策略不适合照搬。
+- `QudUX` (`1804499742`)：换图标 UI 值得参考；当前版本无法编译，catalog 会吸收 mod/任意 blueprint，并向玩家写多个自定义 Part/Effect。不能直接启用或照搬。未来外观功能属于 QudTweaker，且只使用本体 Render/图标。
 - `Auto Digging Tool` (`3602041641`)：说明“背包工具参与挖掘”是明确需求，但其实现是本项目的反例边界；Qud Autopilot 不采用其 custom part/player mutation/pathability/command-listener 路线，只使用本体公开的原版 `AutoEquip` 事务。
 - `You Pass by.. Nothing!`：证明 pass-by 降噪是真实需求，但它默认开启的主选项会通过全局 `Terse` 隐藏整类 pass-by。Qud Autopilot Batch 7 改为自己的独立 default-off exact-Watervine 开关。
+- `You see a cave spider and that's okay` (`2228844006`)：只作为未来独立“低打扰/敌意调整”mod 的调查参考，不扩张 Qud Autopilot 当前 hostile filter。
 
 ## Batch 6 共存边界
 
@@ -83,3 +84,4 @@
 3. Tidy Pack 按已确认的 zone change / 有效 rest 事件触发，不再采用 pickup 后或每日一次。
 4. Auto-dig 稳定回退已实现；需实测“原版自动装备，本次结束；下一次 bump 原版挖掘”及 `3602041641` 单独/共存/卸载边界。
 5. Batch 7 原版 message log 降噪已实现，但真实 UI、Workshop `3395456880` 共存和长时性能仍待验证。
+6. 安全纯液体扩展和 Auto Charge hot-path 优化只在 `FutureWork.zh-CN.md` 中立项，尚未实现。

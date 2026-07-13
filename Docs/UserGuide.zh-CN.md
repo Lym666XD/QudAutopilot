@@ -72,7 +72,7 @@ Settings 按完整文件 generation 缓存：一次动作只使用一份已经�
 
 如果同时启用 Workshop `3395456880`（`You Pass by.. Nothing!`），它自己的 `Hide 'You pass by ..' messages` 选项默认为 Yes，会通过全局 `Terse` 隐藏整类 pass-by 消息。要单独测试 Qud Autopilot 的精确 Watervine 过滤，必须先关闭该 Workshop 选项。
 
-Batch 7 隔离/源码边界 harness 为 56/56，全 Scripts 编译通过。后来的真实 smoke session 未覆盖这些过滤器；真实 UI/gameplay、Workshop 共存、长时日志体积/性能仍为 `not verified`。
+这些过滤器的真实 UI、Workshop 共存和长时性能仍在 TestPlan。
 
 ## 规则怎么用
 
@@ -170,7 +170,7 @@ Trade / buy / sell 菜单另有三个 v3 开关：
 
 先运行 preview 查看候选数和估算总价，再决定是否提交。执行时每件都重新验证商人、对象、原版维修/充能能力和价格，并沿原版相同的扣水、商人收水、维修事件、充能和堆叠顺序逐项提交；这不是整批原子事务，前面已经完成的原版维修/充能不会因后续失败而回滚。水量不足会在下一项提交前停止；未知异常会立即停批并报告完成、跳过、失败、实际费用及是否可能部分完成。
 
-Batch 4A 的上述源码路径已实现，但价格、余额不足、异常中断、交易 UI 刷新和两个 Workshop mod 的共存仍待一次性存档内实机验证；不要把当前状态理解为 gameplay verified。
+价格、余额不足、异常中断、交易 UI 刷新和两个 Workshop mod 的共存仍待实机验证；交易矩阵不能因源码已实现而删减。
 
 ### 装备维护
 
@@ -192,9 +192,7 @@ Batch 4A 的上述源码路径已实现，但价格、余额不足、异常中�
 
 液体 preview 仍可使用，并会标明仅预览/仅目标的容器。Safe Stack 会跳过 data disk、未识别 artifact、液体容器、普通容器、有 cell 的物品；它不直接改 stack Count。
 
-当前 4B-2 路径已通过 Charge 33/33、Liquid/Tidy 37/37、Safe Stack/Unload 34/34 静态边界断言及全量编译，但尚未在游戏内完成 veto、事件、能量和原版 partial-failure 矩阵；状态是 `implemented`，不是 gameplay `verified`。
-
-Batch 4B-2 已删除 liquid 字段级 rollback/process-lock，并完成 Charge、Safe Stack、Unload 的原版风险等价逐项语义；真实游戏事件与半提交矩阵仍待验证，详见 `Docs/MaintainabilityAudit.zh-CN.md`。
+当前事务已删除 liquid 字段级 rollback/process-lock；真实 veto、事件、能量和原版 partial-failure 矩阵见 TestPlan。
 
 `Auto tidy after zone change or rest` 是一个同时控制两种自动事件的 toggle，默认关闭：
 
@@ -203,7 +201,9 @@ Batch 4B-2 已删除 liquid 字段级 rollback/process-lock，并完成 Charge�
 - 敌对检查、标记为 threat/hostile 的中断，或休息中玩家成功承受正数伤害，会取消本次 rest reason；不会在战斗后补跑。普通手动取消不被误判为威胁。
 - Zone/rest 回调只排队，不在换区或 AutoAct setter 内修改背包。下一个 PlayerTurn 先消费 pending，再最多尝试一次；zone 与 rest 同时到来时合并成一次。只有 playable 且 AutoAct 已空闲的边界才运行；若该 PlayerTurn 仍有其他 AutoAct，事件会被消费并跳过，不等待空闲后补跑。开关关闭、非 playable 上下文、settings/safety gate 拒绝或异常后也都不会延迟重试。
 
-旧的 `Auto tidy after Qud Autopilot pickup` 已从运行时移除，pickup 和 autoexplore prep 不会触发 Tidy。v1 raw 字段仅为严格迁移保留，旧 true 不会开启新 toggle。Batch 8 隔离/源码边界 harness 为 59/59，全 Scripts 手动编译通过；一次真实 zone-triggered Tidy smoke 已完成，但换区矩阵、休息 UI、中断顺序和 inventory 结果仍是 `not verified`。
+旧的 `Auto tidy after Qud Autopilot pickup` 已从运行时移除，pickup 和 autoexplore prep 不会触发 Tidy。v1 raw 字段仅为严格迁移保留，旧 true 不会开启新 toggle。真实日志已记录 18 次 zone、1 次有效 `r` 休息执行和 1 次敌人安全跳过；其余 rest/中断/无重放/卸载组合仍在 TestPlan。
+
+未来计划不是“所有注册液体”：目标是扩展到 18 种已知普通纯液体，并硬排除 `acid/lava/neutronflux/warmstatic`，默认跳过五种特殊/任务液体。当前代码尚未改变，仍按上述六种执行；详细分类见 `FutureWork.zh-CN.md`。
 
 ### 本地 XML / Wiki
 
@@ -218,7 +218,7 @@ Batch 4B-2 已删除 liquid 字段级 rollback/process-lock，并完成 Charge�
 - 关闭时，未鉴定物品不获得 Local Wiki action，直接 handler 和最终 renderer 也会拒绝完整 blueprint/parts/XML。Structured Preview 的列表、搜索、详情和外部报告使用未鉴定名与脱敏文本；已鉴定 root 中引用的未鉴定 ammo、cell 或 reflected object 也独立脱敏。
 - 开启时，这些未鉴定 root 和 nested object 可以显示完整本地信息，但 action、面板、Structured Preview 和报告会显式标记 `[SPOILER]`。
 
-Batch 6 的隔离/源码边界检查已覆盖上述披露规则；真实物品、现代/经典 inventory UI 与其他 Wiki mod 共存仍是 `not verified`。
+真实物品、现代/经典 inventory UI 与其他 Wiki mod 共存仍在 TestPlan。
 
 旧版 Local Wiki inventory action 可能留下原版 bookkeeping 属性。新 handler 在原版处理前消费命令，不再新增这些属性；`Prepare uninstall` 会清理当前 loaded scope 内的旧属性。
 
@@ -245,9 +245,9 @@ Batch 6 的隔离/源码边界检查已覆盖上述披露规则；真实物品�
 - `Record important target journal notes`
 - `Record current location journal note`
 
-Batch 5 已把 important-target observation 完全移出 display-name 格式化：显示 marker 不创建 note、不写外部 index，也不分配对象 ID。`Manage important target notes` 保留自动 toggle、一次性可见目标扫描、index 和 cleanup；自动 toggle 默认关闭，开启后在独立 player-turn boundary 扫描可见目标。`Manage current-location note` 同样提供默认关闭的自动 toggle、区域标记 toggle、一次更新和 cleanup；自动更新只在真实换区后运行。
+Important-target observation 已完全移出 display-name 格式化：显示 marker 不创建 note、不写外部 index，也不分配对象 ID。`Manage important target notes` 保留自动 toggle、一次性可见目标扫描、index 和 cleanup；自动 toggle 默认关闭，开启后在独立 player-turn boundary 扫描可见目标。`Manage current-location note` 同样提供默认关闭的自动 toggle、区域标记 toggle、一次更新和 cleanup；自动更新只在真实换区后运行。
 
-两类 note 都是带固定 Qud Autopilot secret ID/text prefix 的原版 map note。Important-target 外部 index 只是 best-effort 诊断；即使 index 损坏也不覆盖原字节，cleanup 仍以 journal text prefix 兜底。清理前应先关闭对应自动 toggle，否则下一 player turn 或换区可能按启用语义重新创建。上述路径已通过静态/隔离检查，真实 journal、切档和换区仍待 disposable-save 验证。
+两类 note 都是带固定 Qud Autopilot secret ID/text prefix 的原版 map note。Important-target 外部 index 只是 best-effort 诊断；即使 index 损坏也不覆盖原字节，cleanup 仍以 journal text prefix 兜底。清理前应先关闭对应自动 toggle，否则下一 player turn 或换区可能按启用语义重新创建。真实 journal、切档和换区仍待 disposable-save 验证。
 
 ### Psychometry
 
@@ -263,7 +263,7 @@ Batch 5 已把 important-target observation 完全移出 display-name 格式化�
 
 候选使用 actor-specific 原版 inventory action、epistemic status 2、复杂度/Sifrah 限制、exact `ActiveBlueprint ?? Blueprint` 以及 exact learned/known recipe 语义。它不添加 Qud Autopilot 自定义 part/effect/system，但会像原版 Psychometry 一样改变角色已学 recipe 状态。
 
-Batch 6 隔离 harness 为 66/66，但真实 ability UI、Reality Distortion、Sundries 共存、recipe 存档和卸载后读档仍为 `not verified`。
+真实 ability UI、Reality Distortion、Sundries 共存、recipe 存档和卸载后读档仍在 TestPlan。
 
 ### Protected Storage
 
@@ -288,13 +288,13 @@ auto-dig 只辅助玩家的手动方向移动，流程是“两次 bump”：
 
 第一次 `AutoEquip` 一旦开始，无论原版返回 false、其他 mod 中途 veto、抛异常，或提示/日志本身失败，当前 bump 都不会继续攻击墙；这样不会在同一玩家输入中同时装备和攻击。Qud Autopilot 不会自动换回原武器，玩家需要自行装备。
 
-该功能不会接管 AutoMove、Confused movement、AutoAct、autoexplore 或 `CmdAttackNearest`。Qud Autopilot 自身不 patch `PathAsBurrower`，不添加/移除 `Digging` part、ability、effect 或自定义 Drill，也不让背包工具进行 contextual attack；成功装备后，工具的原版 `EquippedEvent` 仍可像玩家手动装备时一样管理 vanilla `Digging`。当前实现已通过 Batch 8A 53/53 隔离/IL/源码边界检查和全 Scripts 编译，但后来的真实 smoke session 未覆盖 Auto-dig；装备槽、不可卸/诅咒装备、敌对墙确认、能量/Drill 与其他 mod 行为仍为 `not verified`。
+该功能不会接管 AutoMove、Confused movement、AutoAct、autoexplore 或 `CmdAttackNearest`。Qud Autopilot 自身不 patch `PathAsBurrower`，不添加/移除 `Digging` part、ability、effect 或自定义 Drill，也不让背包工具进行 contextual attack；成功装备后，工具的原版 `EquippedEvent` 仍可像玩家手动装备时一样管理 vanilla `Digging`。装备槽、不可卸/诅咒装备、敌对墙确认、能量/Drill 与其他 mod 行为仍在 TestPlan。
 
 ## macOS / Harmony
 
 Apple Silicon 原生启动如果出现 `mprotect returned EACCES`，Harmony patch 可能失效。测试本 mod 时优先用 Rosetta/x86_64 启动，并确认 `Player.log` 没有 `MODERROR [Qud Autopilot]`。
 
-2026-07-12 的旧 build 曾在 Rosetta 下因双 by-ref `AutoexploreObjectEvent.CheckForAdjacent` Harmony wrapper 反复抛出 `PlatformNotSupportedException`，调用栈包含 `ParameterInfo.GetTypeInfoCount` 和 `CheckForAdjacent_Patch`，最终卡住游戏。当前 hotfix 已删除该 wrapper 和另外两个重复方法级 patch，改为一个无 by-ref 的 item-event return hook；静态编译和 30/30 专用回归通过，但仍需真实 autoexplore 复测。若上述错误指纹再次连续出现，请立即退出、在 Mod Manager 禁用 Qud Autopilot，并保留 `Player.log`。
+2026-07-12 的旧 build 曾在 Rosetta 下因双 by-ref `AutoexploreObjectEvent.CheckForAdjacent` Harmony wrapper 反复抛出 `PlatformNotSupportedException`，调用栈包含 `ParameterInfo.GetTypeInfoCount` 和 `CheckForAdjacent_Patch`，最终卡住游戏。当前 hotfix 已删除该 wrapper 和另外两个重复方法级 patch，改为一个无 by-ref 的 item-event return hook。66-script 真实会话已确认 hook 命中后继续运行、保存且旧指纹为零；普通/adjacent/AutogetOnly 三路径仍需分别记录。若错误指纹再次连续出现，请立即退出、在 Mod Manager 禁用 Qud Autopilot，并保留 `Player.log`。
 
 无图形 batch 启动只能检查 mod 加载，不能替代实际进游戏测试。
 
