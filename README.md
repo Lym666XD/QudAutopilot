@@ -15,13 +15,13 @@ This verifies the loader and runtime hotfix smoke. It does **not** replace the s
 
 ## What it does
 
-- Rule-driven autoget, Nearby/Zone Pickup, disassembly, buying, and selling.
+- Rule-driven autoget, Nearby/Zone Pickup, buying, and selling. Disassembly uses a deliberately smaller policy: the original `Automatically disassemble scrap` switch handles standard Scrap that passes hard protection, while other items also require an exact blueprint allowlist entry.
 - Trade UI helpers select candidates but never confirm the offer; optional empty-trade filtering and modern TradeScreen vendor repair/recharge remain default-off.
 - Reload, auto/manual cell replacement, and rule-filtered ammo/cell unload.
-- Tidy Pack with manual Run plus one default-off zone/rest toggle. The current implementation handles six pure liquids and delegates each transfer to one vanilla `MixWith`; Safe Stack is a separate vanilla `CheckStack` step.
+- Tidy Pack with manual Run plus one default-off zone/rest toggle. Liquid consolidation accepts only 18 classified ordinary vanilla pure liquids, delegates each transfer to one vanilla `MixWith`, and skips dangerous, special, mixed, unknown, mod-provided, and same-ID replacement liquids. Safe Stack is a separate vanilla `CheckStack` step.
 - Local blueprint/XML panel with a default-off unidentified-item spoiler toggle.
 - Importance markers, optional vanilla journal notes, and location notes.
-- Mass Psychometry only through the vanilla ability activation path.
+- Mass Psychometry confirmation only when the player activates Psychometry from the vanilla ability list; an item's Psychometry action remains the original single-item action.
 - Exact Watervine and blocked-path message filters, separate from external-log deduplication.
 - Autoexplore preparation, stop reasons, and distant-hostile handling.
 - Manual-bump Auto-dig: first bump uses vanilla `AutoEquip`; the next bump uses the complete vanilla Digging/Drill/Combat chain.
@@ -46,7 +46,7 @@ Bind `QudAutopilot_OpenMenu`. `QudAutopilot_RunSell` is an optional Trade UI sho
 ## Active test priorities
 
 1. Autoexplore: ordinary, adjacent, `AutogetOnly/GetAdjacentAction`, zone transitions, vanilla/other-mod veto, and a 100-turn error-free run.
-2. Disassembly: Preview/Run, allow/deny rules, bit-tier and player-crafted protection, energy/veto/stale-object behavior, and coexistence.
+2. Disassembly: original auto-scrap toggle, standard Scrap, exact-blueprint allowlist, hard-protection, one-shot legacy exact-rule migration, energy/veto/stale-object behavior, and coexistence.
 3. Trade: buy/sell selection, Zone Trade, price/reserve-water behavior, vendor services, UI refresh, stale objects, and Workshop coexistence.
 4. Remaining inventory, Tidy, Wiki/Psychometry, marker/message, Auto-dig, and physical-uninstall matrices.
 
@@ -54,7 +54,6 @@ The loader/Harmony/Commands XML hotfix smoke is complete and is no longer an ope
 
 ## Future work
 
-- Expand liquid consolidation from the current six-ID implementation to a versioned **known-safe pure-liquid** policy. The investigated target is 18 ordinary vanilla liquids; hazardous and special/quest liquids remain excluded. See `Docs/FutureWork.zh-CN.md`.
 - Remove the per-turn charge-rule materialization/log hot-path noise observed in the real session.
 - Keep appearance customization in the separate QudTweaker roadmap.
 - Keep the low-interruption/hostility-adjustment concept as a separate future mod, not a Qud Autopilot feature.

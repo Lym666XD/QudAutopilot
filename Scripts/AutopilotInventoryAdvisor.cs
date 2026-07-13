@@ -193,23 +193,8 @@ namespace QudAutopilot
                 report.BlockReason = "sell rules safe-paused: " + sellError;
                 return report;
             }
-            AutopilotLoadedRuleFile disassembleLoaded;
-            string disassembleError;
-            if (!AutopilotRuleLoader.TryLoadFile(
-                    AutopilotPaths.DisassembleRulesFile,
-                    profileName,
-                    out disassembleLoaded,
-                    out disassembleError))
-            {
-                report.Blocked = true;
-                report.BlockReason = "disassemble rules safe-paused: " + disassembleError;
-                return report;
-            }
-
             List<AutopilotItemRule> sellRules = sellLoaded.GetRules("sell", false);
-            List<AutopilotItemRule> disassembleRules = disassembleLoaded.GetRules("disassemble", false);
             AutopilotAutomationSettings.AppendSellRules(sellRules, settings.Trade);
-            AutopilotAutomationSettings.AppendDisassembleRules(disassembleRules, settings.Disassemble);
 
             List<AutopilotInventoryAdvisorItem> candidates = new List<AutopilotInventoryAdvisorItem>();
             Dictionary<string, List<AutopilotInventoryAdvisorItem>> byBlueprint = new Dictionary<string, List<AutopilotInventoryAdvisorItem>>(StringComparer.OrdinalIgnoreCase);
@@ -242,7 +227,7 @@ namespace QudAutopilot
             }
 
             MarkDuplicates(byBlueprint, report);
-            AddRecommendations(candidates, sellRules, disassembleRules, report);
+            AddRecommendations(actor, candidates, sellRules, settings.Disassemble, report);
 
             candidates.Sort((a, b) => b.Weight.CompareTo(a.Weight));
             AddTop(report.Heaviest, candidates, 10);
@@ -288,9 +273,10 @@ namespace QudAutopilot
         }
 
         private static void AddRecommendations(
+            GameObject actor,
             List<AutopilotInventoryAdvisorItem> candidates,
             List<AutopilotItemRule> sellRules,
-            List<AutopilotItemRule> disassembleRules,
+            AutopilotDisassembleAutomationSettings disassembleSettings,
             AutopilotInventoryAdvisorReport report)
         {
             for (int i = 0; i < candidates.Count; i++)
@@ -306,10 +292,16 @@ namespace QudAutopilot
                     continue;
                 }
 
-                if (TryMatch(entry.Item, disassembleRules, out reason))
+                AutopilotItemRule disassembleRule;
+                if (AutopilotDisassemble.TrySelectWithCompatibility(
+                    actor,
+                    entry.Item,
+                    disassembleSettings,
+                    out disassembleRule,
+                    out reason))
                 {
                     entry.RecommendedAction = "disassemble";
-                    entry.RecommendationReason = reason;
+                    entry.RecommendationReason = "via " + disassembleRule.Id + ": " + reason;
                     entry.RecommendationPriority = 1;
                     report.DisassembleRuleMatches++;
                     continue;

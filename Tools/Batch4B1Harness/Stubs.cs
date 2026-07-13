@@ -53,6 +53,13 @@ namespace XRL.World
     {
         public int CarriedWeight;
         public int MaxCarriedWeight = 100;
+        public GameObject InInventory;
+        public string Blueprint;
+
+        public bool HasTagOrProperty(string name)
+        {
+            return false;
+        }
 
         public int GetCarriedWeight()
         {
@@ -181,6 +188,28 @@ namespace QudAutopilot
         }
     }
 
+    internal static class AutopilotProfile
+    {
+        public static bool TryGetActiveName(out string profileName, out string error)
+        {
+            profileName = "default";
+            error = null;
+            return true;
+        }
+    }
+
+    internal static class AutopilotDisassemble
+    {
+        public static bool IsSafeDisassembleCandidate(
+            XRL.World.GameObject actor,
+            XRL.World.GameObject item,
+            out string reason)
+        {
+            reason = string.Empty;
+            return actor != null && item != null;
+        }
+    }
+
     internal static class AutopilotOption
     {
         public static bool IsDebugLogging { get; set; } = true;
@@ -244,5 +273,41 @@ namespace QudAutopilot
         public readonly List<string> BlueprintEquals = new List<string>();
         public readonly List<string> PartsAny = new List<string>();
         public readonly List<char> BitsAny = new List<char>();
+    }
+
+    internal sealed class AutopilotRuleFile
+    {
+        public int Version { get; set; }
+        public bool Enabled { get; set; } = true;
+        public List<AutopilotRuleDefinition> Rules { get; set; } = new List<AutopilotRuleDefinition>();
+    }
+
+    internal sealed class AutopilotRuleDefinition
+    {
+        public string Id { get; set; } = "unnamed";
+        public bool Enabled { get; set; } = true;
+        public string Action { get; set; }
+        public List<string> Profiles { get; set; } = new List<string>();
+        public AutopilotRuleMatch Match { get; set; } = new AutopilotRuleMatch();
+        public List<string> RequireBitsAny { get; set; } = new List<string>();
+        public List<string> RequireBitsAll { get; set; } = new List<string>();
+    }
+
+    internal sealed class AutopilotRuleMatch
+    {
+        public List<string> BlueprintEquals { get; set; } = new List<string>();
+        public List<string> BlueprintContains { get; set; } = new List<string>();
+        public List<string> BlueprintFuzzy { get; set; } = new List<string>();
+        public List<string> NameContains { get; set; } = new List<string>();
+        public List<string> NameFuzzy { get; set; } = new List<string>();
+        public List<string> TextFuzzy { get; set; } = new List<string>();
+        public List<string> PartsAny { get; set; } = new List<string>();
+        public List<string> TagsOrPropertiesAny { get; set; } = new List<string>();
+        public List<string> BitsAny { get; set; } = new List<string>();
+        public List<string> BitsAll { get; set; } = new List<string>();
+        public int? MinTier { get; set; }
+        public int? MaxTier { get; set; }
+        public int? MaxHighestBitTier { get; set; }
+        public int? FuzzyMaxDistance { get; set; }
     }
 }

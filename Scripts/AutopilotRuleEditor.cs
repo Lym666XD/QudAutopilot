@@ -5,6 +5,7 @@ using Newtonsoft.Json.Linq;
 using XRL.Messages;
 using XRL.UI;
 using XRL.World;
+using XRL.World.Parts;
 
 namespace QudAutopilot
 {
@@ -38,6 +39,12 @@ namespace QudAutopilot
                 return;
             }
 
+            if (choice == 2)
+            {
+                AddDisassembleBlueprint(actor, target);
+                return;
+            }
+
             RuleTarget ruleTarget = BuildRuleTarget(choice);
             if (!AutopilotConfigMigration.CanWriteActiveFile(ruleTarget.Path))
             {
@@ -57,6 +64,55 @@ namespace QudAutopilot
             string message = "Qud Autopilot added rule " + id + " to " + ruleTarget.Path;
             AutopilotLog.Info(message);
             MessageQueue.AddPlayerMessage(message);
+        }
+
+        public static void AddDisassembleBlueprintFromInventory(GameObject actor)
+        {
+            if (actor == null)
+            {
+                Popup.Show("No player inventory is available.");
+                return;
+            }
+
+            Inventory inventory = actor.GetPart<Inventory>();
+            List<GameObject> objects = inventory == null
+                ? new List<GameObject>()
+                : inventory.GetObjectsDirect();
+            if (objects == null || objects.Count == 0)
+            {
+                Popup.Show("Your direct inventory is empty.");
+                return;
+            }
+
+            GameObject target = Popup.PickGameObject(
+                Title: "Add Exact Disassembly Blueprint",
+                Objects: objects,
+                AllowEscape: true,
+                ShowContext: true,
+                UseYourself: false,
+                ShortDisplayNames: true);
+            if (target != null)
+            {
+                AddDisassembleBlueprint(actor, target);
+            }
+        }
+
+        private static void AddDisassembleBlueprint(GameObject actor, GameObject target)
+        {
+            string message;
+            bool added = AutopilotAutomationSettings.AddDisassembleBlueprint(
+                actor,
+                target,
+                out message);
+            if (added)
+            {
+                AutopilotLog.Info(message);
+                MessageQueue.AddPlayerMessage(message);
+            }
+            else
+            {
+                Popup.Show(message ?? "The exact disassembly blueprint was not added.");
+            }
         }
 
         private static RuleTarget BuildRuleTarget(int choice)

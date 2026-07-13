@@ -26,12 +26,12 @@
 | 统一入口 | `Caves of Quick Menu`、`QudUX` | 已实现 `QudAutopilot_OpenMenu`，多数功能收进分组菜单。 | 继续减少独立 keybind，只保留真正高频动作。 |
 | 自动拾取 | `QudUX`、`Autoget Anything`、`Pick That Up!`、`Autoget Blacklist`、`M32's QoL` | Batch 3 已让 autoget 服从 vanilla veto，并把 Nearby/Zone Pickup 单步化；铜线特例已退役。 | 墙门、飞行、其他 mod veto、能量与中断矩阵仍待游戏内验证。 |
 | 区域战利品 | `Zone Loot List` | 已实现当前 zone 候选浏览、排序、选择后运行时 AutoAct 拾取。 | 继续实测可达性和 owned/container 边界。 |
-| 自动拆解 | `Auto Disassemble Rifles`、`Sundries`、`Recoverable Item Mod Bits` | 手动预览/执行、最高 bit tier 保护、scrap key 归一保留；pickup 后批量链暂时 `safe-paused`。 | 规则 UI 还需更直观；自动触发恢复前需要独立单步调度器。 |
+| 自动拆解 | `Auto Disassemble Rifles` (`1440350071`)、`Sundries`、`Recoverable Item Mod Bits` | 保留原版自动开关和 Took/Autoexplore 链；所有 runtime Scrap 无规则处理，其他物品仅 exact Blueprint；硬保护不可覆盖。`1440350071` 的 Desert Rifle Scrap XML 会按其本意进入标准类别；Sundries postfix 可继续收窄。旧 advanced/bits/tier/Treat as Scrap 不扩大范围。 | 新 selector、一次性 exact-rule 迁移及上述 on/off/共存仍待重启实测。 |
 | 自动出售/购买 | `M32's QoL`、`Shopping List`、`Zone Loot List` | 已实现 Trade UI 选择出售/购买候选、Zone Trade 安全浏览，不自动确认交易。 | 需要更多 Trade UI 实测；保留水量目前主要是提示和人工确认。 |
 | 交易入口/商人服务 | `You're Not a Dromad!`、`Bulk Trader Services!` | Batch 4A clean-room 实现已通过编译/静态断言：默认关闭地隐藏空交易入口；现代 TradeScreen 批量维修/充能只处理玩家可见物品并按原版规则逐项提交。 | 外部前者会通过 `TradeUI.GetObjects` 提前执行 `Seen()`；后者 1.3.0 在 2.0.211.50 有两处 `CS0854`、选项 ID 错配、商人侧扫描和堆叠只处理一件等问题，不能原样复制；共存仍待实机验证。 |
-| 液体整理 | `Manage Liquids`、`Consolidate Liquids`、`Fluid Storage`、`M32's QoL` | 当前六种 canonical pure liquid：单次原版 `MixWith`、必要守恒、possible-partial 与首错停批；Safe Stack 独立。 | 当前事务实测；未来扩到 18 个 known-safe ID，四危险、五特殊、未知/mod/mixed 跳过。 |
+| 液体整理 | `Manage Liquids`、`Consolidate Liquids`、`Fluid Storage`、`M32's QoL` | 固定 18 种普通原版纯液体：单次原版 `MixWith`、必要守恒、possible-partial 与首错停批；四危险、五特殊、未知/mod/replacement/mixed 代码层跳过；Safe Stack 独立。 | 18-ID、旧 v1 配置、cell role 与负例仍待重启实测。 |
 | 装备维护 | `Automatically Reload`、`M32's QoL` | reload 保留；手动 Charge/Unload 按快照逐项、Auto Charge 每回合一个；每项分别走原版 Replace Cell、ammo 完整 action 或 cell removal 子事务。 | 游戏内验证 veto、能量、partial failure 和第三方事件兼容；不做 ammo recovery。 |
-| Psychometry/烹饪 | `Sundries`、`QudUX` | 只从原版 ability command 触发：预飞/首次确认后恰一次原版 Activate，再规划并仅在集合变化时二次确认；没有独立 Preview/Run 旁路。 | 真实 ability/RD、Sundries 共存和 recipe 存档。 |
+| Psychometry/烹饪 | `Sundries`、`QudUX` | 批量确认只从原版 ability list 的 command 触发：预飞/首次确认后恰一次原版 Activate，再规划并仅在集合变化时二次确认；物品 action 保持原版单件，没有独立 Preview/Run 旁路。 | 真实 ability/RD、Sundries 共存和 recipe 存档。 |
 | 本地信息/Wiki | `Let Me Wiki That For You`、`Show Weapon, Item Stats`、`Highlight unread` | Local Wiki 总开关 + 默认关闭 spoiler toggle；action/handler/final renderer 三层重验，Structured Preview 与 nested object 同步脱敏或显式 `[SPOILER]`。 | 现代/经典 inventory 返回与其他 Wiki action 共存。 |
 | 重要目标/位置 | `You Spot a Legendary!`、`Automatic Player Location Note`、`Parasang Region` | 已实现运行时 importance markers、可选 journal note、当前位置 note、parasang 3x3 标记。 | Journal note 继续默认关闭；实机验证 `[quest]`、`[trainer]`、`[restocks]` 正负例。 |
 | 自动探索 | `Autoexplore+` | 远处非追击感官敌人、停止原因、探索前准备；旧 Rosetta 卡死 wrapper 已替换，新 hook 真实命中后长期运行/保存无旧异常。 | 普通/adjacent/AutogetOnly、停止原因与 Autoexplore+ 共存。 |
@@ -42,7 +42,7 @@
 ## 参考价值最高的 Mod
 
 - `M32's QoL`：功能组合最接近我们，但 zone trade / autoloot / container stacking 的评论反馈说明必须非常保守。
-- `Sundries`：模块化、默认关闭、批量 Psychometry、scrap 归一值得参考。
+- `Sundries`：模块化、默认关闭和从能力入口触发批量 Psychometry 值得参考；其 scrap 行为不再扩大 Qud Autopilot 当前 selector。
 - `Zone Loot List`：区域战利品浏览和排序很有价值，但默认 beacon/持久方案不适合我们。
 - `Manage Liquids`：液体容器排序、reserve、液体电池补充是液体模块核心参考。
 - `QudUX` (`1804499742`)：换图标 UI 值得参考；当前版本无法编译，catalog 会吸收 mod/任意 blueprint，并向玩家写多个自定义 Part/Effect。不能直接启用或照搬。未来外观功能属于 QudTweaker，且只使用本体 Render/图标。
@@ -79,9 +79,9 @@
 
 ## 当前缺口
 
-1. 自动拾取、拆解、购买、出售规则 UI 仍偏复杂。
+1. 自动拾取、购买、出售规则 UI 仍偏复杂；拆解已收口为标准 Scrap + exact Blueprint。
 2. Trade UI 买/卖和 Zone Trade 需要继续实测。
 3. Tidy Pack 按已确认的 zone change / 有效 rest 事件触发，不再采用 pickup 后或每日一次。
 4. Auto-dig 稳定回退已实现；需实测“原版自动装备，本次结束；下一次 bump 原版挖掘”及 `3602041641` 单独/共存/卸载边界。
 5. Batch 7 原版 message log 降噪已实现，但真实 UI、Workshop `3395456880` 共存和长时性能仍待验证。
-6. 安全纯液体扩展和 Auto Charge hot-path 优化只在 `FutureWork.zh-CN.md` 中立项，尚未实现。
+6. 18-ID 液体策略已实现但尚未重启实测；Auto Charge hot-path 优化仍在 `FutureWork.zh-CN.md` 中立项。

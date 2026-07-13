@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RollForward>Major</RollForward>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <QudManagedDir Condition="'$(QudManagedDir)' == ''">$(HOME)/Library/Application Support/Steam/steamapps/common/Caves of Qud/CoQ.app/Contents/Resources/Data/Managed</QudManagedDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="Stubs.cs" />
+    <Compile Include="../../Scripts/AutopilotConfigRepository.cs" Link="Production/AutopilotConfigRepository.cs" />
+    <Compile Include="../../Scripts/AutopilotDisassemblyPolicyMigration.cs" Link="Production/AutopilotDisassemblyPolicyMigration.cs" />
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>$(QudManagedDir)/Newtonsoft.Json.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+
+  <Target Name="ValidateQudManagedReferences" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(QudManagedDir)/Newtonsoft.Json.dll')"
+           Text="Set QudManagedDir to the current Caves of Qud Managed directory." />
+  </Target>
+</Project>

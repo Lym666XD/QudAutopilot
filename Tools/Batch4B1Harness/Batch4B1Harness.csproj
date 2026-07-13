@@ -16,6 +16,7 @@
     <Compile Include="../../Scripts/AutopilotReadinessFileCache.cs" Link="Production/AutopilotReadinessFileCache.cs" />
     <Compile Include="../../Scripts/AutopilotAutomationSettings.cs" Link="Production/AutopilotAutomationSettings.cs" />
     <Compile Include="../../Scripts/AutopilotAutomationSettingsSchemaMigration.cs" Link="Production/AutopilotAutomationSettingsSchemaMigration.cs" />
+    <Compile Include="../../Scripts/AutopilotDisassemblyPolicyMigration.cs" Link="Production/AutopilotDisassemblyPolicyMigration.cs" />
     <Compile Include="../../Scripts/AutopilotSafetyContext.cs" Link="Production/AutopilotSafetyContext.cs" />
     <Reference Include="Newtonsoft.Json">
       <HintPath>$(QudManagedDir)/Newtonsoft.Json.dll</HintPath>

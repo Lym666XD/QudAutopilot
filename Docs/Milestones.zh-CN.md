@@ -27,11 +27,11 @@
 | Loader / Harmony / Commands XML | `verified` for `5192084` | 相关资源/签名变化时重开。 |
 | 配置与逐文件迁移 | `implemented` | 空 Local 与实际升级 Local bootstrap；低层 fault injection 已自动化。 |
 | Autoget / Pickup | runtime hook `smoke pass` | 三 Autoexplore 入口、veto、topology/energy/100 targets。 |
-| Disassembly | `implemented` | 完整 action matrix；不能删减。 |
+| Disassembly | 简化策略 `implemented` | 原版自动开关、标准 Scrap、exact Blueprint、迁移与完整 action matrix；不能删减。 |
 | Buy / Sell / Zone Trade | `implemented` | 现代/经典 UI、价格/水/负重、输入、stale/refresh、Workshop；不能删减。 |
 | Vendor Repair / Recharge | `implemented`，默认关闭 | 现代 TradeScreen 价格、Count、partial、取消、共存。 |
 | Reload / Charge / Unload | basic charge runtime pass；其余 `implemented` | veto、能量、事件、partial、高价值 cell 策略。 |
-| Liquid / Safe Stack / Tidy | zone/rest `smoke pass`；事务 `implemented` | 当前六-ID 事务矩阵、剩余 rest/中断；未来安全纯液体另批。 |
+| Liquid / Safe Stack / Tidy | zone/rest 旧实现 `smoke pass`；18-ID 策略 `implemented` | 18 种普通纯液体、危险/特殊/未知负例及剩余 rest/中断；新策略尚待重启实测。 |
 | Wiki / Psychometry | `implemented` | UI、spoiler、RD、Sundries、recipe save。 |
 | Markers / Journal | `implemented`；notes 默认关闭 | 信号、跨存档、cleanup、卸载。 |
 | Message filters / logger | `implemented` | UI、Workshop、长时性能；charge rule hot path。 |
@@ -60,6 +60,9 @@
 - Wiki 未鉴定 spoiler 为独立默认关闭 toggle。
 - `[quest]` 只代表 active quest 直接关系；潜在来源使用 `[quest-giver]`。
 - 自动交易不确认 Offer。
+- 自动拆解复用原版 `Automatically disassemble scrap` 总开关和原版触发链。标准 Scrap 不需要规则；其他物品只接受 external settings 中的 exact Blueprint allowlist。旧 bits/tier/高级拆解规则和 Treat as Scrap 不再扩大自动范围。
+- 拆解的 important/任务/特殊/owned/未鉴定/装备/植入/含液体或 payload/player-crafted/需确认/不可拆条件都是硬跳过，不能被 allowlist 覆盖。
+- 液体整理只接受 18 种已分类的普通原版纯液体；危险、特殊、mixed、未知、mod 和同-ID replacement 在规划前跳过。
 - 对象事务逐项委托原版、首错停批、准确 partial，不手写强回滚。
 - 可变配置在 Local，ambiguous migration 需要精确 backup/fingerprint/确认。
 
@@ -70,13 +73,12 @@
 - Replace Cell / CheckStack 原版可能 partial。
 - cell unload 子事务事件面小于完整 Replace Cell。
 - footprint audit 不覆盖 unloaded zones。
-- 当前 liquid 自动范围仍是六 ID，并包含历史危险例外 `acid`。
+- 新拆解和 18-ID 液体策略只有静态验证证据，尚未在重启后的游戏进程中完成实机矩阵。
 - charge rules 为空时可能选择高价值 cell；热路径会重复物化规则。
 - Steam Deck 无测试环境。
 
 ## Future
 
-- QudAutopilot：18 个 known-safe pure liquid；四危险硬排除，五特殊液体默认跳过；未知/mod fail-closed。
 - QudAutopilot：charge rule cache 与无变化日志压缩。
 - QudTweaker：独立 `qudtweaker:appearance`。
 - 独立 mod：低打扰/敌意调整研究。

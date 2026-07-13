@@ -11,7 +11,7 @@ namespace QudAutopilot
 {
     internal static class Program
     {
-        private const int ExpectedAssertions = 66;
+        private const int ExpectedAssertions = 68;
         private static int _passed;
         private static string _root;
 
@@ -372,6 +372,20 @@ namespace QudAutopilot
                 && !requestSources.Contains("AutopilotFeatureGate.CanRun")
                 && !requestSources.Contains("AutopilotAutomationSettings.TryGetValidated"),
                 "request implementations do not bypass the explicit safety context");
+
+            string disassembly = File.ReadAllText(Path.Combine(scripts, "AutopilotDisassemble.cs"));
+            string advisor = File.ReadAllText(Path.Combine(scripts, "AutopilotInventoryAdvisor.cs"));
+            string simulation = File.ReadAllText(Path.Combine(scripts, "AutopilotBlueprintSimulation.cs"));
+            Check(disassembly.Contains("internal static bool TrySelectWithCompatibility")
+                && Count(disassembly, "TrySelectWithCompatibility(actor, item") == 2
+                && advisor.Contains("AutopilotDisassemble.TrySelectWithCompatibility")
+                && simulation.Contains("AutopilotDisassemble.TrySelectWithCompatibility")
+                && disassembly.Contains("__result = AutopilotDisassemble.TrySelectRuntime(obj"),
+                "automatic and interactive disassembly share the hard selector while interactive consumers honor live narrowing postfixes");
+            string configMigration = File.ReadAllText(Path.Combine(scripts, "AutopilotConfigMigration.cs"));
+            Check(configMigration.Contains("2644f9bc7ec2ab0beea606bb8bde2f9d5c6b9d0e418ce60192b1a05d1b0ed60d")
+                && configMigration.Contains("c169f50240624832326aacb83b51abb4c5818beed5af529c0acdce84d7fbe47a"),
+                "migration recognizes both the previous and current packaged disassembly templates");
 
             string contextSource = File.ReadAllText(Path.Combine(scripts, "AutopilotSafetyContext.cs"));
             Check(Count(contextSource, "AutopilotFeatureGate.CanRun") == 1,

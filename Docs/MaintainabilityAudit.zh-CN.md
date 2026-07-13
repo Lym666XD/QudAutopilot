@@ -38,6 +38,7 @@
 | M-07 | Batch 4A 基本边界正确，整体重写收益低 | 保留原结构，只修玩家扫描根、Count、事件和部分完成语义。 |
 | M-08 | manifest 默认扫描根把 Tools/obj 纳入游戏编译 | `Directories` 固定为 `Scripts`、`XML`。 |
 | M-09 | by-ref Autoexplore Harmony wrapper 在 Rosetta/Mono 卡死 | 改为单一 value-parameter item-event hook。 |
+| M-10 | 拆解同时维护 advanced rules、bits/tier、ScrapToggle normalization 和独立 pickup trigger，产品边界不可预测 | 保留原版自动链；标准 Scrap + external exact Blueprint；硬保护集中在一个 selector，旧 exact-only 规则一次性迁移。 |
 
 ## 3. 原版风险等价
 
@@ -69,9 +70,9 @@
 
 真实会话 18 次 zone + 1 次 rest 均按当前产品规则触发，不是 pickup 回归。每次完整输出 inventory/liquid/stack 报告会增加日志体积；未来可把“无变化”压成单行，同时保留 partial/skip 诊断。
 
-### 安全纯液体扩展
+### 安全纯液体边界
 
-不能用 `isValidLiquid` 代替硬六白名单。原版 danger flag 会漏掉 warm static，`SafeContainer` 只说明材质兼容，也不能识别任务/永久效果液体。未来必须使用版本化 known-ID policy；完整分类见 `FutureWork.zh-CN.md`。
+不能用 `isValidLiquid` 代替固定产品边界。原版 danger flag 会漏掉 warm static，`SafeContainer` 只说明材质兼容，也不能识别任务/永久效果液体。当前实现因此使用 18 个 known ID + 预期本体类型，并在规划前排除危险、特殊、mixed、unknown、mod 和同-ID replacement。完整运行语义见 `RulesAndPipelines.zh-CN.md`；实机门见 `TestPlan.zh-CN.md`。
 
 ## 5. 不应回滚的边界
 

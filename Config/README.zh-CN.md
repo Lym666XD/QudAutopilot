@@ -1,6 +1,6 @@
 # 配置文件位置
 
-此目录只包含随 mod 发布的不可变模板。物品 action 规则没有启用的个人条目；`liquids.json` 保留明确的保守手动默认值。Qud Autopilot 不再把用户配置、运行状态、测试记录或日志写入 mod 安装目录。
+此目录只包含随 mod 发布的不可变模板。物品 action 规则没有启用的个人条目；`liquids.json` 记录固定 18 种普通原版纯液体、water reserve 与保守容器默认值。Qud Autopilot 不再把用户配置、运行状态、测试记录或日志写入 mod 安装目录。
 
 实际可变数据由游戏初始化后通过 `DataManager.LocalPath("QudAutopilot")` 解析，典型位置为：
 
@@ -29,6 +29,10 @@ trade.confirmBulkVendorServicesPrice = true
 ```
 
 v2 文件若只混入其中一部分字段会被严格 schema 拒绝，不会被猜测补全。直接从 v1 升级时会同时应用既有的保守 v2 决策，再一次写成 v3；编辑期间若源文件变化或消失，保存会拒绝覆盖。早期 prepared/completed schema 报告和 `migration/automation-settings-v2.json` 只作历史恢复证据，不再作为 gate，也不会被 schema upgrade 改写。
+
+拆解产品策略的一次性迁移使用 `backups/disassembly-policy-v1/` 与 `migration/disassembly-policy-v1.json`。它先逐字节备份 settings 和旧 `rules/disassemble.json`，再只把当前 profile 的 enabled exact-blueprint-only 旧规则导入 `automation_settings.json`；旧规则文件不会被改写，bits/tier/模糊/复合规则不会导入。完成记录防止玩家日后删除 allowlist 项时被旧文件重新加回。
+
+`liquids.json` 继续使用 v1 schema 以兼容现有 Local 文件。运行时固定接受 `algae/asphalt/blood/cider/gel/goo/honey/ink/oil/ooze/putrid/salt/sap/slime/sludge/water/wax/wine`，不再用 `includeLiquids` 扩大或缩小该表；`excludeLiquids` 可 opt-out，`reserveDrams` 继续生效。危险、特殊、mixed、unknown、mod 和同-ID replacement 不可通过配置启用。
 
 ## 当前写入语义
 

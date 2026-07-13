@@ -2,7 +2,7 @@ using System.Text;
 
 internal static class Program
 {
-    private const int ExpectedAssertions = 37;
+    private const int ExpectedAssertions = 49;
     private static int _assertions;
 
     private static int Main()
@@ -15,6 +15,8 @@ internal static class Program
             string transaction = File.ReadAllText(Path.Combine(scripts, "AutopilotLiquidTransaction.cs"));
             string tidy = File.ReadAllText(Path.Combine(scripts, "AutopilotTidyPack.cs"));
             string safeStack = File.ReadAllText(Path.Combine(scripts, "AutopilotSafeStack.cs"));
+            string configMigration = File.ReadAllText(Path.Combine(scripts, "AutopilotConfigMigration.cs"));
+            string packagedConfig = File.ReadAllText(Path.Combine(root, "Config", "rules", "liquids.json"));
 
             Check(Count(transaction, ".MixWith(") == 1,
                 "liquid transaction has exactly one MixWith call site");
@@ -79,27 +81,75 @@ internal static class Program
             Check(liquids.Contains("return StopAfterTransferFailure(report, source, failure, possiblePartial);"),
                 "caller propagates transaction partial state before stopping the batch");
 
-            string allowlist = Slice(liquids, "internal static bool IsSupportedCommonLiquid", "private static string GetLiquidCategory");
-            Check(Count(allowlist, "EqualsNoCase(\"") == 6,
-                "runtime hard allowlist has exactly six liquid IDs");
-            Check(new[] { "water", "blood", "oil", "honey", "cider", "acid" }
-                    .All(id => allowlist.Contains("\"" + id + "\"")),
-                "runtime hard allowlist is water/blood/oil/honey/cider/acid");
+            string allowlist = Slice(
+                liquids,
+                "KnownSafeLiquidTypes =",
+                "private sealed class ReferenceGameObjectComparer");
+            string[] safeLiquids =
+            {
+                "algae", "asphalt", "blood", "cider", "gel", "goo", "honey", "ink", "oil",
+                "ooze", "putrid", "salt", "sap", "slime", "sludge", "water", "wax", "wine"
+            };
+            string[] dangerousLiquids = { "acid", "lava", "neutronflux", "warmstatic" };
+            string[] specialLiquids = { "brainbrine", "cloning", "convalessence", "proteangunk", "sunslag" };
+            Check(Count(allowlist, "{ \"") == 18,
+                "runtime hard allowlist has exactly 18 liquid IDs");
+            Check(safeLiquids.All(id => allowlist.Contains("\"" + id + "\"")),
+                "runtime hard allowlist contains every approved common pure liquid");
+            Check(dangerousLiquids.All(id => !allowlist.Contains("\"" + id + "\"")),
+                "dangerous liquids are absent from the product allowlist");
+            Check(specialLiquids.All(id => !allowlist.Contains("\"" + id + "\"")),
+                "rare and special liquids are absent from the product allowlist");
             Check(liquids.IndexOf("TryGetSupportedPureLiquidId(volume, out currentLiquidId)", StringComparison.Ordinal)
                     < liquids.IndexOf("IsSafeLiquidContainer(actor, item, volume", StringComparison.Ordinal),
                 "collection rejects unsupported/mixed liquid before container planning");
+            string collection = Slice(
+                liquids,
+                "private static List<LiquidContainer> CollectContainers",
+                "private static void AddContainer");
+            Check(collection.Contains("actor.GetInventoryDirectAndEquipment()")
+                && collection.Contains("inventory.GetObjectsDirect()")
+                && !collection.Contains("actor.GetInventoryAndEquipment()")
+                && !collection.Contains("actor.GetInventory()"),
+                "collection excludes nested containers before preview and execution planning");
             Check(liquids.Contains("string liquidId = container.CurrentLiquidId;")
                 && !liquids.Contains("GetLiquidId("),
-                "grouping consumes only the already validated common-liquid ID");
-            Check(transaction.Contains("AutopilotLiquids.IsSupportedCommonLiquid(liquidId)")
+                "grouping consumes only the already validated known-safe liquid ID");
+            Check(transaction.Contains("AutopilotLiquids.IsKnownSafeLiquidId(liquidId)")
                 && transaction.Contains("IsVanillaLiquid(liquidId)"),
                 "transaction independently rejects unsupported or non-vanilla IDs");
             string pureLiquidGate = Slice(
                 liquids,
                 "private static bool TryGetSupportedPureLiquidId",
-                "internal static bool IsSupportedCommonLiquid");
-            Check(pureLiquidGate.Contains("IsRegisteredVanillaLiquid(liquidId)"),
+                "internal static bool IsKnownSafeLiquidId");
+            Check(pureLiquidGate.Contains("IsRegisteredKnownSafeLiquid(liquidId)"),
                 "collection rejects a mod replacement registered under a common liquid ID");
+            Check(pureLiquidGate.Contains("volume.ComponentLiquids.Count != 1")
+                && pureLiquidGate.Contains("component.Value == 1000")
+                && pureLiquidGate.Contains("IsKnownSafeLiquidId(liquidId)"),
+                "mixed, impure, and unknown liquid IDs fail before collection planning");
+            string registeredGate = Slice(
+                liquids,
+                "internal static bool IsRegisteredKnownSafeLiquid",
+                "private static string GetLiquidCategory");
+            Check(registeredGate.Contains("definition.GetType().Assembly == typeof(LiquidVolume).Assembly")
+                && registeredGate.Contains("definition.GetType().FullName, expectedType"),
+                "known IDs still reject mod replacements by assembly and exact type");
+            string inclusionGate = Slice(
+                liquids,
+                "private static bool IsLiquidIncluded",
+                "private static bool IsExcluded");
+            Check(!inclusionGate.Contains("config.IncludeLiquids")
+                && inclusionGate.Contains("IsKnownSafeLiquidId(liquidId)")
+                && inclusionGate.Contains("!IsExcluded(liquidId, config)"),
+                "legacy includeLiquids can neither shrink nor expand the fixed product allowlist");
+            string exclusionGate = Slice(
+                liquids,
+                "private static bool IsExcluded",
+                "private static bool IsExecutionSafeLiquid");
+            Check(exclusionGate.Contains("config.ExcludeLiquids.Count")
+                && exclusionGate.Contains("EqualsNoCase(liquidId)"),
+                "excludeLiquids remains an explicit per-ID opt-out");
             string processGroup = Slice(
                 liquids,
                 "private static void ProcessGroup",
@@ -107,6 +157,10 @@ internal static class Program
             Check(processGroup.IndexOf("return;", StringComparison.Ordinal)
                     < processGroup.IndexOf("List<LiquidContainer> containers", StringComparison.Ordinal),
                 "unsafe registry metadata stops preview before transfer planning");
+            Check(processGroup.Contains("if (execute && container.SocketedCell)")
+                && processGroup.Contains("socketed liquid cell is preview-only")
+                && processGroup.Contains("if (!execute && container.SocketedCell)"),
+                "socketed liquid cells may be previewed but are always skipped during execution");
             string reportBoundary = Slice(
                 liquids,
                 "private static AutopilotLiquidReport BuildReportNoThrow",
@@ -119,6 +173,30 @@ internal static class Program
             Check(Count(transaction, "definition.SafeContainer(item)") == 1
                 && !transaction.Contains("item.IsSafeContainerForLiquid(liquidId)"),
                 "transaction evaluates the vanilla container predicate once per check");
+            string executionRoles = Slice(
+                transaction,
+                "internal static bool IsExecutionSourceAllowed",
+                "private static bool IsPlainLiquidStorage");
+            Check(executionRoles.Contains("return IsPlainLiquidStorage(item);")
+                && executionRoles.Contains("LiquidFueledEnergyCell")
+                && executionRoles.Contains("typeof(LiquidVolume).Assembly"),
+                "execution permits only plain storage as a source and vanilla liquid cells as target-only");
+
+            using (System.Text.Json.JsonDocument document = System.Text.Json.JsonDocument.Parse(packagedConfig))
+            {
+                Check(document.RootElement.GetProperty("reserveDrams").GetProperty("water").GetInt32() == 64,
+                    "packaged policy preserves a 64-dram water reserve");
+            }
+            Check(configMigration.Contains("ed4b9f9a9ca9e0579a4248f9c2a50866d99df377df1c601ea31322a3a3ae2929")
+                && configMigration.Contains("e3ec71a734de9c01b1c0a48cd42aff04efe91cd41c4a0795efb408d698cdf120"),
+                "migration recognizes both the previous and current packaged liquid templates");
+            string reserveGate = Slice(
+                liquids,
+                "private static int GetReserve",
+                "private static string DescribeContainer");
+            Check(reserveGate.Contains("config.ReserveDrams.TryGetValue(liquidId, out reserve)")
+                && Count(reserveGate, "Math.Max(0, reserve)") == 2,
+                "runtime reserve lookup honors the per-liquid water value and clamps negatives");
 
             Check(tidy.Contains("AutopilotLiquids.Run(context)")
                 && tidy.Contains("AutopilotSafeStack.Run(context)"),

@@ -219,7 +219,7 @@ namespace QudAutopilot
             AppendRow(builder, "Gun/reload tests", context.MissileWeapons > 0, context.MissileWeapons + " missile weapon(s)", "Carry an empty/low-ammo weapon and ammo, then preview/run reload.");
             AppendRow(builder, "Data disk markers", context.DataDisks > 0, context.DataDisks + " data disk(s)", "Carry an unlearned data disk and check display marker.");
             AppendRow(builder, "Book markers", context.Books > 0, context.Books + " book-like item(s)", "Carry unread books/cookbooks and check display marker.");
-            AppendRow(builder, "Modded item scrap", context.ModdedItems > 0, context.ModdedItems + " modded-item-like stack(s)", "Carry a modded item and test scrap toggle normalization.");
+            AppendRow(builder, "Exact disassembly blueprint", context.TinkerItems > 0, context.TinkerItems + " TinkerItem stack(s)", "Add one directly carried eligible item blueprint, then compare disassembly preview with an unlisted item.");
             AppendRow(builder, "Save footprint", context.Footprint.Findings == 0, context.Footprint.Summary, "Run Prepare Uninstall before removing the mod.");
             builder.AppendLine();
         }
@@ -231,7 +231,8 @@ namespace QudAutopilot
             builder.AppendLine("- Enable Qud Autopilot: " + AutopilotOption.IsEnabled);
             builder.AppendLine("- Safe mode: " + AutopilotOption.IsSafeMode);
             builder.AppendLine("- Vanilla autoget rule hook: " + settings.Pickup.HookVanillaAutoget);
-            builder.AppendLine("- Auto-disassemble after pickup: " + settings.Disassemble.AutoDisassembleAfterPickup);
+            builder.AppendLine("- Original automatic-disassembly master: " + Options.AutoDisassembleScrap);
+            builder.AppendLine("- Exact disassembly blueprints: " + AutopilotDisassemble.CountExactBlueprints(settings.Disassemble));
             builder.AppendLine("- Reactive reload: " + settings.Equipment.AutoReloadEmptyWeapons);
             builder.AppendLine("- Auto charge maintenance: " + settings.Equipment.AutoChargeMaintenance);
             builder.AppendLine("- Zone/rest auto tidy: " + settings.Tidy.AutoTidyAfterZoneOrRest);
@@ -284,7 +285,7 @@ namespace QudAutopilot
             wrote += AppendNextAction(builder, context.LiquidItems == 0, "Carry water/acid/oil/blood containers and at least one liquid-fueled cell for liquid tests.");
             wrote += AppendNextAction(builder, context.MissileWeapons == 0, "Carry a missile weapon and ammo for reload/reactive reload tests.");
             wrote += AppendNextAction(builder, context.DataDisks == 0, "Carry an unlearned data disk for marker and psychometry-adjacent tests.");
-            wrote += AppendNextAction(builder, context.ModdedItems == 0, "Carry a modded item or robot limb for scrap-key normalization tests.");
+            wrote += AppendNextAction(builder, context.TinkerItems == 0, "Carry an identified, non-important TinkerItem for exact-blueprint disassembly tests.");
             wrote += AppendNextAction(builder, context.Footprint.Findings > 0, "Inspect footprint findings before save/uninstall testing.");
             if (wrote == 0)
             {

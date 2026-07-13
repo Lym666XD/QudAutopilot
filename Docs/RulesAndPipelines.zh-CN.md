@@ -9,7 +9,7 @@
 | 文件 | 用途 |
 |---|---|
 | `Local/QudAutopilot/rules/autoget.json` | 高级拾取/区域拾取/原版 autoget 规则，`action=pickup`。 |
-| `Local/QudAutopilot/rules/disassemble.json` | 高级拆解规则，`action=disassemble`。 |
+| `Local/QudAutopilot/rules/disassemble.json` | 旧拆解规则的迁移/恢复证据；当前 selector 不读取它来扩大范围。 |
 | `Local/QudAutopilot/rules/sell.json` | 高级出售规则，`action=sell`。 |
 | `Local/QudAutopilot/rules/buy.json` | 高级购买规则，`action=buy`。 |
 | `Local/QudAutopilot/rules/unload.json` | 卸载 ammo/cell 规则。 |
@@ -28,16 +28,20 @@
 
 全局 Options 只保留 XML 中真实注册的 10 项；Watervine pass-by 和 blocked-path 过滤各自独立、默认关闭，与默认开启的外部 log dedup 分离。其他自动化行为开关统一由 settings v3 和主菜单管理。v3 新增 `hideEmptyTradeConversationOption=false`、`bulkVendorServices=false`、`confirmBulkVendorServicesPrice=true`。v1/v2 来源会先按来源版本和 SHA-256 写逐字节精确 backup、重验来源，再经正常 validated atomic writer 保存；schema upgrade 不新写独立迁移报告。严格 schema 不接受把一部分 v3 字段塞进 v2。历史 legacy Options 只在每个进程中做一次 best-effort 只读诊断：记录过去的 autoget hook、pickup 后拆解和 scrap-key 标准化值，但不修改 external settings、旧报告或运行 gate。
 
+拆解策略另有一次性迁移。首次运行先把当前 `automation_settings.json` 与 `rules/disassemble.json` 逐字节复制到 `backups/disassembly-policy-v1/` 的内容寻址文件并重验 SHA。只把当前 profile 中 enabled、`action=disassemble`、且 match 仅含非空 `blueprintEquals` 的旧规则导入 settings exact Blueprint allowlist；模糊、contains、parts、tags、bits、tier、其他约束、其他 profile/action 都跳过。旧规则文件不改。settings 成功提交后才写 `migration/disassembly-policy-v1.json`，防止玩家后来主动删除 allowlist 项时再次导入；备份/来源漂移、无效规则文件或 marker 校验失败时不猜测迁移。
+
+标准 Scrap 是固定产品类别，不依赖用户 allowlist。运行时 settings generation 缺失或无效时，自动链仍可处理通过完整硬保护的标准 Scrap；非标准物品绝不从无效配置获得许可。手动 Preview/Run 仍要求完整 safety/settings context。
+
 ## 高级规则
 
 示例：
 
 ```json
 {
-  "id": "low_tier_rifles_to_bits",
+  "id": "low_tier_rifles_to_pickup",
   "enabled": true,
   "profiles": ["tinker"],
-  "action": "disassemble",
+  "action": "pickup",
   "match": {
     "blueprintEquals": ["Desert Rifle"],
     "blueprintContains": ["Rifle"],
@@ -62,7 +66,7 @@
 - `enabled=false` 跳过。
 - `profiles` 为空表示所有 profile 生效；非空时必须包含当前 profile。
 - `action` 必须等于当前模块动作。
-- `maxHighestBitTier` 用于避免拆解/处理含高阶 bit 的物品。
+- `maxHighestBitTier` 是通用规则引擎保留的匹配约束；当前自动拆解 selector 不读取它。
 
 常用事实：
 
@@ -76,7 +80,7 @@
 
 ## 简化规则
 
-简化规则从菜单编辑，写到 `automation_settings.json`。它不会覆盖高级 JSON，而是追加运行时规则。
+拾取和交易的简化规则从菜单编辑，写到 `automation_settings.json`。它不会覆盖对应高级 JSON，而是追加运行时规则。
 
 玩家可填：
 
@@ -88,9 +92,10 @@
 
 - 非空字段之间是 AND。
 - 同一字段多个值是 OR。
-- 只填 tier 很宽，不建议单独用于拾取/拆解。
+- 只填 tier 很宽，不建议单独用于拾取/交易。
 - pickup 另有 `PickupLiquidContainers`。
-- disassemble 的 `MaxHighestBitTier` 是全局保护，同时作用于高级规则和简化规则。
+
+拆解是例外：菜单只编辑 `disassemble.whitelist.blueprint` 的 exact runtime Blueprint。标准 Scrap 不需要条目；旧 settings 中的 bits/tier/`MaxHighestBitTier` 字段只为 schema/恢复兼容保留，不参与 selector。
 
 目前只有白名单。拾取的 deny 仍用 `autoget.json` 顶层 `deny`。
 
@@ -119,7 +124,7 @@
 | 附近拾取 | 当前格和相邻格 | `pickup` | 单步 AutoAct；通过原版可交互 topology 后，每 callback 最多一次 `TakeObject`。 |
 | 区域拾取 | 当前 zone 地上对象 | `pickup` | 单目标/单缓存路径 AutoAct；每 callback 只移动、开门或拾取一次，显式禁用 digging，不加 beacon part。 |
 | 原版 autoget hook | 玩家 autoexplore object 的 item-event return 边界 | `pickup` | 单一无 by-ref Postfix 只增减事件中的 `Autoget` 偏好且不改原版事件返回值；fresh `CanAutoget=false` 永远优先，deny 不影响其他命令。 |
-| 自动拆解 | 玩家直接背包 | `disassemble` | 原版 `InventoryActionEvent(..., DisassembleAll)`。 |
+| 自动拆解 | 原版 Took/Autoexplore 候选；手动为玩家直接背包 | 标准 Scrap 或 settings exact Blueprint allowlist | 原版 `Automatically disassemble scrap` 控制自动路径；Qud Autopilot 只替换 `ConsiderScrap` 成员判定，最终仍为原版 `InventoryActionEvent(..., DisassembleAll)`。 |
 | 出售 | 玩家直接背包 / Trade UI 玩家侧 | `sell` | Trade UI 内设置选择数量，不自动成交。 |
 | 购买 | Trade UI 商人侧 | `buy` | Trade UI 内设置选择数量，不自动成交。 |
 | Zone Trade | 当前 zone 商人直接库存 | `buy`/浏览过滤 | 选择商人后打开原版 Trade UI。 |
@@ -127,12 +132,12 @@
 | 商人批量服务 | 现代 TradeScreen；玩家可见持有树 | settings v3 toggles + 原版能力/价格 | 先 preview/总价确认，再逐项提交原版维修或充能；可部分完成。 |
 | Charge | 玩家直接背包和装备中的单件 socket 目标；replacement 来自直接背包 | `charge` | 手动 Run 逐项处理规划候选；Auto Charge 每回合最多一个原版 Replace Cell action。stack `Count` 只作为候选容量，最终按最小 socket 结果结算。 |
 | Unload | 玩家直接背包和规则明确允许的装备 | `unload` | 固定候选快照后逐项执行；ammo 走原版 inventory action，cell 走原版 `AttemptRemoveCell` 子事务。普通 stale 跳过，首错停批。 |
-| 液体整理 | 玩家直接背包和装备 | `liquids.json` | 当前只为六种 canonical pure liquid 建立 transfer；每笔一次原版 `MixWith`，失败报告 possible-partial 并首错停批，无字段回滚或进程锁。18 种 known-safe 扩展仍是未来设计。 |
+| 液体整理 | 玩家直接背包和装备 | 固定 18-ID policy + `liquids.json` exclude/reserve | 只为已分类普通原版纯液体建立 transfer；每笔一次原版 `MixWith`，失败报告 possible-partial 并首错停批，无字段回滚或进程锁。 |
 | Safe Stack | 玩家直接背包 | 无 | 每个重新验证的 source 最多一次原版 `CheckStack`；逐次核对总单位和 stack reduction。 |
-| Tidy Pack | 玩家直接背包和装备 | liquids + safe stack | 手动入口始终可用；默认关闭的单一 toggle 可由真实 playable ZoneID 变化或有效 `r`/`r+`/`z` 休息排队。下一 PlayerTurn 单次消费后，先执行受限 common-liquid 事务，再独立运行排除所有液体对象的原版 restacking。 |
+| Tidy Pack | 玩家直接背包和装备 | liquids + safe stack | 手动入口始终可用；默认关闭的单一 toggle 可由真实 playable ZoneID 变化或有效 `r`/`r+`/`z` 休息排队。下一 PlayerTurn 单次消费后，先执行固定 known-safe liquid 事务，再独立运行排除所有液体对象的原版 restacking。 |
 | 手动 bump Auto-dig | 相邻目标格 + 玩家直接背包 | settings `autoDigging` + 原版 `Dig on move` | 第一次符合条件的玩家手动 bump 只调用原版 `AutoEquip` 并截断 Move；下一次 bump 原样进入 vanilla `GameObject.Move`/Combat/Drill 链。不自动换回。 |
 | Local Wiki / Structured Preview | 当前 action target、picker target 或 preview target | 总开关 + 默认关闭的未鉴定 spoiler toggle | action creation、handler 和 final renderer 三层重验；未鉴定 root 和 nested object 脱敏，显式授权时标记 `[SPOILER]`。 |
-| Mass Psychometry | 玩家可见的直接背包 | actor-specific 原版 action + epistemic/Sifrah/复杂度/exact recipe 语义 | 只从原版 ability command 进入；预飞 N→首次确认→恰一次原版 Activate→重新规划→集合变化才二次确认→逐项重验并提交原版 recipe state。 |
+| Mass Psychometry | 玩家可见的直接背包 | actor-specific 原版 action + epistemic/Sifrah/复杂度/exact recipe 语义 | 只从原版 ability list 的 ability command 进入；物品 action 保持原版单件。批量路径为预飞 N→首次确认→恰一次原版 Activate→重新规划→集合变化才二次确认→逐项重验并提交原版 recipe state。 |
 
 ## 关键边界
 
@@ -145,13 +150,15 @@
 - `AutoexploreObjectEvent.Check`、`CheckForAdjacent` 与 `GetAdjacentAction` 均由原版按 actor→item→读取 `Command/AllowRetry` 的顺序执行。Qud Autopilot 只在 `GameObject.HandleEvent(AutoexploreObjectEvent)` 的 exact item return 后提交本地规则结果，不再 patch 三个决策方法，也不构造 `ref/out` Harmony target。
 - preview 和 action 使用同一个已验证 rules snapshot；执行前只重新验证对象、topology、capability 和负重，不在途中读取新规则扩大候选。
 - max carry 不可用、配置数值非法或查询异常时停止，不能把未知负重当作无限容量。
-- pickup 后自动拆解的旧同步批量链当前 `safe-paused`；手动拆解仍可使用。
+- Qud Autopilot 自建的 pickup 后同步批量链已退役。原版 `TookEvent/Autoexplore -> WantToDisassemble` 链仍可在原版自动开关开启时触发自动拆解。
 
 ### 拆解
 
-- 默认跳过装备、植入物、important、任务物、非空液体容器、不可拆解物。
-- `MaxHighestBitTier` 用于避免拆掉含高阶 bit 的物品。
-- 玩家制作/带 makers mark 的物品默认跳过。
+- `Options.AutoDisassembleScrap` 是自动路径唯一总开关。模块关闭时完全让步给原版；模块开启时，标准 Scrap 无需规则，非标准物品只接受 external settings exact runtime Blueprint allowlist。
+- “标准 Scrap”按 XML merge 完成后的 runtime `Scrap` tag/property 判定，不额外猜测 vanilla 来源。因此 Workshop `1440350071` Auto Disassemble Rifles 开启时给 Desert Rifle 添加的 Scrap property 会使步枪进入标准 Scrap 类别；关闭该 Workshop 后则恢复为需要 exact Blueprint。这个变化属于该 Workshop 的显式 XML 产品语义。
+- 旧 bits/tier/`MaxHighestBitTier`、高级 `disassemble.json` 和 vanilla `ScrapToggle` / Treat as Scrap 不扩大范围。
+- equipped、implanted、important、QuestItem/特殊、owned、未鉴定、creature、stasis、含液体、含普通/ammo/socket payload、玩家制作/maker mark、无 `TinkerItem`、原版拒绝或需确认的物品硬跳过；allowlist 无权覆盖。
+- 手动 Preview/Run 和原版自动链共享同一 hard selector。交互/报告路径在本地规则接受后还会经过 fully patched `ConsiderScrap`，因此 Sundries 等 postfix 可以继续收窄但不能扩大范围。Run 对 direct holder 和 live safety 再验证，然后每件只调用一次原版 `DisassembleAll`。
 
 ### 交易
 
@@ -167,9 +174,10 @@
 
 ### 液体/Tidy Pack
 
-- 只处理 `water`、`blood`、`oil`、`honey`、`cider`、`acid` 六种纯液体，不混合不同液体。其他 liquid ID 在建组和 transfer preview 前统一忽略；配置不能扩展这个 hard allowlist。
-- `acid` 是当前实现中的历史危险例外。未来“排除所有危险液体”策略若获批，必须移除 acid，并迁移旧显式配置；本轮没有改变代码。
-- 调用方不预先 `Split`；每笔只调用一次原版 `LiquidVolume.MixWith(... Amount, UseTempSplit:false)`。source 只允许普通原版液体容器；target 允许普通容器或经过限制的 liquid-fueled cell，socketed cell 和带自定义/功能性 liquid handler 的对象不执行。
+- 固定候选为 18 种普通原版纯液体：`algae/asphalt/blood/cider/gel/goo/honey/ink/oil/ooze/putrid/salt/sap/slime/sludge/water/wax/wine`。每个 ID 还必须解析为当前本体程序集中的预期原版 liquid type；同名 mod replacement 失败。
+- `acid/lava/neutronflux/warmstatic` 四种危险液体和 `brainbrine/cloning/convalessence/proteangunk/sunslag` 五种特殊液体不在候选表；mixed、unknown、新 vanilla 与 mod liquid 同样在 group/preview/transaction 前跳过。配置不能放开这些边界。
+- v1 `includeLiquids` 继续解析但运行时忽略；固定 18 种默认启用，`excludeLiquids` 可逐项 opt-out。`reserveDrams` 保留，发布默认 water reserve 为 64。
+- 调用方不预先 `Split`；每笔只调用一次原版 `LiquidVolume.MixWith(... Amount, UseTempSplit:false)`。source 只允许普通原版液体容器；target 允许普通容器或松脱的原版 liquid-fueled cell。cell 永不作 source；socketed cell 执行跳过，旧 `includeSocketedCells=true` 最多让它进入 preview。带自定义/功能性 liquid handler 的对象不执行。
 - 每笔在原版 collection veto 后重验必要 live state，并核验 volume/composition 结果。false、异常、veto、state drift 或后置不符时停止整个 liquid 批次、报告 `possible-partial` 并保留原版状态；不恢复字段、不手写逆事务、不锁死后续运行。
 - Safe Stack 排除 data disk、未识别 artifact、液体容器、普通容器、有 cell 的物品；它不直接改 Count，只调用原版 `CheckStack`。本体 `CheckStack` 自身仍可能 partial/non-conserving，mod 只检测后停批并报告，不手写回滚。因为液体对象已硬排除，liquid step blocked 后本次 Tidy 仍可独立运行 Safe Stack。
 - 旧拾取后自动触发已退役；pickup finalization 不再引用 Tidy，`AutoTidyAfterPickup` 运行时符号已删除。v1 raw `autoTidyAfterPickup` 只作严格 schema/迁移输入，旧 true 明确迁移为新 toggle false。
@@ -179,14 +187,7 @@
 - `AutoAct.CheckHostileInterrupt`、两个明确 threat/hostile `AutoAct.Interrupt` overload，以及休息中玩家成功 `ProcessTakeDamage` 且 `Damage.Amount > 0`，会删除 rest reason。零伤害、失败的伤害事务、他人受伤与普通/手动 Interrupt 不误删。若同时有独立 zone reason，威胁只移除 rest reason。
 - Zone/rest reason 在进程内合并；下一 `XRLCore.PlayerTurn` 在任何可失败自动化调用前清除 pending，最多尝试一次。只在 playable 且 `AutoAct.Setting` 为空时提交；如果该消费边界 AutoAct 忙，当次直接跳过。非 playable 上下文、busy AutoAct、settings/safety gate、异常或无实际变化都不会进入之后回合重试。静态状态绑定 live `XRLGame` 引用 + vanilla GameID，任一变化都整体重置；不写存档或外部 cooldown/state 文件。
 
-未来 known-safe pure-liquid policy 不会直接接受所有注册液体：
-
-- 自动候选：`algae/asphalt/blood/cider/gel/goo/honey/ink/oil/ooze/putrid/salt/sap/slime/sludge/water/wax/wine`；
-- 硬排除：`acid/lava/neutronflux/warmstatic`；
-- 特殊/任务/永久效果默认跳过：`brainbrine/cloning/convalessence/proteangunk/sunslag`；
-- 未知、新 vanilla、mod liquid、同名 replacement 和 mixed liquid fail-closed。
-
-该策略尚未实现；当前行为仍是六-ID allowlist。设计和迁移门见 `FutureWork.zh-CN.md`。
+这套 18-ID policy 已实现，但还没有重启后的游戏内行为证据；静态验证不替代 TestPlan 中逐液体、负例、容器与卸载矩阵。
 
 ### 手动 bump Auto-dig
 
@@ -209,7 +210,7 @@
 
 ### Mass Psychometry
 
-- 唯一入口是玩家主动使用的原版 Psychometry ability command。Owner、actor、player、总开关和 `Mass psychometry prompt` 任一不匹配时 fail-open，让后续原版/其他 mod 处理；没有 Qud Autopilot 独立 Preview/Run command。
+- 唯一批量入口是玩家从原版 ability list 主动使用的 Psychometry ability command。物品 context/action 中的 Psychometry 保持原版单件。Owner、actor、player、总开关和 `Mass psychometry prompt` 任一不匹配时 fail-open，让后续原版/其他 mod 处理；没有 Qud Autopilot 独立 Preview/Run command。
 - 预飞只遍历 visible direct inventory，要求 actor-specific `Psychometry` action、epistemic status 2、当前 Sifrah/复杂度允许、exact `ActiveBlueprint ?? Blueprint`、未学 blueprint 且没有 exact known recipe。候选按对象与 exact key 去重。
 - 预飞得到 `N` 后先询问玩家。No 立即结束，不触发原版 Activate。Yes 才对首个候选恰调用一次 `Psychometry.Activate`，保留 confused、ability availability/cooldown 和 Reality Distortion transit veto。
 - Activate 成功后废弃预飞计划并从 live inventory 重建。重建集为空时零写入结束；identity/key 集合变化时以新 `N` 二次确认，未变化时直接继续。
@@ -230,7 +231,7 @@
 
 - Charge 的旧手写 cell replacement 已删除；当前执行单次原版 Replace Cell，不再固定 `safe-paused`。本体自身的 partial-failure 是公开限制，mod 只按最终 socket 报告并停止。
 - 旧 display-path 自动写 note 保持不可达；正式 note 只允许默认关闭 toggle 开启后的独立 observation 路径，并保留 preview/index/cleanup。
-- Liquid 不再维护进程内恢复锁；正常 common-liquid 路径可执行，失败只停止当前批次并报告。Auto-dig 的 contextual attack 优化和 pickup 后同步批量拆解仍保持暂停；Auto-dig 的原版 auto-equip/下一次 bump 回退已实现，不属于 `safe-paused`。
+- Liquid 不再维护进程内恢复锁；正常 known-safe 路径可执行，失败只停止当前批次并报告。Auto-dig 的 contextual attack 优化仍保持暂停；自动拆解已回归原版 Took/Autoexplore 链，不再有 Qud Autopilot pickup 后批量实现。Auto-dig 的原版 auto-equip/下一次 bump 回退已实现，不属于 `safe-paused`。
 
 > 维护性说明：`9e65136` 的 liquid snapshot/rollback/process-lock 已由 Batch 4B-2 前向替换为原版风险等价的单次 `MixWith` + `possible-partial` + 首错停批；Safe Stack 独立报告。详见 `Docs/MaintainabilityAudit.zh-CN.md`。
 - enabled 规则必须有唯一非空 ID、精确已知 action 和至少一个有效 item match constraint，否则整份规则配置 fail closed 并记录文件/规则位置。

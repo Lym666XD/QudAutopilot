@@ -544,8 +544,9 @@ namespace QudAutopilot
                         continue;
                     }
 
-                    bool exactPublished = !string.IsNullOrEmpty(item.KnownPublishedSha256)
-                        && item.Sha256.Equals(item.KnownPublishedSha256, StringComparison.OrdinalIgnoreCase);
+                    bool exactPublished = (!string.IsNullOrEmpty(item.KnownPublishedSha256)
+                        && item.Sha256.Equals(item.KnownPublishedSha256, StringComparison.OrdinalIgnoreCase))
+                        || IsCurrentSafePackagedTemplate(item);
                     switch (item.Mode)
                     {
                         case CandidateMode.Retired:
@@ -1442,13 +1443,31 @@ namespace QudAutopilot
             }
             if (file.Equals("disassemble.json", StringComparison.OrdinalIgnoreCase))
             {
-                return item.Sha256.Equals("2644f9bc7ec2ab0beea606bb8bde2f9d5c6b9d0e418ce60192b1a05d1b0ed60d", StringComparison.OrdinalIgnoreCase);
+                return item.Sha256.Equals("2644f9bc7ec2ab0beea606bb8bde2f9d5c6b9d0e418ce60192b1a05d1b0ed60d", StringComparison.OrdinalIgnoreCase)
+                    || item.Sha256.Equals("c169f50240624832326aacb83b51abb4c5818beed5af529c0acdce84d7fbe47a", StringComparison.OrdinalIgnoreCase);
             }
             if (file.Equals("sell.json", StringComparison.OrdinalIgnoreCase))
             {
                 return item.Sha256.Equals("c5d9956e623326e7805823f36639c8949b8046df4eee511ff263c09d151be690", StringComparison.OrdinalIgnoreCase);
             }
             return false;
+        }
+
+        private static bool IsCurrentSafePackagedTemplate(Candidate item)
+        {
+            if (item == null
+                || item.Kind != AutopilotConfigKind.Liquids
+                || string.IsNullOrEmpty(item.Sha256)
+                || !Path.GetFileName(item.Source).Equals("liquids.json", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            // Keep both the previous six-ID template and the new
+            // closed 18-ID template recognizable without discarding the older
+            // published migration fingerprint stored on the candidate.
+            return item.Sha256.Equals("ed4b9f9a9ca9e0579a4248f9c2a50866d99df377df1c601ea31322a3a3ae2929", StringComparison.OrdinalIgnoreCase)
+                || item.Sha256.Equals("e3ec71a734de9c01b1c0a48cd42aff04efe91cd41c4a0795efb408d698cdf120", StringComparison.OrdinalIgnoreCase);
         }
 
         private static JProperty FindProperty(JObject root, string name)

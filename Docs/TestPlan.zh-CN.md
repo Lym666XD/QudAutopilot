@@ -24,7 +24,7 @@
 - `harmony_bootstrap_smoke`：Harmony、defined symbol、最终加载顺序、菜单/bootstrap 成功。
 - `commands_xml_shape`：两个默认 keyboard bind 使用自闭合元素，真实日志不再出现 `Unexpected EndElement for keyboardBind`。
 - `autoget_wrapper_crash_smoke`：新 item-event hook 在真实游戏命中，随后继续运行约 21 分 46 秒并成功保存；旧 by-ref wrapper 的异常指纹全部为零。
-- 已退役源码边界：旧 Autoexplore 三方法 patch、pickup 后 Tidy、Protected Storage 活跃 hook、临时 Digging part/ability、液体字段 rollback/process lock 均保持不可达。它们由静态回归保护，不再为不存在的旧功能建立 gameplay 矩阵。
+- 已退役源码边界：旧 Autoexplore 三方法 patch、pickup 后 Tidy、Protected Storage 活跃 hook、临时 Digging part/ability、液体字段 rollback/process lock、Qud Autopilot 自建 pickup 后拆解 scheduler 均保持不可达。它们由静态回归保护，不再为不存在的旧功能建立 gameplay 矩阵。自动拆解仍可由原版 Took/Autoexplore 链触发。
 - 配置迁移的逐字节 backup、SHA/TOCTOU、逐文件故障注入继续由自动 harness 保护；人工发布只需做一次空 Local/升级 Local 的 bootstrap smoke，不重复全部低层故障组合。
 
 任一目标签名、manifest、Commands XML、迁移器或加载目录发生变化时，对应门自动重新打开。
@@ -72,22 +72,28 @@ Nearby/Zone Pickup 覆盖同格、合法相邻、隔墙、关闭/打开门、绕
 
 ## 5. 自动拆解（必须保留）
 
-### `disassembly_action_matrix`
+### `disassembly_policy_and_action_matrix`
 
-分别测试手动 Preview 与 Run：
+分别测试原版 `Automatically disassemble scrap` 自动路径，以及 Qud Autopilot 手动 Preview/Run：
 
-- allow/deny、高级 JSON 与简化 whitelist 的一致性；
-- 最高 bit tier、`RequireBitsAny/All`、scrap key 归一；
-- 玩家制作、maker mark、important/quest、已装备、植入物、自然身体对象；
-- 非空液体容器、液体电池、Count > 1 堆叠、嵌套容器；
+- 原版开关 off/on；标准 `Scrap` 无规则也自动入选；配置损坏时标准 Scrap 仍可用、非标准物品 fail closed；
+- 非标准物品只有 exact runtime Blueprint 位于 `automation_settings.json` allowlist 才入选；大小写、重复项、添加/移除和从背包选择 blueprint；
+- bits、tier、`MaxHighestBitTier`、高级 `disassemble.json` 广泛/模糊规则及原版 `Treat as Scrap` 都不得扩大候选范围；
+- important、QuestItem/任务/特殊、owned、未鉴定、已装备、植入物、自然身体对象；
+- 非空液体容器、液体电池、含 ammo/cell/普通 payload 的对象、Count > 1 堆叠、嵌套容器；
+- 玩家制作/maker mark、需确认、无 `TinkerItem`、`CanBeDisassembled=false`、不能作为 scrap 的对象；
 - 候选在确认后换 holder、合堆、销毁或变为不可拆；
 - 原版 energy、`CanDisassemble`/inventory action veto、false、异常和部分完成；
-- 与 Sundries、Recoverable Item Mod Bits、Auto Disassemble 类 mod 单独/共存；
+- 与 Sundries、Recoverable Item Mod Bits、Workshop `1440350071` Auto Disassemble Rifles 单独/共存；确认后者 on 时 Desert Rifle 的 runtime Scrap property 生效、off 时恢复 exact Blueprint 要求，并确认 Sundries decoration postfix 对自动与手动 Preview/Run 的收窄一致；
 - 总开关/模块关闭、禁用 mod、物理移除后只留下原版拆解结果。
 
-通过条件：每件只提交一次原版拆解动作；普通 stale 可跳过，原版失败首错停批并准确报告；不手写 bits、Count、能量或销毁。pickup 后同步批量拆解保持 `safe-paused`，除非未来另有逐回合调度设计。
+通过条件：自动路径保留原版 `TookEvent/Autoexplore -> WantToDisassemble -> ConsiderScrap -> DisassembleAll`，Qud Autopilot 只替换成员选择；每件至多提交一次原版拆解动作。普通 stale 可跳过，手动批次逐件记录原版接受、拒绝或异常；不手写 bits、Count、能量或销毁。
 
-当前证据：静态/规则边界已实现；上述 gameplay 矩阵未执行。
+### `disassembly_exact_rule_migration`
+
+准备旧 `automation_settings.json` 与 `disassemble.json` fixture：当前 profile 中 enabled、`action=disassemble`、只含 `blueprintEquals` 且没有其他 match/bit/tier 约束的规则应一次性导入 exact allowlist。disabled、其他 profile、其他 action、模糊/contains/bits/tier/复合规则必须跳过。两份来源在 `backups/disassembly-policy-v1/` 按 SHA-256 逐字节备份，旧 rule 文件保持原位不改，`migration/disassembly-policy-v1.json` 只在 settings 成功提交后记录完成。完成后从 allowlist 删除某 blueprint 并重启，不能因旧规则仍在而再次导入；损坏 marker、来源漂移、备份失败和写入失败必须 fail closed 且保留可恢复字节。
+
+当前证据：简化 selector、迁移器与原版调用边界已实现；本批次没有重启后的 gameplay 证据，上述矩阵未执行。
 
 ## 6. 交易（必须保留）
 
@@ -141,32 +147,28 @@ Ammo 覆盖原版 unload false/veto/异常；cell 覆盖 `AttemptRemoveCell` 的
 
 覆盖同类堆叠、`AllowInventoryStack` veto、`SameAs`、异常和第三方监听。每个 source 最多一次原版 `CheckStack`；必要单位守恒失败时停止并报告，不手写 Count 或回滚原版 partial。
 
-### `liquid_transaction_current`
+### `liquid_known_safe_transaction`
 
-当前代码只处理 `water/blood/oil/honey/cider/acid` 六种 canonical pure liquid。覆盖普通容器、空容器、液体电池、sealed/important/quest/functional object、collection veto、容器兼容、一次 `MixWith`、守恒、false/异常/possible-partial 和卸载重载。
+逐项覆盖固定 18 种普通原版纯液体：
 
-`acid` 是当前实现的历史危险例外。未来若采用“排除所有危险液体”的新策略，必须从默认执行范围移除；在代码改变前，本测试不得假装已经扩展。
+`algae/asphalt/blood/cider/gel/goo/honey/ink/oil/ooze/putrid/salt/sap/slime/sludge/water/wax/wine`。
 
-### `liquid_safe_pure_expansion`（未来设计门，尚无实现）
+测试普通/空容器、装备中的容器、嵌套容器（应在 collection 阶段跳过）、reserve（尤其 water）、容量、SafeContainer、important/quest/sealed/functional object、collection veto、一次 `MixWith`、守恒、false/异常/possible-partial 和卸载重载。普通原版 liquid-fueled cell 只能作 target；不能作 source。socketed cell 可以在旧配置请求下出现在 preview，但执行必须跳过，并提示玩家先取下。
 
-- 27 个当前 vanilla ID 必须逐项分类；
-- 18 个已知普通纯液体做守恒/容器/卸载矩阵；
-- `acid/lava/neutronflux/warmstatic` 必须零 `MixWith`；
-- `brainbrine/cloning/convalessence/proteangunk/sunslag` 默认跳过；
-- 未知、新 vanilla、mod-provided 和同名 replacement 全部 fail-closed；
-- mixed liquid 不得进入 preview/group/transaction，且零 `MixWith`；
-- 当前六-ID以及历史包含 `acid/lava/other`、`neutronflux` / `neutron flux` alias 的 v1 Local 都不得被静默解释成更宽范围；危险项停用、`other` 不变成 safe wildcard、原字节保留并明确审阅。
+危险 `acid/lava/neutronflux/warmstatic`、特殊 `brainbrine/cloning/convalessence/proteangunk/sunslag`、mixed、unknown、新 vanilla、mod-provided 和已知 ID 的同名 replacement 必须在规划前 fail closed，零 `MixWith`，且没有爆炸、glitch、温度或永久效果副作用。
 
-完整设计见 `FutureWork.zh-CN.md`。本轮只写文档，不产生通过状态。
+v1 `includeLiquids` 只验证兼容读取，不能缩小或扩大固定 18-ID 边界；`excludeLiquids` 可逐项 opt-out。历史 `acid/lava/other` 与 `neutronflux` / `neutron flux` alias 不能变成可执行或 safe wildcard。配置关闭及每个 safe ID 的 exclude、缺失/损坏配置、preview/run 候选一致性都要覆盖。
+
+当前证据：18-ID policy 和事务边界已实现并有静态验证；本批次没有重启后的 gameplay 证据。
 
 ## 8. 其他仍开放的矩阵
 
 | 测试 ID | 关键场景 |
 |---|---|
 | `master_switch_off` | gameplay 命令、Reactive Reload、探索、显示、交易和运行中的 pickup；关闭后与 vanilla baseline 一致，仅保留诊断/恢复入口。 |
-| `config_upgrade_smoke` | 空 Local、当前 v3、从 v1/v2 升级、无效单文件、权限错误；有效 Local 权威，一个文件失败不封锁其他文件。低层故障注入由 harness 负责。 |
+| `config_upgrade_smoke` | 空 Local、当前 v3、从 v1/v2 升级、拆解 exact-rule 一次性迁移、无效单文件、权限错误；有效 Local 权威，一个文件失败不封锁其他文件。低层故障注入由 harness 负责。 |
 | `wiki_disclosure_boundary` | 已/未鉴定、spoiler off/on、action/伪造 command/final renderer/Structured Preview/nested cell-ammo、现代/经典 UI 和其他 Wiki mod。 |
-| `psychometry_activation_gate` | cancel、confused、cooldown、Reality Distortion、空/过难/已知集合、Sundries 共存、recipe save。必须恰一次原版 Activate。 |
+| `psychometry_activation_gate` | 从 vanilla ability list 主动激活时的 cancel、confused、cooldown、Reality Distortion、空/过难/已知集合、Sundries 共存、recipe save。批量路径必须恰一次原版 Activate；物品 action 必须保持原版单件。 |
 | `marker_journal_matrix` | merchant/restocks/trainer/ritual/active quest/quest-giver 正负例；默认 note off、重复观察、GameID 切换、prefix cleanup。 |
 | `message_filter_matrix` | Watervine 正常/变体、seen/important/Brain；同/不同 blocker、换 zone/切档；Workshop `3395456880` 单独/共存。 |
 | `tidy_event_trigger` | 手动按钮；zone；`r/r+/z` 正常结束和运行至少一回合后的手动取消；威胁/正伤害；Wait/Make Camp；busy AutoAct/开关变化/无重放。已通过的 18 zone + 1 `r` smoke 不替代剩余项。 |

@@ -157,12 +157,8 @@ namespace QudAutopilot
         public static bool IsLocationNotesModule => true;
         public static bool IsTestMatrixModule => true;
         public static bool IsReactiveReload => IsEnabled && AutopilotAutomationSettings.Current.Equipment.AutoReloadEmptyWeapons;
-        public static bool IsAutoDisassembleAfterPickup => IsEnabled
-            && AutopilotAutomationSettings.Current.Disassemble.AutoDisassembleAfterPickup;
         public static bool IsHookAutoget => IsEnabled
             && AutopilotAutomationSettings.Current.Pickup.HookVanillaAutoget;
-        public static bool IsNormalizeScrapToggleKeys => IsEnabled
-            && AutopilotAutomationSettings.Current.Disassemble.NormalizeScrapToggleKeys;
         public static bool IsDisplayMarkers => true;
         public static bool IsBookMarkers => IsEnabled && AutopilotAutomationSettings.Current.Info.BookImportanceMarkers;
         public static bool IsDataDiskMarkers => IsEnabled && AutopilotAutomationSettings.Current.Info.DataDiskImportanceMarkers;
@@ -610,45 +606,41 @@ namespace QudAutopilot
 
         private static void ShowDisassemblyMenu(GameObject actor)
         {
-            AutopilotDisassembleAutomationSettings settings = AutopilotAutomationSettings.Current.Disassemble;
-            int choice = Popup.PickOption(
-                Title: "Qud Autopilot: Disassembly",
-                Intro: "Simple rules use blueprint, bits, tier, and optional max highest bit tier. Pickup chaining is currently safe-paused; use manual Run.",
-                Options: new string[]
-                {
-                    "Edit disassembly whitelist",
-                    "Toggle disassemble player-crafted items: " + (settings.DisassemblePlayerCrafted ? "Yes" : "No"),
-                    "Toggle auto-disassemble after pickup (safe-paused): " + (settings.AutoDisassembleAfterPickup ? "Yes" : "No"),
-                    "Toggle scrap-key normalization: " + (settings.NormalizeScrapToggleKeys ? "Yes" : "No"),
-                    "Preview disassembly",
-                    "Run disassembly",
-                    "Create rule from item",
-                    "Back"
-                });
-
-            switch (choice)
+            while (true)
             {
-                case 0:
-                    AutopilotAutomationSettings.EditDisassembleWhitelist();
-                    break;
-                case 1:
-                    AutopilotAutomationSettings.ToggleDisassemblePlayerCrafted();
-                    break;
-                case 2:
-                    AutopilotAutomationSettings.ToggleAutoDisassembleAfterPickup();
-                    break;
-                case 3:
-                    AutopilotAutomationSettings.ToggleNormalizeScrapToggleKeys();
-                    break;
-                case 4:
-                    RunFeatureAction(actor, AutopilotOption.IsDisassembleModule, "disassembly", PreviewDisassemble);
-                    break;
-                case 5:
-                    RunFeatureAction(actor, AutopilotOption.IsDisassembleModule, "disassembly", RunDisassemble);
-                    break;
-                case 6:
-                    RunFeatureAction(actor, AutopilotOption.IsRuleEditorModule, "rule editor", RuleEditor);
-                    break;
+                int choice = Popup.PickOption(
+                    Title: "Qud Autopilot: Disassembly",
+                    Intro: "Uses the original Automatically disassemble scrap option and original action chain. Standard Scrap needs no rule; every other item requires an exact runtime blueprint. Important, quest, special, owned, unidentified, equipped, filled, crafted, or confirmation-required items are never automated. Vanilla Treat as Scrap toggles are ignored while Qud Autopilot is enabled.",
+                    Options: new string[]
+                    {
+                        CheckBox(Options.AutoDisassembleScrap) + "Original Automatically disassemble scrap",
+                        "Edit exact blueprint allowlist",
+                        "Add exact blueprint from inventory item",
+                        "Preview eligible carried items",
+                        "Run eligible carried items now",
+                        "Back"
+                    });
+
+                switch (choice)
+                {
+                    case 0:
+                        Options.SetOption("OptionAutoDisassembleScrap", !Options.AutoDisassembleScrap);
+                        continue;
+                    case 1:
+                        AutopilotAutomationSettings.EditDisassembleWhitelist();
+                        continue;
+                    case 2:
+                        AutopilotRuleEditor.AddDisassembleBlueprintFromInventory(actor);
+                        continue;
+                    case 3:
+                        RunFeatureAction(actor, AutopilotOption.IsDisassembleModule, "disassembly", PreviewDisassemble);
+                        continue;
+                    case 4:
+                        RunFeatureAction(actor, AutopilotOption.IsDisassembleModule, "disassembly", RunDisassemble);
+                        continue;
+                    default:
+                        return;
+                }
             }
         }
 
@@ -731,7 +723,7 @@ namespace QudAutopilot
                 AutopilotEquipmentAutomationSettings settings = AutopilotAutomationSettings.Current.Equipment;
                 int choice = Popup.PickOption(
                     Title: "Qud Autopilot: Equipment Maintenance",
-                    Intro: "Reloads, power cells, unload-all, and Psychometry ability behavior.",
+                    Intro: "Reloads, power cells, unload-all, and Psychometry ability behavior. Mass Psychometry requires Tinkering plus identified, directly carried, currently learnable artifacts. Activate Psychometry from the ability list; an item's Psychometry action remains the original single-item operation.",
                     Options: new string[]
                     {
                         CheckBox(settings.AutoReloadEmptyWeapons) + "Auto reload empty weapons",
@@ -743,7 +735,7 @@ namespace QudAutopilot
                         CheckBox(settings.ReactiveCellReplacement) + "Reactive cell replacement",
                         "Run empty/missing cell replacement once",
                         "Run unload all",
-                        CheckBox(settings.MassPsychometryPrompt) + "Mass psychometry prompt",
+                        CheckBox(settings.MassPsychometryPrompt) + "Prompt for mass Psychometry on ability activation",
                         "Back"
                     });
 
@@ -792,11 +784,13 @@ namespace QudAutopilot
                 AutopilotTidyAutomationSettings settings = AutopilotAutomationSettings.Current.Tidy;
                 int choice = Popup.PickOption(
                     Title: "Qud Autopilot: Tidy Pack",
-                    Intro: "Consolidates water, blood, oil, honey, cider, and acid only; rare/unknown liquids are ignored. Then runs vanilla same-item restacking.",
+                    Intro: "Consolidates 18 known-safe ordinary vanilla pure liquids without mixing IDs. Dangerous, rare/special, mixed, unknown, and mod-provided liquids are ignored before planning. Compatible loose liquid cells are target-only; socketed cells are never changed. Full Tidy Pack then runs vanilla same-item restacking.",
                     Options: new string[]
                     {
                         CheckBox(settings.AutoTidyAfterZoneOrRest) + "Auto tidy after zone change or rest",
-                        "Run tidy pack once",
+                        "Preview safe pure-liquid consolidation",
+                        "Run safe pure-liquid consolidation once",
+                        "Run full tidy pack once",
                         "Back"
                     });
 
@@ -806,6 +800,12 @@ namespace QudAutopilot
                         AutopilotAutomationSettings.ToggleAutoTidyAfterZoneOrRest();
                         continue;
                     case 1:
+                        RunFeatureAction(actor, AutopilotOption.IsLiquidsModule, "liquids", PreviewLiquids);
+                        continue;
+                    case 2:
+                        RunFeatureAction(actor, AutopilotOption.IsLiquidsModule, "liquids", RunLiquids);
+                        continue;
+                    case 3:
                         RunFeatureAction(actor, true, "tidy pack", AutopilotTidyPack.RunManual);
                         continue;
                     default:

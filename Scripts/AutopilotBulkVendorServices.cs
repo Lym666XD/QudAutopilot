@@ -1050,7 +1050,7 @@ namespace QudAutopilot
                     return true;
                 }
                 LiquidFueledEnergyCell fueledCell = item.GetPart<LiquidFueledEnergyCell>();
-                if (fueledCell != null && !AutopilotLiquids.IsSupportedCommonLiquid(fueledCell.Liquid))
+                if (fueledCell != null && !AutopilotLiquids.IsKnownSafeLiquidId(fueledCell.Liquid))
                 {
                     return true;
                 }
@@ -1063,7 +1063,7 @@ namespace QudAutopilot
                 LiquidFueledEnergyCell socketedFueledCell = cell.GetPart<LiquidFueledEnergyCell>();
                 return IsRareOrMixedLiquid(cell.LiquidVolume)
                     || (socketedFueledCell != null
-                        && !AutopilotLiquids.IsSupportedCommonLiquid(socketedFueledCell.Liquid));
+                        && !AutopilotLiquids.IsKnownSafeLiquidId(socketedFueledCell.Liquid));
             }
             catch
             {
@@ -1084,7 +1084,7 @@ namespace QudAutopilot
             }
             foreach (KeyValuePair<string, int> component in volume.ComponentLiquids)
             {
-                return component.Value != 1000 || !AutopilotLiquids.IsSupportedCommonLiquid(component.Key);
+                return component.Value != 1000 || !AutopilotLiquids.IsKnownSafeLiquidId(component.Key);
             }
             return true;
         }

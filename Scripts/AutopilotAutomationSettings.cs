@@ -59,7 +59,7 @@ namespace QudAutopilot
         public int MaxHighestBitTier { get; set; } = -1;
         public bool DisassemblePlayerCrafted { get; set; } = false;
         public bool AutoDisassembleAfterPickup { get; set; } = false;
-        public bool NormalizeScrapToggleKeys { get; set; } = true;
+        public bool NormalizeScrapToggleKeys { get; set; } = false;
     }
 
     internal sealed class AutopilotTradeAutomationSettings
@@ -258,9 +258,9 @@ namespace QudAutopilot
                 + ", liquid containers=" + settings.Pickup.PickupLiquidContainers
                 + ", player dropped=" + settings.Pickup.PickupPlayerDropped
                 + ", overweight=" + settings.Pickup.OverweightAllowance.ToString("0.###", CultureInfo.InvariantCulture)
-                + "\nDisassemble: " + FormatWhitelist(settings.Disassemble.Whitelist)
-                + ", max highest bit tier=" + FormatIntAny(settings.Disassemble.MaxHighestBitTier)
-                + ", player crafted=" + settings.Disassemble.DisassemblePlayerCrafted
+                + "\nDisassemble: standard Scrap + exact blueprint="
+                + FormatList(settings.Disassemble.Whitelist.Blueprint)
+                + " (legacy bits/tier rules ignored)"
                 + "\nTrade buy: " + FormatWhitelist(settings.Trade.BuyWhitelist)
                 + ", buy overweight=" + settings.Trade.BuyOverweightAllowance.ToString("0.###", CultureInfo.InvariantCulture)
                 + ", reserve water=" + settings.Trade.ReserveWaterDrams
@@ -293,7 +293,7 @@ namespace QudAutopilot
         public static void EditPickupWhitelist()
         {
             AutopilotAutomationSettingsFile settings = CreateEditableCopy();
-            if (EditWhitelist("Qud Autopilot Pickup Rules", settings.Pickup.Whitelist, includeMaxHighestBitTier: false, settings.Disassemble))
+            if (EditWhitelist("Qud Autopilot Pickup Rules", settings.Pickup.Whitelist))
             {
                 Save(settings);
             }
@@ -302,16 +302,75 @@ namespace QudAutopilot
         public static void EditDisassembleWhitelist()
         {
             AutopilotAutomationSettingsFile settings = CreateEditableCopy();
-            if (EditWhitelist("Qud Autopilot Disassembly Rules", settings.Disassemble.Whitelist, includeMaxHighestBitTier: true, settings.Disassemble))
+            string input = Popup.AskString(
+                "Exact runtime blueprint IDs allowed for automatic disassembly. Standard Scrap needs no entry. Use commas between IDs; blank clears the list.",
+                Default: JoinList(settings.Disassemble.Whitelist.Blueprint),
+                MaxLength: 1000,
+                ReturnNullForEscape: true);
+            if (input != null)
             {
+                settings.Disassemble.Whitelist.Blueprint = ParseList(input);
                 Save(settings);
             }
+        }
+
+        public static bool AddDisassembleBlueprint(
+            GameObject actor,
+            GameObject item,
+            out string message)
+        {
+            message = null;
+            if (actor == null || item == null || !ReferenceEquals(item.InInventory, actor))
+            {
+                message = "Choose an item carried directly in your inventory.";
+                return false;
+            }
+            if (item.HasTagOrProperty("Scrap"))
+            {
+                message = "Standard Scrap is already automatically eligible and needs no blueprint rule.";
+                return false;
+            }
+
+            string protectionReason;
+            if (!AutopilotDisassemble.IsSafeDisassembleCandidate(actor, item, out protectionReason))
+            {
+                message = "This blueprint cannot be added from the selected protected item: "
+                    + protectionReason + ".";
+                return false;
+            }
+            string blueprint = item.Blueprint;
+            if (string.IsNullOrWhiteSpace(blueprint))
+            {
+                message = "The selected item has no stable runtime blueprint ID.";
+                return false;
+            }
+            blueprint = blueprint.Trim();
+
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
+            List<string> allowlist = settings.Disassemble.Whitelist.Blueprint;
+            for (int i = 0; i < allowlist.Count; i++)
+            {
+                if (string.Equals(allowlist[i], blueprint, StringComparison.OrdinalIgnoreCase))
+                {
+                    message = blueprint + " is already in the exact disassembly allowlist.";
+                    return false;
+                }
+            }
+
+            allowlist.Add(blueprint);
+            if (!Save(settings))
+            {
+                message = "The exact disassembly allowlist was not changed.";
+                return false;
+            }
+            message = "Added exact disassembly blueprint: " + blueprint + ".";
+            return true;
         }
 
         public static void EditBuyWhitelist()
         {
             AutopilotAutomationSettingsFile settings = CreateEditableCopy();
-            if (EditWhitelist("Qud Autopilot Buy Rules", settings.Trade.BuyWhitelist, includeMaxHighestBitTier: false, settings.Disassemble))
+            if (EditWhitelist("Qud Autopilot Buy Rules", settings.Trade.BuyWhitelist))
             {
                 Save(settings);
             }
@@ -320,7 +379,7 @@ namespace QudAutopilot
         public static void EditSellWhitelist()
         {
             AutopilotAutomationSettingsFile settings = CreateEditableCopy();
-            if (EditWhitelist("Qud Autopilot Sell Rules", settings.Trade.SellWhitelist, includeMaxHighestBitTier: false, settings.Disassemble))
+            if (EditWhitelist("Qud Autopilot Sell Rules", settings.Trade.SellWhitelist))
             {
                 Save(settings);
             }
@@ -337,13 +396,6 @@ namespace QudAutopilot
         {
             AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Pickup.PickupLiquidContainers = !settings.Pickup.PickupLiquidContainers;
-            Save(settings);
-        }
-
-        public static void ToggleDisassemblePlayerCrafted()
-        {
-            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
-            settings.Disassemble.DisassemblePlayerCrafted = !settings.Disassemble.DisassemblePlayerCrafted;
             Save(settings);
         }
 
@@ -491,20 +543,6 @@ namespace QudAutopilot
         {
             AutopilotAutomationSettingsFile settings = CreateEditableCopy();
             settings.Pickup.HookVanillaAutoget = !settings.Pickup.HookVanillaAutoget;
-            Save(settings);
-        }
-
-        public static void ToggleAutoDisassembleAfterPickup()
-        {
-            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
-            settings.Disassemble.AutoDisassembleAfterPickup = !settings.Disassemble.AutoDisassembleAfterPickup;
-            Save(settings);
-        }
-
-        public static void ToggleNormalizeScrapToggleKeys()
-        {
-            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
-            settings.Disassemble.NormalizeScrapToggleKeys = !settings.Disassemble.NormalizeScrapToggleKeys;
             Save(settings);
         }
 
@@ -671,7 +709,7 @@ namespace QudAutopilot
             List<AutopilotItemRule> rules,
             AutopilotPickupAutomationSettings settings)
         {
-            AppendSimpleRules(rules, "simple_pickup", "pickup", settings.Whitelist, -1);
+            AppendSimpleRules(rules, "simple_pickup", settings.Whitelist);
             if (settings.PickupLiquidContainers)
             {
                 AutopilotItemRule liquid = new AutopilotItemRule
@@ -683,21 +721,14 @@ namespace QudAutopilot
             }
         }
 
-        public static void AppendDisassembleRules(
-            List<AutopilotItemRule> rules,
-            AutopilotDisassembleAutomationSettings settings)
-        {
-            AppendSimpleRules(rules, "simple_disassemble", "disassemble", settings.Whitelist, settings.MaxHighestBitTier);
-        }
-
         public static void AppendSellRules(List<AutopilotItemRule> rules, AutopilotTradeAutomationSettings settings)
         {
-            AppendSimpleRules(rules, "simple_sell", "sell", settings.SellWhitelist, -1);
+            AppendSimpleRules(rules, "simple_sell", settings.SellWhitelist);
         }
 
         public static void AppendBuyRules(List<AutopilotItemRule> rules, AutopilotTradeAutomationSettings settings)
         {
-            AppendSimpleRules(rules, "simple_buy", "buy", settings.BuyWhitelist, -1);
+            AppendSimpleRules(rules, "simple_buy", settings.BuyWhitelist);
         }
 
         private static SettingsCacheEntry LoadEntry()
@@ -750,6 +781,19 @@ namespace QudAutopilot
                     settings.SourceSha256 = snapshot.Sha256;
 
                     int sourceVersion = settings.Version;
+                    AutopilotDisassemblyPolicyMigrationResult disassemblyMigration;
+                    string disassemblyMigrationError;
+                    if (!AutopilotDisassemblyPolicyMigration.TryPrepare(
+                        snapshot,
+                        settings,
+                        out disassemblyMigration,
+                        out disassemblyMigrationError))
+                    {
+                        disassemblyMigration = null;
+                        AutopilotLog.Warn(
+                            "Disassembly blueprint migration was skipped; legacy broad rules remain inactive: "
+                            + (disassemblyMigrationError ?? "unknown error"));
+                    }
                     bool upgradeToV3 = sourceVersion == 1 || sourceVersion == 2;
                     if (upgradeToV3)
                     {
@@ -776,11 +820,30 @@ namespace QudAutopilot
                         true,
                         null,
                         settings);
-                    if (upgradeToV3)
+                    if (upgradeToV3
+                        || (disassemblyMigration != null && disassemblyMigration.SettingsChanged))
                     {
                         if (!SaveLocked(settings))
                         {
-                            throw new InvalidDataException("Automation settings pre-v3 upgrade was not persisted.");
+                            throw new InvalidDataException(
+                                "Automation settings schema/disassembly-policy upgrade was not persisted.");
+                        }
+                    }
+                    if (disassemblyMigration != null)
+                    {
+                        try
+                        {
+                            AutopilotDisassemblyPolicyMigration.Complete(
+                                disassemblyMigration,
+                                settings.SourceSha256 ?? snapshot.Sha256);
+                        }
+                        catch (Exception exception)
+                        {
+                            // The primary settings commit is already complete. A missing marker is
+                            // retryable and must not turn valid settings into a runtime safe-pause.
+                            AutopilotLog.Warn(
+                                "Disassembly blueprint migration completed in memory but its external completion record could not be written: "
+                                + exception.Message);
                         }
                     }
                     return _cache;
@@ -1048,7 +1111,7 @@ namespace QudAutopilot
             whitelist.Bits = CleanList(whitelist.Bits);
         }
 
-        private static bool EditWhitelist(string title, AutopilotSimpleWhitelist whitelist, bool includeMaxHighestBitTier, AutopilotDisassembleAutomationSettings disassemble)
+        private static bool EditWhitelist(string title, AutopilotSimpleWhitelist whitelist)
         {
             bool changed = false;
             while (true)
@@ -1061,10 +1124,6 @@ namespace QudAutopilot
                     "Clear this simple whitelist"
                 };
 
-                if (includeMaxHighestBitTier)
-                {
-                    options.Add("Set max highest bit tier: " + FormatIntAny(disassemble.MaxHighestBitTier));
-                }
                 options.Add("Done");
 
                 int choice = Popup.PickOption(
@@ -1118,36 +1177,6 @@ namespace QudAutopilot
                     whitelist.MaxTier = -1;
                     changed = true;
                 }
-                else if (includeMaxHighestBitTier && choice == 4)
-                {
-                    string input = Popup.AskString(
-                        "Highest bit tier allowed for simple disassembly. Blank means any; 0 allows items with no numeric bit tier; 4 allows up to tier 4.",
-                        Default: disassemble.MaxHighestBitTier < 0 ? string.Empty : disassemble.MaxHighestBitTier.ToString(CultureInfo.InvariantCulture),
-                        MaxLength: 8,
-                        ReturnNullForEscape: true);
-                    if (input != null)
-                    {
-                        input = input.Trim();
-                        if (input.Length == 0)
-                        {
-                            disassemble.MaxHighestBitTier = -1;
-                            changed = true;
-                        }
-                        else
-                        {
-                            int parsed;
-                            if (int.TryParse(input, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed))
-                            {
-                                disassemble.MaxHighestBitTier = Math.Max(0, parsed);
-                                changed = true;
-                            }
-                            else
-                            {
-                                Popup.Show("Invalid highest bit tier. Use an integer such as 4.");
-                            }
-                        }
-                    }
-                }
                 else
                 {
                     return changed;
@@ -1155,7 +1184,10 @@ namespace QudAutopilot
             }
         }
 
-        private static void AppendSimpleRules(List<AutopilotItemRule> rules, string prefix, string action, AutopilotSimpleWhitelist whitelist, int maxHighestBitTier)
+        private static void AppendSimpleRules(
+            List<AutopilotItemRule> rules,
+            string prefix,
+            AutopilotSimpleWhitelist whitelist)
         {
             if (rules == null || whitelist == null)
             {
@@ -1167,7 +1199,10 @@ namespace QudAutopilot
                 return;
             }
 
-            AutopilotItemRule rule = BuildRule(prefix + "_combined", maxHighestBitTier);
+            AutopilotItemRule rule = new AutopilotItemRule
+            {
+                Id = prefix + "_combined"
+            };
             if (whitelist.Blueprint != null && whitelist.Blueprint.Count > 0)
             {
                 for (int i = 0; i < whitelist.Blueprint.Count; i++)
@@ -1188,15 +1223,6 @@ namespace QudAutopilot
             }
 
             rules.Add(rule);
-        }
-
-        private static AutopilotItemRule BuildRule(string id, int maxHighestBitTier)
-        {
-            return new AutopilotItemRule
-            {
-                Id = id,
-                MaxHighestBitTier = maxHighestBitTier
-            };
         }
 
         private static void AddBits(List<char> target, List<string> values)
@@ -1416,10 +1442,6 @@ namespace QudAutopilot
             return whitelist.MinTier.ToString(CultureInfo.InvariantCulture) + "-";
         }
 
-        private static string FormatIntAny(int value)
-        {
-            return value < 0 ? "<any>" : value.ToString(CultureInfo.InvariantCulture);
-        }
     }
 
     internal static class AutopilotCarryLimits

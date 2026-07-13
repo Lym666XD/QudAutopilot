@@ -48,7 +48,7 @@
 | hostile patch 影响其他 AutoAct | 仅 exploration context；standalone AutoAct 不受影响。 |
 | 空规则 fail-open | enabled rule 必须有 exact action 和有效约束。 |
 | 液体 split/rollback/process lock | 一笔一次 vanilla `MixWith`；无 caller split/字段 rollback/进程锁。 |
-| liquids 发布指纹漂移 | 当前 packaged SHA 与 migration known-published 同步。 |
+| liquids 发布指纹漂移 | 当前 packaged SHA 显式识别，同时保留历史 known-published 指纹。 |
 | 全局迁移一错全停 | 已改逐文件幂等，Local/backup/report 故障互相隔离。 |
 | Tools 被游戏编译 | manifest 只加载 `Scripts`、`XML`。 |
 | Autoexplore by-ref wrapper 卡死 | 三个方法级 patch 已替换为一个无 by-ref item-event hook。 |
@@ -66,6 +66,7 @@
 ### D-02 Auto-dig
 
 - 产品路径是“第一次手动 bump 原版 AutoEquip，下一次 bump 原版挖掘”。
+- 第二次 bump 原样进入 `GameObject.Move -> Combat.AttackObject` 及后续原版 Combat/Drill 链。
 - 不接管 AutoMove、Confused、AutoAct、autoexplore 或 `CmdAttackNearest`。
 - 不添加 Digging part/ability/effect，不自动换回武器。
 - contextual unequipped-tool attack 缺少完整安全 API，保持关闭；IL 目标漂移时 fail-open 为 vanilla。
@@ -111,19 +112,27 @@
 - 对象事务不追求强于 vanilla 的原子性。
 - 配置一致性、vanilla veto、存档无自定义类型和用户数据保护不能以“简化”为由删除。
 
-### D-10 未来安全纯液体
+### D-10 简化自动拆解
 
-- 当前六-ID 实现保持现状，直到独立代码批次获批。
-- 未来不采用“所有注册液体”动态放行；使用当前 build 的版本化 known-ID policy。
-- 目标自动范围是 18 个已知普通纯液体。
+- 原版 `Automatically disassemble scrap` 是自动路径总开关，原版 Took/Autoexplore/action 链保留。
+- 标准 Scrap 不需要规则；非标准物品只接受 external settings exact runtime Blueprint allowlist。
+- important/任务/特殊/owned/未鉴定/装备/植入/含液体或 payload/player-crafted/需确认/不可拆都是不可覆盖的硬跳过。
+- 旧 bits/tier/advanced rule/Treat as Scrap 不扩大范围；旧 exact-only 规则只通过一次性、内容寻址备份后的迁移进入 allowlist。
+
+### D-11 安全纯液体
+
+- 不采用“所有注册液体”动态放行；使用当前 build 的固定 known-ID + 预期原版类型 policy。
+- 自动范围是 18 个已知普通原版纯液体。
 - `acid/lava/neutronflux/warmstatic` 硬排除；`brainbrine/cloning/convalessence/proteangunk/sunslag` 默认跳过。
 - 未知、新 vanilla、mod liquid 和同名 replacement fail-closed。
 - 混合液体永不进入 preview/group/transaction。
+- v1 include 仅兼容读取；exclude 可关闭 safe ID，reserve 保留。socketed cell 执行跳过，松脱原版 liquid cell 仅作 target。
 
 ## 4. 当前已知限制
 
 - Autoexplore runtime smoke 已通过，但普通/adjacent/AutogetOnly 三入口与其他 mod veto 未完整验证。
 - 自动拆解和交易尚无完整实机矩阵。
+- 简化拆解和 18-ID 液体策略尚无重启后的 gameplay 证据。
 - 原版 Replace Cell 与 CheckStack 自身可形成 partial；mod 只观察和停止。
 - cell unload 使用原版 `AttemptRemoveCell` 子事务，事件面不等同完整 Replace Cell。
 - footprint audit 不覆盖 unloaded zones。
@@ -134,7 +143,7 @@
 
 1. 完成 Autoexplore、Disassembly、Trade 三组保留矩阵。
 2. 完成三类物理移除/重装存档。
-3. 设计并单独批准安全纯液体扩展；本轮不改代码。
+3. 完成简化拆解与 18-ID 液体策略的重启实测。
 4. 消除 Auto Charge 每回合重复 rule materialization/log 调用。真实会话已观察到 3295 条重复消息被 dedup。
 5. 继续 Wiki/Psychometry/markers/messages/Tidy/Auto-dig 的剩余实机组合。
 

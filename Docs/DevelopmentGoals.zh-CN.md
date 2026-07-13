@@ -28,11 +28,11 @@
 | 入口/菜单 | runtime smoke pass | 菜单仅在受影响功能改动后回归。 |
 | 配置/迁移 | implemented；逐文件幂等 | 发布前做空 Local/升级 Local bootstrap；低层 fault injection 由 harness 维护。 |
 | Autoget/Pickup | hook runtime smoke pass | 普通/adjacent/AutogetOnly、vanilla/其他 mod veto、topology/energy/100 targets。 |
-| 自动拆解 | implemented | 完整 Preview/Run、规则、bit tier、maker/quest/液体/stack/stale/energy/veto/其他 mod 实测。 |
+| 自动拆解 | 简化策略 implemented | 原版总开关、标准 Scrap、exact Blueprint、硬跳过、迁移、stale/energy/veto/其他 mod 实测。 |
 | 买卖/Zone Trade | implemented | 现代/经典 UI、价格/水/负重、选择不确认、stale/UI refresh、Workshop 共存。 |
 | 商人服务 | implemented；默认关闭 | 现代 TradeScreen 维修/充能价格、Count、partial、输入和共存。 |
 | Charge/Unload/Reload | basic runtime observed / implemented | 高价值 cell 策略、veto/能量/事件/partial 完整矩阵。 |
-| 液体/Tidy | 当前六种纯液体；zone/rest runtime smoke | 当前事务矩阵；未来 18 种 known-safe 扩展另行批准。 |
+| 液体/Tidy | 18 种普通原版纯液体 implemented；旧 zone/rest runtime smoke | 新 18-ID/危险/特殊/未知负例、容器事务与剩余 trigger 矩阵；尚无新策略实机证据。 |
 | Safe Stack | implemented | vanilla veto/目标选择/partial gameplay。 |
 | Wiki/Psychometry | implemented | modern/classic、未鉴定、Reality Distortion、Sundries、recipe save。 |
 | Markers/Journal | implemented；notes 默认关闭 | 可靠信号正负例、跨 GameID、清理与物理卸载。 |
@@ -47,16 +47,15 @@
 2. 完成 Disassembly action matrix。
 3. 完成 Trade buy/sell/Zone/vendor matrix。
 4. 完成三类物理卸载存档。
-5. 讨论并批准 known-safe pure-liquid 扩展；本轮只有文档。
+5. 完成 18-ID known-safe liquid 新策略的重启实测。
 6. 缓存 materialized charge rules，消除每回合重复日志/分配，不改变事务语义。
 
 ## 未来方向
 
 ### QudAutopilot 内
 
-- 18 个已知普通纯液体的版本化分类扩展；四种危险、五种特殊液体和未知/mod liquid 跳过。
 - Auto Charge 规则 cache 与无变化 report 降噪。
-- 已有规则 UI 的简化，不增加隐式默认动作。
+- 继续简化拾取/交易规则 UI；拆解已收口为标准 Scrap + exact Blueprint。
 
 ### 独立项目
 

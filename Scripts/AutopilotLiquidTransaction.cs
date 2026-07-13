@@ -264,10 +264,10 @@ namespace QudAutopilot
             out string reason)
         {
             reason = string.Empty;
-            if (!AutopilotLiquids.IsSupportedCommonLiquid(liquidId)
+            if (!AutopilotLiquids.IsKnownSafeLiquidId(liquidId)
                 || !IsVanillaLiquid(liquidId))
             {
-                reason = "liquid is outside the six common vanilla liquids";
+                reason = "liquid is outside the known-safe vanilla liquid policy";
                 return false;
             }
             if (!GameObject.Validate(sourceItem)
@@ -424,12 +424,7 @@ namespace QudAutopilot
 
         private static bool IsVanillaLiquid(string liquidId)
         {
-            if (!LiquidVolume.isValidLiquid(liquidId))
-            {
-                return false;
-            }
-            BaseLiquid definition = LiquidVolume.GetLiquid(liquidId);
-            return definition != null && definition.GetType().Assembly == typeof(LiquidVolume).Assembly;
+            return AutopilotLiquids.IsRegisteredKnownSafeLiquid(liquidId);
         }
 
         private static bool IsSafeContainerForLiquid(GameObject item, string liquidId)

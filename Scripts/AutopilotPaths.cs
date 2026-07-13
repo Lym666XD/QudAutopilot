@@ -42,6 +42,7 @@ namespace QudAutopilot
         public static string LegacyBackupV2Directory => Path.Combine(BackupsDirectory, "legacy-import-v2");
         public static string AutomationSettingsSchemaBackupDirectory => Path.Combine(BackupsDirectory, "automation-settings-schema-v1");
         public static string AutomationSettingsV3BackupDirectory => Path.Combine(BackupsDirectory, "automation-settings-schema-v3");
+        public static string DisassemblyPolicyBackupDirectory => Path.Combine(BackupsDirectory, "disassembly-policy-v1");
         public static string UnassignedStateDirectory => Path.Combine(StateDirectory, "unassigned");
         public static string LogsArchiveDirectory => Path.Combine(LogsDirectory, "archive");
         public static string ValidationHistoryDirectory => Path.Combine(ValidationDirectory, "history");
@@ -73,6 +74,7 @@ namespace QudAutopilot
         public static string LegacyOptionsMigrationIncompleteFile => Path.Combine(MigrationDirectory, "legacy-options-v1.incomplete.json");
         public static string AutomationSettingsSchemaMigrationFile => Path.Combine(MigrationDirectory, "automation-settings-v2.json");
         public static string AutomationSettingsV3MigrationFile => Path.Combine(MigrationDirectory, "automation-settings-v3.json");
+        public static string DisassemblyPolicyMigrationFile => Path.Combine(MigrationDirectory, "disassembly-policy-v1.json");
         public static string MilestonesFile => Path.Combine(DocsDirectory, "Milestones.zh-CN.md");
         public static string MilestoneUpdateBackupFile => Path.Combine(LogsDirectory, "Milestones.zh-CN.before-test-update.md");
 

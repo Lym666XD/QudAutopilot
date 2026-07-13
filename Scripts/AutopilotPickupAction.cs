@@ -622,11 +622,10 @@ namespace QudAutopilot
                         "Qud Autopilot " + Source + " finished: " + picked + " item stack(s).");
                 }
 
-                // Each notification is emitted at most once and carries the real
-                // partial count. The disassembly trigger is independently
-                // safe-paused. Tidy no longer runs from pickup finalization; its
-                // optional scheduler owns only real zone/rest completion signals.
-                AutopilotDisassembleTrigger.TryRunAfterPickup(Actor, Source, picked);
+                // TakeObject already emitted the original TookEvent for every
+                // accepted item, so vanilla disassembly has had its one normal
+                // opportunity per pickup. Tidy is owned only by its real
+                // zone/rest scheduler and is not chained from this callback.
             }
             catch (Exception exception)
             {

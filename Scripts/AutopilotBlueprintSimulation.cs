@@ -86,8 +86,10 @@ namespace QudAutopilot
             }
 
             List<AutopilotItemRule> rules = LoadRules(mode, settings);
-            report.RulesLoaded = rules.Count;
-            if (rules.Count == 0)
+            report.RulesLoaded = mode == AutopilotSimulationMode.Disassemble
+                ? 1 + AutopilotDisassemble.CountExactBlueprints(settings.Disassemble)
+                : rules.Count;
+            if (report.RulesLoaded == 0)
             {
                 report.Blocked = true;
                 report.BlockReason = "no enabled rules for " + ActionName(mode);
@@ -133,7 +135,15 @@ namespace QudAutopilot
 
                         AutopilotItemRule matchedRule;
                         string matchReason;
-                        if (!TryMatch(sample, rules, out matchedRule, out matchReason))
+                        bool matched = mode == AutopilotSimulationMode.Disassemble
+                            ? AutopilotDisassemble.TrySelectWithCompatibility(
+                                actor,
+                                sample,
+                                settings.Disassemble,
+                                out matchedRule,
+                                out matchReason)
+                            : TryMatch(sample, rules, out matchedRule, out matchReason);
+                        if (!matched)
                         {
                             continue;
                         }
@@ -193,9 +203,11 @@ namespace QudAutopilot
             switch (mode)
             {
                 case AutopilotSimulationMode.Disassemble:
-                    rules = AutopilotRuleLoader.LoadRules(AutopilotPaths.DisassembleRulesFile, "disassemble");
-                    AutopilotAutomationSettings.AppendDisassembleRules(rules, settings.Disassemble);
-                    return rules;
+                    // The disassembly catalog uses the same standard-Scrap plus
+                    // exact-blueprint selector as preview, manual run, and the
+                    // vanilla automatic action chain. Legacy advanced JSON
+                    // disassembly rules deliberately do not participate.
+                    return new List<AutopilotItemRule>();
                 case AutopilotSimulationMode.Buy:
                     rules = AutopilotRuleLoader.LoadRules(AutopilotPaths.BuyRulesFile, "buy");
                     AutopilotAutomationSettings.AppendBuyRules(rules, settings.Trade);
@@ -291,7 +303,7 @@ namespace QudAutopilot
                     catch
                     {
                     }
-                    reason = "blueprint-only disassembly match; current inventory, understanding, confirmation, and safety checks happen at runtime";
+                    reason = "catalog sample passed the current standard-Scrap/exact-blueprint policy; direct-inventory state is checked by live preview/run";
                     return true;
 
                 case AutopilotSimulationMode.Sell:

@@ -7,7 +7,6 @@ using XRL.Core;
 using XRL.World;
 using XRL.World.Capabilities;
 using XRL.World.Parts;
-using XRL.World.Parts.Skill;
 
 namespace QudAutopilot
 {
@@ -177,35 +176,6 @@ namespace QudAutopilot
                 }
             }
             return false;
-        }
-
-        public static string NormalizeScrapToggleKey(GameObject item, string originalKey)
-        {
-            if (!AutopilotOption.IsEnabled || !AutopilotOption.IsNormalizeScrapToggleKeys || item == null || string.IsNullOrEmpty(originalKey))
-            {
-                return originalKey;
-            }
-
-            try
-            {
-                GameObjectBlueprint blueprint = item.GetBlueprint();
-                if (blueprint != null && blueprint.InheritsFrom("RobotLimb"))
-                {
-                    return "ScrapToggle_RobotLimb";
-                }
-
-                string modProfile = Tinkering_Disassemble.ModProfile(item);
-                if (!string.IsNullOrEmpty(modProfile))
-                {
-                    return originalKey.Replace(modProfile, string.Empty);
-                }
-            }
-            catch (Exception exception)
-            {
-                AutopilotLog.Debug("Could not normalize scrap toggle key for " + (item == null ? "<null>" : item.Blueprint) + ": " + exception.Message);
-            }
-
-            return originalKey;
         }
 
         private static AutogetRuleSnapshot GetRuleSnapshot(AutopilotPickupAutomationSettings pickupSettings)
@@ -571,12 +541,4 @@ namespace QudAutopilot
         }
     }
 
-    [HarmonyPatch(typeof(Tinkering_Disassemble), "ToggleKey")]
-    public static class AutopilotDisassembleToggleKeyPatch
-    {
-        public static void Postfix(GameObject obj, ref string __result)
-        {
-            __result = AutopilotAutoget.NormalizeScrapToggleKey(obj, __result);
-        }
-    }
 }

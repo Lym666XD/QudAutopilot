@@ -15,13 +15,33 @@ namespace QudAutopilot
         public int Version { get; set; } = 1;
         public bool Enabled { get; set; } = true;
         public string Notes { get; set; }
-        public List<string> IncludeLiquids { get; set; } = new List<string> { "water", "blood", "oil", "honey", "cider", "acid" };
+        public List<string> IncludeLiquids { get; set; } = new List<string>
+        {
+            "algae",
+            "asphalt",
+            "blood",
+            "cider",
+            "gel",
+            "goo",
+            "honey",
+            "ink",
+            "oil",
+            "ooze",
+            "putrid",
+            "salt",
+            "sap",
+            "slime",
+            "sludge",
+            "water",
+            "wax",
+            "wine"
+        };
         public List<string> ExcludeLiquids { get; set; } = new List<string>();
         public Dictionary<string, int> ReserveDrams { get; set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         public bool FillLiquidFueledCells { get; set; } = true;
         public bool UseEmptyContainers { get; set; } = true;
         public bool IncludeEquipment { get; set; } = true;
-        public bool IncludeSocketedCells { get; set; } = true;
+        public bool IncludeSocketedCells { get; set; } = false;
         public int MaxTransfersPerRun { get; set; } = 80;
     }
 
@@ -136,6 +156,33 @@ namespace QudAutopilot
 
     internal static class AutopilotLiquids
     {
+        // This is deliberately a closed, versioned product boundary rather
+        // than "every liquid currently registered". The expected runtime type
+        // also makes a mod-provided definition registered under a familiar ID
+        // fail closed before it can enter preview or execution planning.
+        private static readonly Dictionary<string, string> KnownSafeLiquidTypes =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                { "algae", "XRL.Liquids.LiquidAlgae" },
+                { "asphalt", "XRL.Liquids.LiquidAsphalt" },
+                { "blood", "XRL.Liquids.LiquidBlood" },
+                { "cider", "XRL.Liquids.LiquidCider" },
+                { "gel", "XRL.Liquids.LiquidGel" },
+                { "goo", "XRL.Liquids.LiquidGoo" },
+                { "honey", "XRL.Liquids.LiquidHoney" },
+                { "ink", "XRL.Liquids.LiquidInk" },
+                { "oil", "XRL.Liquids.LiquidOil" },
+                { "ooze", "XRL.Liquids.LiquidOoze" },
+                { "putrid", "XRL.Liquids.LiquidPutrescence" },
+                { "salt", "XRL.Liquids.LiquidSalt" },
+                { "sap", "XRL.Liquids.LiquidSap" },
+                { "slime", "XRL.Liquids.LiquidSlime" },
+                { "sludge", "XRL.Liquids.LiquidSludge" },
+                { "water", "XRL.Liquids.LiquidWater" },
+                { "wax", "XRL.Liquids.LiquidWax" },
+                { "wine", "XRL.Liquids.LiquidWine" }
+            };
+
         private sealed class ReferenceGameObjectComparer : IEqualityComparer<GameObject>
         {
             public static readonly ReferenceGameObjectComparer Instance = new ReferenceGameObjectComparer();
@@ -330,7 +377,18 @@ namespace QudAutopilot
 
         private static List<LiquidContainer> CollectContainers(GameObject actor, AutopilotLiquidConfig config, AutopilotLiquidReport report)
         {
-            List<GameObject> objects = config.IncludeEquipment ? actor.GetInventoryAndEquipment() : actor.GetInventory();
+            List<GameObject> objects;
+            if (config.IncludeEquipment)
+            {
+                objects = actor.GetInventoryDirectAndEquipment();
+            }
+            else
+            {
+                Inventory inventory = actor.GetPart<Inventory>();
+                objects = inventory == null
+                    ? new List<GameObject>()
+                    : inventory.GetObjectsDirect();
+            }
             List<LiquidContainer> result = new List<LiquidContainer>();
             // GameObject.ID is lazy and reading it can write a persistent ID into
             // the object. Preview must be observational, so deduplicate strictly
@@ -437,7 +495,7 @@ namespace QudAutopilot
                 }
 
                 string liquidId = container.CurrentLiquidId;
-                if (!IsSupportedCommonLiquid(liquidId))
+                if (!IsKnownSafeLiquidId(liquidId))
                 {
                     report.UnsupportedLiquidsIgnored++;
                     continue;
@@ -529,6 +587,16 @@ namespace QudAutopilot
             for (int i = 0; i < group.Containers.Count; i++)
             {
                 LiquidContainer container = group.Containers[i];
+                if (execute)
+                {
+                    string refreshReason;
+                    if (!TryRefreshExecutionContainer(container, out refreshReason))
+                    {
+                        report.ExecutionPolicySkips++;
+                        AddSkip(report, container == null ? null : container.Item, "live liquid container skipped: " + refreshReason);
+                        continue;
+                    }
+                }
                 if (execute && container.SocketedCell)
                 {
                     report.ExecutionPolicySkips++;
@@ -943,6 +1011,57 @@ namespace QudAutopilot
             }
         }
 
+        private static bool TryRefreshExecutionContainer(LiquidContainer container, out string reason)
+        {
+            reason = string.Empty;
+            if (container == null
+                || !GameObject.Validate(container.Item)
+                || container.Volume == null
+                || !ReferenceEquals(container.Item.LiquidVolume, container.Volume)
+                || !ReferenceEquals(container.Volume.ParentObject, container.Item))
+            {
+                reason = "object or LiquidVolume identity changed";
+                return false;
+            }
+
+            LiquidVolume volume = container.Volume;
+            if (volume.ComponentLiquids == null
+                || volume.Volume < 0
+                || volume.MaxVolume <= 0
+                || volume.Volume > volume.MaxVolume)
+            {
+                reason = "live liquid volume is invalid";
+                return false;
+            }
+
+            string liquidId = string.Empty;
+            if (volume.Volume > 0)
+            {
+                if (!TryGetSupportedPureLiquidId(volume, out liquidId))
+                {
+                    reason = "live contents are mixed, unknown, special, dangerous, or mod-provided";
+                    return false;
+                }
+            }
+            else if (volume.ComponentLiquids.Count != 0)
+            {
+                reason = "empty live container retained a composition";
+                return false;
+            }
+
+            // BuildGroups intentionally shares one wrapper for an empty
+            // container among candidate groups. Preview mutates that wrapper as
+            // virtual state. Execution refreshes it from live state at each
+            // group boundary so a callback or prior vanilla transfer cannot
+            // leave a later group with a stale empty-container view.
+            container.CurrentVolume = volume.Volume;
+            container.CurrentLiquidId = liquidId;
+            container.LiquidFueledCell = container.Item.HasPart<LiquidFueledEnergyCell>();
+            container.ExecutionSourceAllowed = AutopilotLiquidTransaction.IsExecutionSourceAllowed(container.Item);
+            container.ExecutionTargetAllowed = AutopilotLiquidTransaction.IsExecutionTargetAllowed(container.Item);
+            return true;
+        }
+
         private static bool TryGetSupportedPureLiquidId(LiquidVolume volume, out string liquidId)
         {
             liquidId = string.Empty;
@@ -955,8 +1074,8 @@ namespace QudAutopilot
                 foreach (KeyValuePair<string, int> component in volume.ComponentLiquids)
                 {
                     liquidId = component.Value == 1000 ? component.Key ?? string.Empty : string.Empty;
-                    return IsSupportedCommonLiquid(liquidId)
-                        && IsRegisteredVanillaLiquid(liquidId);
+                    return IsKnownSafeLiquidId(liquidId)
+                        && IsRegisteredKnownSafeLiquid(liquidId);
                 }
                 return false;
             }
@@ -967,28 +1086,27 @@ namespace QudAutopilot
             }
         }
 
-        internal static bool IsSupportedCommonLiquid(string liquidId)
+        internal static bool IsKnownSafeLiquidId(string liquidId)
         {
             return !string.IsNullOrEmpty(liquidId)
-                && (liquidId.EqualsNoCase("water")
-                    || liquidId.EqualsNoCase("blood")
-                    || liquidId.EqualsNoCase("oil")
-                    || liquidId.EqualsNoCase("honey")
-                    || liquidId.EqualsNoCase("cider")
-                    || liquidId.EqualsNoCase("acid"));
+                && KnownSafeLiquidTypes.ContainsKey(liquidId);
         }
 
-        private static bool IsRegisteredVanillaLiquid(string liquidId)
+        internal static bool IsRegisteredKnownSafeLiquid(string liquidId)
         {
             try
             {
-                if (!IsSupportedCommonLiquid(liquidId) || !LiquidVolume.isValidLiquid(liquidId))
+                string expectedType;
+                if (string.IsNullOrEmpty(liquidId)
+                    || !KnownSafeLiquidTypes.TryGetValue(liquidId, out expectedType)
+                    || !LiquidVolume.isValidLiquid(liquidId))
                 {
                     return false;
                 }
                 BaseLiquid definition = LiquidVolume.GetLiquid(liquidId);
                 return definition != null
-                    && definition.GetType().Assembly == typeof(LiquidVolume).Assembly;
+                    && definition.GetType().Assembly == typeof(LiquidVolume).Assembly
+                    && string.Equals(definition.GetType().FullName, expectedType, StringComparison.Ordinal);
             }
             catch
             {
@@ -998,26 +1116,18 @@ namespace QudAutopilot
 
         private static string GetLiquidCategory(string liquidId)
         {
-            return IsSupportedCommonLiquid(liquidId) ? liquidId.ToLowerInvariant() : string.Empty;
+            return IsKnownSafeLiquidId(liquidId) ? liquidId.ToLowerInvariant() : string.Empty;
         }
 
         private static bool IsLiquidIncluded(string liquidId, AutopilotLiquidConfig config)
         {
-            if (!IsSupportedCommonLiquid(liquidId) || IsExcluded(liquidId, config))
-            {
-                return false;
-            }
-
-            string category = GetLiquidCategory(liquidId);
-            for (int i = 0; i < config.IncludeLiquids.Count; i++)
-            {
-                string include = config.IncludeLiquids[i];
-                if (include.EqualsNoCase(liquidId) || include.EqualsNoCase(category))
-                {
-                    return true;
-                }
-            }
-            return false;
+            // includeLiquids remains readable for schema-v1 compatibility, but
+            // it can no longer widen or narrow the product policy. Every one of
+            // the 18 known-safe IDs is enabled unless the user explicitly opts
+            // it out through excludeLiquids. In particular, legacy entries such
+            // as acid/lava/other never become executable.
+            return IsKnownSafeLiquidId(liquidId)
+                && !IsExcluded(liquidId, config);
         }
 
         private static bool IsExcluded(string liquidId, AutopilotLiquidConfig config)
@@ -1045,30 +1155,15 @@ namespace QudAutopilot
                 return false;
             }
 
-            if (!IsSupportedCommonLiquid(liquidId))
+            if (!IsKnownSafeLiquidId(liquidId))
             {
-                reason = "liquid is outside the common-liquid allowlist";
+                reason = "liquid is outside the known-safe allowlist";
                 return false;
             }
 
-            try
+            if (!IsRegisteredKnownSafeLiquid(liquidId))
             {
-                if (!LiquidVolume.isValidLiquid(liquidId))
-                {
-                    reason = "liquid is not registered: " + liquidId;
-                    return false;
-                }
-
-                BaseLiquid definition = LiquidVolume.Liquids[liquidId];
-                if (definition == null || definition.GetType().Assembly != typeof(LiquidVolume).Assembly)
-                {
-                    reason = "mod-provided or unknown liquid " + liquidId;
-                    return false;
-                }
-            }
-            catch (Exception exception)
-            {
-                reason = "liquid metadata unavailable: " + exception.Message;
+                reason = "liquid definition is missing, replaced, or not the expected vanilla type: " + liquidId;
                 return false;
             }
 

@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using HarmonyLib;
+using XRL;
 using XRL.Messages;
 using XRL.World;
 using XRL.World.Capabilities;
 using XRL.World.Parts;
 using XRL.World.Parts.Skill;
+using XRL.World.Tinkering;
 
 namespace QudAutopilot
 {
@@ -109,6 +112,16 @@ namespace QudAutopilot
 
     internal static class AutopilotDisassemble
     {
+        private static readonly AutopilotItemRule StandardScrapRule = new AutopilotItemRule
+        {
+            Id = "standard_scrap"
+        };
+
+        private static readonly AutopilotItemRule BlueprintAllowlistRule = new AutopilotItemRule
+        {
+            Id = "exact_blueprint_allowlist"
+        };
+
         public static AutopilotDisassembleReport Preview(GameObject actor)
         {
             return BuildReport(
@@ -152,42 +165,19 @@ namespace QudAutopilot
 
             AutopilotAutomationSettingsFile validatedSettings = context.Settings;
 
-            AutopilotLoadedRuleFile loadedRules;
-            string rulesError;
-            if (!AutopilotRuleLoader.TryLoadFile(AutopilotPaths.DisassembleRulesFile, out loadedRules, out rulesError))
-            {
-                report.Blocked = true;
-                report.BlockReason = "disassemble rules safe-paused: " + rulesError;
-                return report;
-            }
-            List<AutopilotItemRule> rules = loadedRules.GetRules("disassemble", false);
-            AutopilotAutomationSettings.AppendDisassembleRules(rules, validatedSettings.Disassemble);
-            report.RulesLoaded = rules.Count;
-            if (rules.Count == 0)
-            {
-                report.Blocked = true;
-                report.BlockReason = "no enabled disassemble rules";
-                return report;
-            }
-
             List<GameObject> items = actor.GetInventoryDirectAndEquipment();
             report.ItemsScanned = items.Count;
             AutopilotDisassembleAutomationSettings settings = validatedSettings.Disassemble;
+            report.RulesLoaded = 1 + CountExactBlueprints(settings);
 
             for (int i = 0; i < items.Count; i++)
             {
                 GameObject item = items[i];
-                string skipReason;
-                if (!IsSafeDisassembleCandidate(actor, item, settings, out skipReason))
-                {
-                    AddSkip(report, item, skipReason);
-                    continue;
-                }
-
                 AutopilotItemRule matchedRule;
                 string matchReason;
-                if (!TryMatch(item, rules, out matchedRule, out matchReason))
+                if (!TrySelectWithCompatibility(actor, item, settings, out matchedRule, out matchReason))
                 {
+                    AddSkip(report, item, matchReason);
                     continue;
                 }
 
@@ -223,17 +213,16 @@ namespace QudAutopilot
                 }
 
                 GameObject item = report.Candidates[i].Item;
-                string revalidationReason;
-                if (!IsSafeDisassembleCandidate(actor, item, settings, out revalidationReason))
+                if (!GameObject.Validate(item) || !ReferenceEquals(item.InInventory, actor))
                 {
-                    AddSkip(report, item, "stale before disassembly: " + revalidationReason);
+                    AddSkip(report, item, "stale before disassembly: item is no longer carried directly in inventory");
                     continue;
                 }
                 AutopilotItemRule liveRule;
                 string liveMatchReason;
-                if (!TryMatch(item, rules, out liveRule, out liveMatchReason))
+                if (!TrySelectWithCompatibility(actor, item, settings, out liveRule, out liveMatchReason))
                 {
-                    AddSkip(report, item, "no longer matches the immutable rule snapshot");
+                    AddSkip(report, item, "stale before disassembly: " + liveMatchReason);
                     continue;
                 }
                 try
@@ -262,20 +251,147 @@ namespace QudAutopilot
             return report;
         }
 
-        private static bool TryMatch(GameObject item, List<AutopilotItemRule> rules, out AutopilotItemRule matchedRule, out string reason)
+        /// <summary>
+        /// Applies the complete Qud Autopilot automatic-disassembly policy.
+        /// Standard Scrap-tagged objects need no configuration. Every other
+        /// object must match its exact runtime Blueprint in the simple external
+        /// allowlist. Legacy advanced rules, bits/tier filters, and vanilla
+        /// ScrapToggle game state deliberately do not participate.
+        /// </summary>
+        internal static bool TrySelect(
+            GameObject actor,
+            GameObject item,
+            AutopilotDisassembleAutomationSettings settings,
+            out AutopilotItemRule matchedRule,
+            out string reason)
         {
-            for (int i = 0; i < rules.Count; i++)
+            matchedRule = null;
+            if (!IsSafeDisassembleCandidate(actor, item, out reason))
             {
-                if (rules[i].Matches(item, out reason))
+                return false;
+            }
+
+            if (TinkeringHelpers.ConsiderStandardScrap(item))
+            {
+                matchedRule = StandardScrapRule;
+                reason = "standard Scrap tag/property";
+                return true;
+            }
+
+            string blueprint = item.Blueprint;
+            if (IsExactBlueprintAllowed(settings, blueprint))
+            {
+                matchedRule = BlueprintAllowlistRule;
+                reason = "exact blueprint allowlist: " + blueprint;
+                return true;
+            }
+
+            reason = string.IsNullOrEmpty(blueprint)
+                ? "missing blueprint"
+                : "not standard scrap and blueprint is not allowlisted";
+            return false;
+        }
+
+        /// <summary>
+        /// Runtime entry used by the vanilla ConsiderScrap Harmony boundary.
+        /// A missing/invalid settings generation still permits standard scrap,
+        /// but never expands the non-standard allowlist.
+        /// </summary>
+        internal static bool TrySelectRuntime(GameObject item, out string reason)
+        {
+            AutopilotAutomationSettingsFile settingsFile;
+            AutopilotDisassembleAutomationSettings settings = null;
+            if (AutopilotAutomationSettings.TryGetCachedValidated(out settingsFile)
+                && settingsFile != null)
+            {
+                settings = settingsFile.Disassemble;
+            }
+
+            AutopilotItemRule ignored;
+            return TrySelect(The.Player, item, settings, out ignored, out reason);
+        }
+
+        /// <summary>
+        /// Interactive/report consumers also pass through the fully patched
+        /// ConsiderScrap method after the local snapshot accepts an item. This
+        /// lets another mod's postfix narrow Qud Autopilot (for example,
+        /// Sundries' decoration protection) without allowing it to widen the
+        /// standard-Scrap/exact-blueprint policy. The Harmony prefix itself uses
+        /// TrySelect, not this method, so the compatibility probe cannot recurse.
+        /// </summary>
+        internal static bool TrySelectWithCompatibility(
+            GameObject actor,
+            GameObject item,
+            AutopilotDisassembleAutomationSettings settings,
+            out AutopilotItemRule matchedRule,
+            out string reason)
+        {
+            if (!TrySelect(actor, item, settings, out matchedRule, out reason))
+            {
+                return false;
+            }
+
+            try
+            {
+                if (!Tinkering_Disassemble.ConsiderScrap(item))
                 {
-                    matchedRule = rules[i];
+                    matchedRule = null;
+                    reason = "blocked by the live vanilla/other-mod ConsiderScrap policy";
+                    return false;
+                }
+            }
+            catch (Exception exception)
+            {
+                matchedRule = null;
+                reason = "live ConsiderScrap compatibility check failed: " + exception.Message;
+                return false;
+            }
+            return true;
+        }
+
+        private static bool IsExactBlueprintAllowed(
+            AutopilotDisassembleAutomationSettings settings,
+            string blueprint)
+        {
+            if (settings == null
+                || settings.Whitelist == null
+                || settings.Whitelist.Blueprint == null
+                || string.IsNullOrEmpty(blueprint))
+            {
+                return false;
+            }
+
+            List<string> allowlist = settings.Whitelist.Blueprint;
+            for (int i = 0; i < allowlist.Count; i++)
+            {
+                if (string.Equals(allowlist[i], blueprint, StringComparison.OrdinalIgnoreCase))
+                {
                     return true;
                 }
             }
-
-            matchedRule = null;
-            reason = "no rule matched";
             return false;
+        }
+
+        internal static int CountExactBlueprints(AutopilotDisassembleAutomationSettings settings)
+        {
+            if (settings == null
+                || settings.Whitelist == null
+                || settings.Whitelist.Blueprint == null)
+            {
+                return 0;
+            }
+
+            int count = 0;
+            HashSet<string> unique = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            List<string> allowlist = settings.Whitelist.Blueprint;
+            for (int i = 0; i < allowlist.Count; i++)
+            {
+                if (!string.IsNullOrWhiteSpace(allowlist[i]) && unique.Add(allowlist[i]))
+                {
+                    count++;
+                }
+            }
+            return count;
         }
 
         private static AutopilotDisassembleCandidate BuildCandidate(GameObject item, AutopilotItemRule matchedRule, string matchReason)
@@ -393,7 +509,7 @@ namespace QudAutopilot
             }
         }
 
-        private static bool IsSafeDisassembleCandidate(GameObject actor, GameObject item, AutopilotDisassembleAutomationSettings settings, out string reason)
+        internal static bool IsSafeDisassembleCandidate(GameObject actor, GameObject item, out string reason)
         {
             reason = string.Empty;
 
@@ -427,6 +543,16 @@ namespace QudAutopilot
                 reason = "important";
                 return false;
             }
+            if (item.HasTagOrProperty("QuestItem"))
+            {
+                reason = "quest item";
+                return false;
+            }
+            if (item.IsSpecialItem())
+            {
+                reason = "special or quest item";
+                return false;
+            }
             if (item.IsCreature)
             {
                 reason = "creature";
@@ -452,14 +578,26 @@ namespace QudAutopilot
                 reason = "contains liquid";
                 return false;
             }
-            if (settings != null && !settings.DisassemblePlayerCrafted)
+            string craftedReason;
+            if (AutopilotItemFacts.IsLikelyPlayerCrafted(item, actor, out craftedReason))
             {
-                string craftedReason;
-                if (AutopilotItemFacts.IsLikelyPlayerCrafted(item, actor, out craftedReason))
+                reason = "player-crafted item (" + craftedReason + ")";
+                return false;
+            }
+
+            try
+            {
+                IList<GameObject> contents = item.GetContents();
+                if (contents != null && contents.Count > 0)
                 {
-                    reason = "player-crafted item (" + craftedReason + ")";
+                    reason = "contains an item, ammunition, or socketed payload";
                     return false;
                 }
+            }
+            catch (Exception exception)
+            {
+                reason = "could not verify contained payloads: " + exception.Message;
+                return false;
             }
 
             TinkerItem tinkerItem;
@@ -467,15 +605,6 @@ namespace QudAutopilot
             {
                 reason = "no TinkerItem part";
                 return false;
-            }
-            if (settings != null && settings.MaxHighestBitTier >= 0)
-            {
-                int highestBitTier = AutopilotItemFacts.GetHighestBitTier(item);
-                if (highestBitTier > settings.MaxHighestBitTier)
-                {
-                    reason = "highest bit tier " + highestBitTier + " above maximum " + settings.MaxHighestBitTier;
-                    return false;
-                }
             }
             if (!tinkerItem.CanBeDisassembled(actor))
             {
@@ -505,6 +634,36 @@ namespace QudAutopilot
 
             string label = item == null ? "<null>" : AutopilotItemFacts.Describe(item);
             report.Skips.Add(label + ": " + reason);
+        }
+    }
+
+    /// <summary>
+    /// Keep the original TookEvent/Autoexplore/WantToDisassemble action chain
+    /// and replace only vanilla's ScrapToggle-based membership decision while
+    /// Qud Autopilot is enabled. Options.AutoDisassembleScrap remains the sole
+    /// master switch because vanilla WantToDisassemble owns that check.
+    /// </summary>
+    [HarmonyPatch(typeof(Tinkering_Disassemble), nameof(Tinkering_Disassemble.ConsiderScrap))]
+    public static class AutopilotDisassembleConsiderScrapPatch
+    {
+        public static bool Prefix(GameObject obj, ref bool __result)
+        {
+            if (!AutopilotOption.IsEnabled || !AutopilotOption.IsDisassembleModule)
+            {
+                return true;
+            }
+
+            try
+            {
+                string reason;
+                __result = AutopilotDisassemble.TrySelectRuntime(obj, out reason);
+            }
+            catch (Exception exception)
+            {
+                __result = false;
+                AutopilotLog.Error("Automatic disassembly selector failed closed", exception);
+            }
+            return false;
         }
     }
 }
