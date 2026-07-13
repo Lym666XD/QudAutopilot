@@ -95,6 +95,37 @@
 
 这些结果保护源码形状、纯逻辑和隔离事务；不替代 TestPlan 中的真实对象、UI、其他 mod 和卸载矩阵。
 
+### 2026-07-13 拆解简化 / 18-ID 液体候选
+
+候选 commit：`e122c36 feat: simplify disassembly and safe liquid tidy`，分支 `codex/disassembly-liquids-refactor`，基于 `95340e0`。
+
+- 66 个 `Scripts/*.cs` 使用 .NET SDK 7.0.401 Roslyn、当前游戏 Managed assemblies、`/nostdlib+` 与 warnings-as-errors 静态编译 exit 0；输出只写 `/tmp/QudAutopilot.Build/`。
+- `git diff --check` 通过。
+- `Config/rules/disassemble.json` 当前发布 SHA-256：`c169f50240624832326aacb83b51abb4c5818beed5af529c0acdce84d7fbe47a`。
+- `Config/rules/liquids.json` 当前发布 SHA-256：`e3ec71a734de9c01b1c0a48cd42aff04efe91cd41c4a0795efb408d698cdf120`。
+- 只读独立审计复核了原版拆解链、Sundries narrowing、一次性迁移、direct-holder 边界、18-ID 分类、共享空容器、cell role、配置指纹和菜单索引；修复审计发现后没有剩余发布阻断级静态缺陷。
+
+候选源码最终自动结果：
+
+| Harness | 结果 |
+|---|---:|
+| Batch 3 autoget | 30/30 |
+| Batch 4B-0 | 50/50 |
+| Batch 4B-1 | 68/68 |
+| Batch 4B-2 Charge | 33/33 |
+| Batch 4B-2 Liquid | 49/49 |
+| Batch 4B-2 Safe Stack / Unload | 34/34 |
+| Batch 4B-3 | 72/72 |
+| Batch 4B-3 Disassembly Migration | 19/19 |
+| Batch 5 | 50/50 |
+| Batch 6 | 66/66 |
+| Batch 7 | 56/56 |
+| Batch 8 | 59/59 |
+| Batch 8A | 53/53 |
+| 合计 | **639/639** |
+
+验证期间游戏 PID 56588 始终保持旧的已加载程序集；没有重启、热加载、修改活动 Local 配置或执行 gameplay 测试。因此上述候选只能在完整退出并重启游戏后进入 TestPlan 的真实验证，不能把旧 Tidy smoke 或 Mass Psychometry 观察自动转移为新拆解/液体策略的通过证据。
+
 ## 5. 配置与迁移证据
 
 当前语义：
