@@ -60,9 +60,9 @@
 - Wiki 未鉴定 spoiler 为独立默认关闭 toggle。
 - `[quest]` 只代表 active quest 直接关系；潜在来源使用 `[quest-giver]`。
 - 自动交易不确认 Offer。
-- 自动拆解复用原版 `Automatically disassemble scrap` 总开关和原版触发链。标准 Scrap 不需要规则；其他物品只接受 external settings 中的 exact Blueprint allowlist。旧 bits/tier/高级拆解规则和 Treat as Scrap 不再扩大自动范围。
+- 自动拆解复用原版 `Automatically disassemble scrap` 总开关和原版触发链。标准 Scrap 不需要规则；其他物品只接受 external settings 中的 exact Blueprint allowlist。游戏内新增只来自直接背包中的合格物品，管理页仅逐项删除/清空；旧 bits/tier/高级拆解规则和 Treat as Scrap 不再扩大自动范围。
 - 拆解的 important/任务/特殊/owned/未鉴定/装备/植入/含液体或 payload/player-crafted/需确认/不可拆条件都是硬跳过，不能被 allowlist 覆盖。
-- 液体整理只接受 18 种已分类的普通原版纯液体；危险、特殊、mixed、未知、mod 和同-ID replacement 在规划前跳过。
+- 液体整理只接受 18 种已分类的普通原版纯液体；危险、特殊、mixed、未知、mod 和同-ID replacement 在规划前跳过。Preview 与 Run 对 source/target role 使用同一可执行计划；socketed/functional 对象只记 skip。
 - 对象事务逐项委托原版、首错停批、准确 partial，不手写强回滚。
 - 可变配置在 Local，ambiguous migration 需要精确 backup/fingerprint/确认。
 
