@@ -8,12 +8,10 @@ using XRL.World.Parts;
 
 namespace QudAutopilot
 {
-    [Flags]
     internal enum AutopilotTidyPendingReason
     {
         None = 0,
-        ZoneChange = 1,
-        RestCompleted = 2
+        RestCompleted = 1
     }
 
     internal static class AutopilotTidyScheduler
@@ -22,76 +20,12 @@ namespace QudAutopilot
 
         private static XRLGame _game;
         private static string _gameId;
-        private static string _lastPlayableZoneId;
-        private static bool _zoneTriggersArmed;
         private static string _activeRestSetting;
         private static bool _restAutoEnabledAtStart;
         private static bool _restAdvanced;
         private static bool _restThreatCanceled;
         private static AutopilotTidyPendingReason _pending;
-        private static string _pendingZoneReason;
         private static string _pendingRestReason;
-
-        public static void ObserveZoneChange(Zone previous, Zone current)
-        {
-            bool autoEnabled = IsAutoTriggerEnabled();
-            lock (Gate)
-            {
-                XRLGame game;
-                string gameId;
-                bool newlyBound;
-                if (!TryBindLiveGameLocked(out game, out gameId, out newlyBound))
-                {
-                    return;
-                }
-
-                string previousPlayable = PlayableZoneId(previous);
-                if (!string.IsNullOrEmpty(previousPlayable))
-                {
-                    // The ZoneManager argument is authoritative if this process missed an
-                    // earlier callback (for example after a hot reload).
-                    _lastPlayableZoneId = previousPlayable;
-                }
-
-                string currentPlayable = PlayableZoneId(current);
-                if (string.IsNullOrEmpty(currentPlayable))
-                {
-                    // World-map activation is not itself a tidy trigger. Keep the last local
-                    // zone so world -> local can distinguish travel from a same-zone rebuild.
-                    return;
-                }
-                if (newlyBound || !_zoneTriggersArmed)
-                {
-                    // The first zone callback for a newly observed game may be load/setup.
-                    // Establish a baseline even if ZoneManager already had an old object.
-                    _lastPlayableZoneId = currentPlayable;
-                    return;
-                }
-                if (string.IsNullOrEmpty(_lastPlayableZoneId))
-                {
-                    // First playable zone observed during load is a baseline, not a change.
-                    _lastPlayableZoneId = currentPlayable;
-                    return;
-                }
-                if (string.Equals(
-                    _lastPlayableZoneId,
-                    currentPlayable,
-                    StringComparison.Ordinal))
-                {
-                    return;
-                }
-
-                string from = _lastPlayableZoneId;
-                _lastPlayableZoneId = currentPlayable;
-                if (The.Player == null || !autoEnabled)
-                {
-                    return;
-                }
-
-                _pending |= AutopilotTidyPendingReason.ZoneChange;
-                _pendingZoneReason = "zone change " + from + " -> " + currentPlayable;
-            }
-        }
 
         public static void ObserveAutoActSettingChange(
             string previous,
@@ -105,10 +39,7 @@ namespace QudAutopilot
             bool autoEnabled = IsAutoTriggerEnabled();
             lock (Gate)
             {
-                XRLGame game;
-                string gameId;
-                bool newlyBound;
-                if (!TryBindLiveGameLocked(out game, out gameId, out newlyBound))
+                if (!TryBindLiveGameLocked())
                 {
                     return;
                 }
@@ -140,7 +71,7 @@ namespace QudAutopilot
                     && autoEnabled
                     && _restAdvanced)
                 {
-                    _pending |= AutopilotTidyPendingReason.RestCompleted;
+                    _pending = AutopilotTidyPendingReason.RestCompleted;
                     _pendingRestReason = "rest "
                         + (string.IsNullOrEmpty(_activeRestSetting)
                             ? previous
@@ -155,10 +86,7 @@ namespace QudAutopilot
         {
             lock (Gate)
             {
-                XRLGame game;
-                string gameId;
-                bool newlyBound;
-                if (!TryBindLiveGameLocked(out game, out gameId, out newlyBound)
+                if (!TryBindLiveGameLocked()
                     || string.IsNullOrEmpty(_activeRestSetting)
                     || actor == null
                     || !ReferenceEquals(actor, The.Player))
@@ -178,7 +106,7 @@ namespace QudAutopilot
             lock (Gate)
             {
                 _restThreatCanceled = true;
-                _pending &= ~AutopilotTidyPendingReason.RestCompleted;
+                _pending = AutopilotTidyPendingReason.None;
                 _pendingRestReason = null;
             }
         }
@@ -193,7 +121,7 @@ namespace QudAutopilot
             lock (Gate)
             {
                 // Turning the feature off is also a cancellation boundary. Do not
-                // retain a zone/rest occurrence that could run after it is re-enabled.
+                // retain a rest occurrence that could run after it is re-enabled.
                 _restAutoEnabledAtStart = false;
                 ClearPendingLocked();
             }
@@ -205,31 +133,12 @@ namespace QudAutopilot
             bool playable = false;
             lock (Gate)
             {
-                XRLGame game;
-                string gameId;
-                bool newlyBound;
-                if (!TryBindLiveGameLocked(out game, out gameId, out newlyBound))
+                if (!TryBindLiveGameLocked())
                 {
                     return;
                 }
 
                 string actorZone = PlayableZoneId(actor == null ? null : actor.CurrentZone);
-                if (string.IsNullOrEmpty(_lastPlayableZoneId)
-                    && !string.IsNullOrEmpty(actorZone))
-                {
-                    _lastPlayableZoneId = actorZone;
-                }
-                if (actor != null)
-                {
-                    try
-                    {
-                        _zoneTriggersArmed = actor.IsPlayer();
-                    }
-                    catch
-                    {
-                        _zoneTriggersArmed = false;
-                    }
-                }
                 playable = !string.IsNullOrEmpty(actorZone);
 
                 if (_pending == AutopilotTidyPendingReason.None)
@@ -247,27 +156,18 @@ namespace QudAutopilot
                 }
 
                 AutopilotTidyPendingReason pending = _pending;
-                string zoneReason = _pendingZoneReason;
                 string restReason = _pendingRestReason;
                 ClearPendingLocked();
 
-                if (!playable || !autoActIdle)
+                if (!playable
+                    || !autoActIdle
+                    || pending != AutopilotTidyPendingReason.RestCompleted)
                 {
                     reason = null;
                 }
-                else if (pending == AutopilotTidyPendingReason.ZoneChange)
-                {
-                    reason = zoneReason;
-                }
-                else if (pending == AutopilotTidyPendingReason.RestCompleted)
-                {
-                    reason = restReason;
-                }
                 else
                 {
-                    reason = (zoneReason ?? "zone change")
-                        + "; "
-                        + (restReason ?? "rest completed");
+                    reason = restReason ?? "rest completed";
                 }
             }
 
@@ -275,7 +175,7 @@ namespace QudAutopilot
             // invalid actor, exception, or hostile therefore skips this occurrence instead of
             // quietly running later in a different context.
             if (!string.IsNullOrEmpty(reason)
-                && AutopilotOption.IsAutoTidyAfterZoneOrRest)
+                && AutopilotOption.IsAutoTidyAfterRest)
             {
                 AutopilotTidyPack.TryRunScheduled(actor, reason);
             }
@@ -292,7 +192,7 @@ namespace QudAutopilot
         {
             try
             {
-                return AutopilotOption.IsAutoTidyAfterZoneOrRest;
+                return AutopilotOption.IsAutoTidyAfterRest;
             }
             catch
             {
@@ -300,14 +200,10 @@ namespace QudAutopilot
             }
         }
 
-        private static bool TryBindLiveGameLocked(
-            out XRLGame game,
-            out string gameId,
-            out bool newlyBound)
+        private static bool TryBindLiveGameLocked()
         {
-            game = null;
-            gameId = null;
-            newlyBound = false;
+            XRLGame game = null;
+            string gameId = null;
             try
             {
                 game = The.Game;
@@ -330,7 +226,6 @@ namespace QudAutopilot
                 ResetAllLocked();
                 _game = game;
                 _gameId = gameId;
-                newlyBound = true;
             }
             return true;
         }
@@ -366,7 +261,6 @@ namespace QudAutopilot
         private static void ClearPendingLocked()
         {
             _pending = AutopilotTidyPendingReason.None;
-            _pendingZoneReason = null;
             _pendingRestReason = null;
         }
 
@@ -374,8 +268,6 @@ namespace QudAutopilot
         {
             _game = null;
             _gameId = null;
-            _lastPlayableZoneId = null;
-            _zoneTriggersArmed = false;
             ClearRestSessionLocked();
             ClearPendingLocked();
         }
@@ -563,41 +455,4 @@ namespace QudAutopilot
         }
     }
 
-    [HarmonyPatch(typeof(ZoneManager))]
-    internal static class AutopilotTidyZonePatch
-    {
-        private static string _lastFailure;
-
-        [HarmonyPrefix]
-        [HarmonyPatch("SetActiveZone", new Type[] { typeof(Zone) })]
-        public static void Prefix(ZoneManager __instance, out Zone __state)
-        {
-            __state = null;
-            try
-            {
-                __state = __instance == null ? null : __instance.ActiveZone;
-            }
-            catch
-            {
-            }
-        }
-
-        [HarmonyPostfix]
-        [HarmonyPatch("SetActiveZone", new Type[] { typeof(Zone) })]
-        public static void Postfix(Zone __result, Zone __state)
-        {
-            try
-            {
-                AutopilotTidyScheduler.ObserveZoneChange(__state, __result);
-                _lastFailure = null;
-            }
-            catch (Exception exception)
-            {
-                AutopilotRuntimeFailureBoundary.ReportOnce(
-                    ref _lastFailure,
-                    "Tidy zone-change observation",
-                    exception);
-            }
-        }
-    }
 }

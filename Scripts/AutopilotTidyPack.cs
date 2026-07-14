@@ -28,7 +28,7 @@ namespace QudAutopilot
                 AutopilotFeature.TidyPack,
                 execute: true,
                 settingsFeatureEnabled: settings =>
-                    settings.Tidy.AutoTidyAfterZoneOrRest);
+                    settings.Tidy.AutoTidyAfterRest);
             if (context.Blocked)
             {
                 AutopilotLog.Info(
@@ -40,7 +40,7 @@ namespace QudAutopilot
 
             Run(
                 context,
-                reason ?? "scheduled zone/rest trigger",
+                reason ?? "scheduled rest trigger",
                 showMessage: AutopilotOption.IsVerbose);
         }
 

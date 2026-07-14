@@ -624,8 +624,8 @@ namespace QudAutopilot
 
                 // TakeObject already emitted the original TookEvent for every
                 // accepted item, so vanilla disassembly has had its one normal
-                // opportunity per pickup. Tidy is owned only by its real
-                // zone/rest scheduler and is not chained from this callback.
+                // opportunity per pickup. Tidy is owned only by its rest
+                // scheduler and is not chained from this callback.
             }
             catch (Exception exception)
             {

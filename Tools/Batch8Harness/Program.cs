@@ -8,7 +8,7 @@ namespace Batch8Harness
 {
     internal static class Program
     {
-        private const int ExpectedAssertions = 59;
+        private const int ExpectedAssertions = 39;
         private static int _passed;
         private static string _root;
 
@@ -20,9 +20,8 @@ namespace Batch8Harness
                     ? Path.GetFullPath(args[0])
                     : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
 
-                TestZoneScheduling();
                 TestRestScheduling();
-                TestThreatAndCombinedScheduling();
+                TestThreatScheduling();
                 TestSourceBoundaries();
 
                 Require(_passed == ExpectedAssertions,
@@ -37,156 +36,6 @@ namespace Batch8Harness
                 Console.Error.WriteLine(exception);
                 return 1;
             }
-        }
-
-        private static void TestZoneScheduling()
-        {
-            Context context = Reset("zone-a", arm: false);
-            Zone zoneA = context.Player.CurrentZone;
-            AutopilotTidyScheduler.ObserveZoneChange(null, zoneA);
-            AutopilotTidyScheduler.OnPlayerTurn(context.Player);
-            Check(AutopilotTidyPack.Reasons.Count == 0,
-                "initial playable-zone observation establishes a baseline without running Tidy");
-
-            AutopilotTidyScheduler.ObserveZoneChange(zoneA, zoneA);
-            AutopilotTidyScheduler.OnPlayerTurn(context.Player);
-            Check(AutopilotTidyPack.Reasons.Count == 0,
-                "same zone object reactivation is ignored");
-
-            Zone rebuiltA = Local("zone-a");
-            AutopilotTidyScheduler.ObserveZoneChange(zoneA, rebuiltA);
-            context.Player.CurrentZone = rebuiltA;
-            AutopilotTidyScheduler.OnPlayerTurn(context.Player);
-            Check(AutopilotTidyPack.Reasons.Count == 0,
-                "same ZoneID rebuild is ignored");
-
-            Zone zoneB = Local("zone-b");
-            AutopilotTidyScheduler.ObserveZoneChange(rebuiltA, zoneB);
-            Check(AutopilotTidyPack.Reasons.Count == 0,
-                "zone callback only queues and never mutates inventory in SetActiveZone");
-            context.Player.CurrentZone = zoneB;
-            AutopilotTidyScheduler.OnPlayerTurn(context.Player);
-            Check(AutopilotTidyPack.Reasons.Count == 1
-                && AutopilotTidyPack.Reasons[0].Contains("zone-a -> zone-b", StringComparison.Ordinal),
-                "real playable ZoneID change runs once at the next player-turn boundary");
-            AutopilotTidyScheduler.OnPlayerTurn(context.Player);
-            Check(AutopilotTidyPack.Reasons.Count == 1,
-                "zone pending is consumed exactly once");
-
-            Zone world = World();
-            AutopilotTidyScheduler.ObserveZoneChange(zoneB, world);
-            context.Player.CurrentZone = world;
-            AutopilotTidyScheduler.OnPlayerTurn(context.Player);
-            Check(AutopilotTidyPack.Reasons.Count == 1,
-                "entering the world map is not a Tidy trigger");
-
-            Zone zoneC = Local("zone-c");
-            AutopilotTidyScheduler.ObserveZoneChange(world, zoneC);
-            context.Player.CurrentZone = zoneC;
-            AutopilotTidyScheduler.OnPlayerTurn(context.Player);
-            Check(AutopilotTidyPack.Reasons.Count == 2
-                && AutopilotTidyPack.Reasons[1].Contains("zone-b -> zone-c", StringComparison.Ordinal),
-                "world map to a different last-playable ZoneID triggers once");
-
-            AutopilotTidyScheduler.ObserveZoneChange(zoneC, world);
-            AutopilotTidyScheduler.ObserveZoneChange(world, Local("zone-c"));
-            context.Player.CurrentZone = Local("zone-c");
-            AutopilotTidyScheduler.OnPlayerTurn(context.Player);
-            Check(AutopilotTidyPack.Reasons.Count == 2,
-                "local-world-same-local rebuild does not mimic travel");
-
-            context = Reset("zone-a", arm: false);
-            zoneA = context.Player.CurrentZone;
-            world = World();
-            zoneB = Local("zone-b");
-            AutopilotTidyScheduler.ObserveZoneChange(zoneA, world);
-            AutopilotTidyScheduler.ObserveZoneChange(world, zoneB);
-            context.Player.CurrentZone = zoneB;
-            AutopilotTidyScheduler.OnPlayerTurn(context.Player);
-            Check(AutopilotTidyPack.Reasons.Count == 0,
-                "all zone callbacks before the first live player turn remain load/setup baselines");
-
-            context = Reset("zone-a");
-            zoneA = context.Player.CurrentZone;
-            zoneB = Local("zone-b");
-            AutopilotTidyScheduler.ObserveZoneChange(zoneA, zoneB);
-            context.Game = new XRLGame { GameID = "save-b", Turns = 0 };
-            The.Game = context.Game;
-            context.Player.CurrentZone = zoneB;
-            AutopilotTidyScheduler.OnPlayerTurn(context.Player);
-            Check(AutopilotTidyPack.Reasons.Count == 0,
-                "GameID/reference change clears a prior save's pending zone trigger");
-
-            context = Reset("zone-a");
-            zoneB = Local("zone-b");
-            AutopilotTidyScheduler.ObserveZoneChange(context.Player.CurrentZone, zoneB);
-            The.Game = new XRLGame { GameID = context.Game.GameID, Turns = 0 };
-            context.Player.CurrentZone = zoneB;
-            AutopilotTidyScheduler.OnPlayerTurn(context.Player);
-            Check(AutopilotTidyPack.Reasons.Count == 0,
-                "a new game object with the same GameID still clears process-only pending state");
-
-            context = Reset("zone-a");
-            zoneB = Local("zone-b");
-            AutopilotTidyScheduler.ObserveZoneChange(context.Player.CurrentZone, zoneB);
-            context.Game.GameID = "mutated-save-id";
-            context.Player.CurrentZone = zoneB;
-            AutopilotTidyScheduler.OnPlayerTurn(context.Player);
-            Check(AutopilotTidyPack.Reasons.Count == 0,
-                "an in-place GameID change clears process-only pending state");
-
-            context = Reset("zone-a");
-            zoneB = Local("zone-b");
-            AutopilotTidyScheduler.ObserveZoneChange(context.Player.CurrentZone, zoneB);
-            context.Player.CurrentZone = World();
-            AutopilotTidyScheduler.OnPlayerTurn(context.Player);
-            context.Player.CurrentZone = zoneB;
-            AutopilotTidyScheduler.OnPlayerTurn(context.Player);
-            Check(AutopilotTidyPack.Reasons.Count == 0,
-                "non-playable consumption clears pending instead of retrying later");
-
-            context = Reset("zone-a");
-            zoneB = Local("zone-b");
-            AutopilotOption.IsAutoTidyAfterZoneOrRest = false;
-            AutopilotTidyScheduler.ObserveZoneChange(context.Player.CurrentZone, zoneB);
-            context.Player.CurrentZone = zoneB;
-            AutopilotOption.IsAutoTidyAfterZoneOrRest = true;
-            AutopilotTidyScheduler.OnPlayerTurn(context.Player);
-            Check(AutopilotTidyPack.Reasons.Count == 0,
-                "a zone change observed while disabled is never queued for later replay");
-
-            context = Reset("zone-a");
-            zoneB = Local("zone-b");
-            AutopilotTidyScheduler.ObserveZoneChange(context.Player.CurrentZone, zoneB);
-            context.Player.CurrentZone = zoneB;
-            AutopilotOption.IsAutoTidyAfterZoneOrRest = false;
-            AutopilotTidyScheduler.OnPlayerTurn(context.Player);
-            AutopilotOption.IsAutoTidyAfterZoneOrRest = true;
-            AutopilotTidyScheduler.OnPlayerTurn(context.Player);
-            Check(AutopilotTidyPack.Reasons.Count == 0,
-                "default-off/disabled toggle clears an occurrence without delayed replay");
-
-            context = Reset("zone-a");
-            zoneB = Local("zone-b");
-            AutopilotTidyScheduler.ObserveZoneChange(context.Player.CurrentZone, zoneB);
-            context.Player.CurrentZone = zoneB;
-            AutopilotOption.IsAutoTidyAfterZoneOrRest = false;
-            AutopilotTidyScheduler.OnAutoToggleChanged(enabled: false);
-            AutopilotOption.IsAutoTidyAfterZoneOrRest = true;
-            AutopilotTidyScheduler.OnPlayerTurn(context.Player);
-            Check(AutopilotTidyPack.Reasons.Count == 0,
-                "turning the feature off clears an already queued zone occurrence");
-
-            context = Reset("zone-a");
-            zoneB = Local("zone-b");
-            AutopilotTidyScheduler.ObserveZoneChange(context.Player.CurrentZone, zoneB);
-            context.Player.CurrentZone = zoneB;
-            AutoAct.Setting = "o";
-            AutopilotTidyScheduler.OnPlayerTurn(context.Player);
-            AutoAct.Setting = string.Empty;
-            AutopilotTidyScheduler.OnPlayerTurn(context.Player);
-            Check(AutopilotTidyPack.Reasons.Count == 0,
-                "a busy AutoAct boundary consumes and skips the occurrence without a delayed retry");
         }
 
         private static void TestRestScheduling()
@@ -272,18 +121,18 @@ namespace Batch8Harness
             ChangeSetting("r");
             Pass(context.Player);
             ChangeSetting(string.Empty);
-            AutopilotOption.IsAutoTidyAfterZoneOrRest = false;
+            AutopilotOption.IsAutoTidyAfterRest = false;
             AutopilotTidyScheduler.OnPlayerTurn(context.Player);
-            AutopilotOption.IsAutoTidyAfterZoneOrRest = true;
+            AutopilotOption.IsAutoTidyAfterRest = true;
             AutopilotTidyScheduler.OnPlayerTurn(context.Player);
             Check(AutopilotTidyPack.Reasons.Count == 0,
                 "rest occurrence while toggle is disabled is not replayed later");
 
             context = Reset("zone-a");
-            AutopilotOption.IsAutoTidyAfterZoneOrRest = false;
+            AutopilotOption.IsAutoTidyAfterRest = false;
             ChangeSetting("r");
             Pass(context.Player);
-            AutopilotOption.IsAutoTidyAfterZoneOrRest = true;
+            AutopilotOption.IsAutoTidyAfterRest = true;
             ChangeSetting(string.Empty);
             AutopilotTidyScheduler.OnPlayerTurn(context.Player);
             Check(AutopilotTidyPack.Reasons.Count == 0,
@@ -292,9 +141,9 @@ namespace Batch8Harness
             context = Reset("zone-a");
             ChangeSetting("r");
             Pass(context.Player);
-            AutopilotOption.IsAutoTidyAfterZoneOrRest = false;
+            AutopilotOption.IsAutoTidyAfterRest = false;
             AutopilotTidyScheduler.OnAutoToggleChanged(enabled: false);
-            AutopilotOption.IsAutoTidyAfterZoneOrRest = true;
+            AutopilotOption.IsAutoTidyAfterRest = true;
             ChangeSetting(string.Empty);
             AutopilotTidyScheduler.OnPlayerTurn(context.Player);
             Check(AutopilotTidyPack.Reasons.Count == 0,
@@ -303,9 +152,9 @@ namespace Batch8Harness
             context = Reset("zone-a");
             ChangeSetting("r");
             Pass(context.Player);
-            AutopilotOption.IsAutoTidyAfterZoneOrRest = false;
+            AutopilotOption.IsAutoTidyAfterRest = false;
             ChangeSetting(string.Empty);
-            AutopilotOption.IsAutoTidyAfterZoneOrRest = true;
+            AutopilotOption.IsAutoTidyAfterRest = true;
             AutopilotTidyScheduler.OnPlayerTurn(context.Player);
             Check(AutopilotTidyPack.Reasons.Count == 0,
                 "a rest that ends while disabled is not queued if the feature is re-enabled before consumption");
@@ -320,7 +169,7 @@ namespace Batch8Harness
                 "an active rest session cannot cross into a replacement game object");
         }
 
-        private static void TestThreatAndCombinedScheduling()
+        private static void TestThreatScheduling()
         {
             Context context = Reset("zone-a");
             ChangeSetting("r");
@@ -453,32 +302,6 @@ namespace Batch8Harness
             Check(!otherWasResting && AutopilotTidyPack.Reasons.Count == 1,
                 "damage to another object cannot cancel the player's rest trigger");
 
-            context = Reset("zone-a");
-            Zone threatZoneB = Local("zone-b");
-            AutopilotTidyScheduler.ObserveZoneChange(context.Player.CurrentZone, threatZoneB);
-            context.Player.CurrentZone = threatZoneB;
-            ChangeSetting("r");
-            Pass(context.Player);
-            ChangeSetting(string.Empty);
-            AutopilotTidyScheduler.CancelActiveRestForThreat(restWasActive: true);
-            AutopilotTidyScheduler.OnPlayerTurn(context.Player);
-            Check(AutopilotTidyPack.Reasons.Count == 1
-                && AutopilotTidyPack.Reasons[0].Contains("zone change", StringComparison.Ordinal)
-                && !AutopilotTidyPack.Reasons[0].Contains("rest r", StringComparison.Ordinal),
-                "a late threat removes only the rest reason and preserves an independent zone trigger");
-
-            context = Reset("zone-a");
-            Zone zoneB = Local("zone-b");
-            AutopilotTidyScheduler.ObserveZoneChange(context.Player.CurrentZone, zoneB);
-            context.Player.CurrentZone = zoneB;
-            ChangeSetting("z");
-            Pass(context.Player);
-            ChangeSetting(string.Empty);
-            AutopilotTidyScheduler.OnPlayerTurn(context.Player);
-            Check(AutopilotTidyPack.Reasons.Count == 1
-                && AutopilotTidyPack.Reasons[0].Contains("zone change", StringComparison.Ordinal)
-                && AutopilotTidyPack.Reasons[0].Contains("rest z", StringComparison.Ordinal),
-                "zone and rest reasons coalesce into one Tidy request");
         }
 
         private static void TestSourceBoundaries()
@@ -506,7 +329,7 @@ namespace Batch8Harness
             Check(manualStart >= 0
                 && scheduledStart > manualStart
                 && !tidy.Substring(manualStart, scheduledStart - manualStart)
-                    .Contains("AutoTidyAfterZoneOrRest", StringComparison.Ordinal)
+                    .Contains("AutoTidyAfterRest", StringComparison.Ordinal)
                 && router.Contains("AutopilotTidyPack.RunManual", StringComparison.Ordinal),
                 "manual Tidy button remains available independently");
             int v1UpgradeStart = settings.IndexOf("if (sourceVersion == 1)", StringComparison.Ordinal);
@@ -518,6 +341,7 @@ namespace Batch8Harness
                 ? settings.Substring(v1UpgradeStart, v1UpgradeEnd - v1UpgradeStart)
                 : string.Empty;
             Check(settings.Contains("AutoTidyAfterZoneOrRest { get; set; } = false", StringComparison.Ordinal)
+                && settings.Contains("public bool AutoTidyAfterRest", StringComparison.Ordinal)
                 && repository.Contains("version == 1 ? \"autoTidyAfterPickup\"", StringComparison.Ordinal)
                 && v1Upgrade.Contains("settings.Tidy.AutoTidyAfterZoneOrRest = false", StringComparison.Ordinal)
                 && !settings.Contains("public bool AutoTidyAfterPickup", StringComparison.Ordinal)
@@ -533,23 +357,24 @@ namespace Batch8Harness
             Check(scheduler.Contains("nameof(Physics.ProcessTakeDamage)", StringComparison.Ordinal)
                 && scheduler.Contains("damage.Amount > 0", StringComparison.Ordinal),
                 "actual positive player damage covers vanilla plain-Interrupt rest cancellation");
-            Check(scheduler.Contains("[HarmonyPatch(\"SetActiveZone\", new Type[] { typeof(Zone) })]", StringComparison.Ordinal)
-                && scheduler.Contains("_lastPlayableZoneId", StringComparison.Ordinal)
-                && scheduler.Contains("_zoneTriggersArmed", StringComparison.Ordinal),
-                "zone scheduling distinguishes load baseline, world map, rebuild, and real playable ID changes");
+            Check(!scheduler.Contains("SetActiveZone", StringComparison.Ordinal)
+                && !scheduler.Contains("ObserveZoneChange", StringComparison.Ordinal)
+                && !scheduler.Contains("AutopilotTidyPendingReason.ZoneChange", StringComparison.Ordinal),
+                "zone-change observation and pending state are absent");
             Check(runtime.Contains("AutopilotTidyScheduler.OnPlayerTurn(The.Player)", StringComparison.Ordinal)
                 && scheduler.IndexOf("ClearPendingLocked();", StringComparison.Ordinal)
                     < scheduler.IndexOf("AutopilotTidyPack.TryRunScheduled", StringComparison.Ordinal),
                 "next PlayerTurn consumes pending before any fallible automation call");
             Check(scheduler.Contains("string.IsNullOrEmpty(AutoAct.Setting)", StringComparison.Ordinal)
-                && scheduler.Contains("!playable || !autoActIdle", StringComparison.Ordinal),
+                && scheduler.Contains("!playable", StringComparison.Ordinal)
+                && scheduler.Contains("!autoActIdle", StringComparison.Ordinal),
                 "scheduled Tidy runs only at a playable idle AutoAct boundary");
-            Check(scheduler.Contains("AutopilotOption.IsAutoTidyAfterZoneOrRest", StringComparison.Ordinal)
+            Check(scheduler.Contains("AutopilotOption.IsAutoTidyAfterRest", StringComparison.Ordinal)
                 && scheduler.Contains("_restAutoEnabledAtStart", StringComparison.Ordinal)
                 && scheduler.Contains("OnAutoToggleChanged", StringComparison.Ordinal)
                 && settings.Contains("if (Save(settings))", StringComparison.Ordinal)
                 && settings.Contains("AutopilotTidyScheduler.OnAutoToggleChanged(enabled)", StringComparison.Ordinal)
-                && tidy.Contains("settings.Tidy.AutoTidyAfterZoneOrRest", StringComparison.Ordinal),
+                && tidy.Contains("settings.Tidy.AutoTidyAfterRest", StringComparison.Ordinal),
                 "queue, rest-session, toggle-cancel, consume, and request snapshot gates share one setting");
             Check(scheduler.Contains("!ReferenceEquals(__instance, The.Player)", StringComparison.Ordinal)
                 && scheduler.Contains("IsTrackedRestSetting(AutoAct.Setting)", StringComparison.Ordinal),
@@ -562,7 +387,7 @@ namespace Batch8Harness
                 "Tidy scheduling is process-only and adds no save object footprint");
         }
 
-        private static Context Reset(string zoneId, bool arm = true)
+        private static Context Reset(string zoneId)
         {
             The.Game = null;
             The.Player = null;
@@ -576,14 +401,11 @@ namespace Batch8Harness
             The.Game = context.Game;
             The.Player = context.Player;
             AutoAct.Setting = string.Empty;
-            AutopilotOption.IsAutoTidyAfterZoneOrRest = true;
+            AutopilotOption.IsAutoTidyAfterRest = true;
             AutopilotTidyPack.Reasons.Clear();
             AutopilotTidyPack.Actors.Clear();
             AutopilotRuntimeFailureBoundary.Reports = 0;
-            if (arm)
-            {
-                AutopilotTidyScheduler.OnPlayerTurn(context.Player);
-            }
+            AutopilotTidyScheduler.OnPlayerTurn(context.Player);
             return context;
         }
 
@@ -601,11 +423,6 @@ namespace Batch8Harness
         private static Zone Local(string id)
         {
             return new Zone { ZoneID = id, WorldMap = false };
-        }
-
-        private static Zone World()
-        {
-            return new Zone { ZoneID = "JoppaWorld", WorldMap = true };
         }
 
         private static string Read(string relative)

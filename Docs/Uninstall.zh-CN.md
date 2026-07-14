@@ -1,6 +1,6 @@
 # Qud Autopilot 卸载说明
 
-更新日期：2026-07-13
+更新日期：2026-07-14
 
 目标：默认不让存档依赖 Qud Autopilot 自定义 object、part、effect、ability、game system 或 blueprint。运行时 patch 和外部 JSON 在禁用/移除后消失；已经发生的 vanilla 结果不会自动回滚。
 
@@ -44,7 +44,7 @@
 | Psychometry | vanilla learned blueprint/known recipe 保留。 |
 | Markers | display-only，移除后消失。 |
 | Journal notes | vanilla map note 会保留，必须用 prefix cleanup 主动删除。 |
-| Tidy scheduler | ZoneID/rest/pending 只在进程内；退出即消失。 |
+| Tidy scheduler | rest session/pending 只在进程内；退出即消失。Zone change 不参与当前调度。 |
 | Auto-dig | vanilla 装备关系和工具自身的原版 Digging 行为可保留；无 Qud Autopilot token/part。 |
 | External logger/cache | 不在 save；Local 文件可独立保留或删除。 |
 
@@ -95,4 +95,4 @@
 4. 再运行 Prepare uninstall；
 5. 最终以物理移除后的加载/行动/保存/重载结果判断。
 
-完整矩阵见 `TestPlan.zh-CN.md`。
+完整矩阵见 `Validation.zh-CN.md`。

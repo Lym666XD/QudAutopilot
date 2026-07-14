@@ -75,9 +75,6 @@ namespace QudAutopilot
         public static string AutomationSettingsSchemaMigrationFile => Path.Combine(MigrationDirectory, "automation-settings-v2.json");
         public static string AutomationSettingsV3MigrationFile => Path.Combine(MigrationDirectory, "automation-settings-v3.json");
         public static string DisassemblyPolicyMigrationFile => Path.Combine(MigrationDirectory, "disassembly-policy-v1.json");
-        public static string MilestonesFile => Path.Combine(DocsDirectory, "Milestones.zh-CN.md");
-        public static string MilestoneUpdateBackupFile => Path.Combine(LogsDirectory, "Milestones.zh-CN.before-test-update.md");
-
         public static string AutogetRulesFile => Path.Combine(RulesDirectory, "autoget.json");
         public static string DisassembleRulesFile => Path.Combine(RulesDirectory, "disassemble.json");
         public static string SellRulesFile => Path.Combine(RulesDirectory, "sell.json");

@@ -1,6 +1,6 @@
 # Qud Autopilot 使用说明
 
-更新日期：2026-07-13
+更新日期：2026-07-14
 
 ## 快速开始
 
@@ -17,7 +17,7 @@
 
 大部分功能都在主菜单里，不再建议绑定大量独立 keybind。
 
-Options 只保留总开关、安全、日志/诊断、两个原版消息过滤和扫描范围等 10 个全局项；拾取、拆解、装备维护、Wiki、notes 和探索行为由主菜单写入外部 `automation_settings.json`。总开关关闭时，gameplay patch 必须停止；状态、配置、诊断、note 清理和卸载准备入口仍可使用。
+Options 只保留总开关、安全、日志/诊断、两个原版消息过滤和扫描范围等 10 个全局项；拾取、拆解、装备维护、Wiki、notes 和探索行为由主菜单写入外部 `automation_settings.json`。总开关关闭时，自动化和 gameplay patch 必须停止；状态、配置、诊断、note 清理、卸载准备，以及纯只读的原版派系声望页仍可使用。
 
 ## 菜单分组
 
@@ -27,7 +27,7 @@ Options 只保留总开关、安全、日志/诊断、两个原版消息过滤�
 - `Trade / buy / sell`：出售/购买候选、Zone Trade、交易规则。
 - `Equipment maintenance`：装弹、换 cell、卸载、从 ability list 激活时的 Mass Psychometry prompt。
 - `Tidy pack`：液体集中 + Safe Stack。
-- `Information / wiki`：本地 XML 面板、物品 action、importance markers。
+- `Information / wiki`：原版派系声望页快捷入口、本地 XML 面板、物品 action、importance markers。
 - `Explore`：autoexplore prep、远处 hostile 忽略、手动 bump Auto-dig assistance 开关。
 - `Notes / safety`：journal note、安全报告、卸载审计。
 - `Testing / debug / uninstall`：debug dump、test matrix、prepare uninstall。
@@ -74,7 +74,7 @@ Settings 按完整文件 generation 缓存：一次动作只使用一份已经�
 
 如果同时启用 Workshop `3395456880`（`You Pass by.. Nothing!`），它自己的 `Hide 'You pass by ..' messages` 选项默认为 Yes，会通过全局 `Terse` 隐藏整类 pass-by 消息。要单独测试 Qud Autopilot 的精确 Watervine 过滤，必须先关闭该 Workshop 选项。
 
-这些过滤器的真实 UI、Workshop 共存和长时性能仍在 TestPlan。
+这些过滤器的真实 UI、Workshop 共存和长时性能矩阵见 `Validation.zh-CN.md`。
 
 ## 规则怎么用
 
@@ -100,7 +100,7 @@ Settings 按完整文件 generation 缓存：一次动作只使用一份已经�
 
 旧 `rules/disassemble.json` 只保留迁移/恢复证据；运行时不会继续把它当作拆解候选规则。
 
-详细语义见 `Docs/RulesAndPipelines.zh-CN.md`。
+详细语义见 `RulesAndPipelines.zh-CN.md`。
 
 ## 常用模块
 
@@ -194,7 +194,13 @@ Trade / buy / sell 菜单另有三个 v3 开关：
 
 ### Tidy Pack
 
-`Run Tidy Pack once` 手动按钮始终保留，不受自动开关影响。每次运行：
+Tidy Pack 子菜单固定只有三个按钮：
+
+1. `Auto tidy after rest`：默认关闭的自动开关；
+2. `Run tidy pack`：立即手动执行，不受自动开关影响；
+3. `Back`。
+
+每次实际运行：
 
 1. 只整理固定的 18 种普通原版纯液体：`algae`、`asphalt`、`blood`、`cider`、`gel`、`goo`、`honey`、`ink`、`oil`、`ooze`、`putrid`、`salt`、`sap`、`slime`、`sludge`、`water`、`wax`、`wine`。
 2. 每笔 known-safe liquid transfer 只提交一次原版 `MixWith`，并观察必要体积、组成、持有关系和容器资格。普通原版容器可作 source/target；松脱的原版 liquid-fueled cell 只作 target，绝不作 source。socketed cell 和功能性/自定义 liquid 对象不执行。
@@ -208,18 +214,19 @@ Trade / buy / sell 菜单另有三个 v3 开关：
 
 液体 preview 会标明仅预览/仅目标的容器。Safe Stack 会跳过 data disk、未识别 artifact、液体容器、普通容器、有 cell 的物品；它不直接改 stack Count。
 
-当前事务已删除 liquid 字段级 rollback/process-lock；真实 veto、事件、能量和原版 partial-failure 矩阵见 TestPlan。
+当前事务已删除 liquid 字段级 rollback/process-lock；真实 veto、事件、能量和原版 partial-failure 矩阵见 `Validation.zh-CN.md`。
 
-`Auto tidy after zone change or rest` 是一个同时控制两种自动事件的 toggle，默认关闭：
+自动触发只认 AutoAct `r`（自身痊愈）、`r+`（队伍痊愈）、`z`（到早晨）。必须在该休息会话中至少观察到玩家一次 `PassTurn`；之后正常结束或手动取消都算“休息后”。普通 Wait、Wait N、Make Camp 和 zone change 都不触发。
 
-- Zone：只有初次进入游戏后的真实 playable ZoneID 改变才排队。读档建立初始基线、同 ZoneID 重建/重新激活、进入 world map 本身都不触发；从 world map 回到与上一个本地 ZoneID 不同的区域可触发，回到同 ID 不触发。
-- Rest：只认 AutoAct `r`（自身痊愈）、`r+`（队伍痊愈）、`z`（到早晨）。必须在该休息会话中至少观察到玩家一次 `PassTurn`；之后正常结束或手动取消都算“休息后”。普通 Wait、Wait N 和 Make Camp 不算。
-- 敌对检查、标记为 threat/hostile 的中断，或休息中玩家成功承受正数伤害，会取消本次 rest reason；不会在战斗后补跑。普通手动取消不被误判为威胁。
-- Zone/rest 回调只排队，不在换区或 AutoAct setter 内修改背包。下一个 PlayerTurn 先消费 pending，再最多尝试一次；zone 与 rest 同时到来时合并成一次。只有 playable 且 AutoAct 已空闲的边界才运行；若该 PlayerTurn 仍有其他 AutoAct，事件会被消费并跳过，不等待空闲后补跑。开关关闭、非 playable 上下文、settings/safety gate 拒绝或异常后也都不会延迟重试。
+敌对检查、标记为 threat/hostile 的中断，或休息中玩家成功承受正数伤害，会取消本次自动运行；不会在战斗后补跑。普通手动取消不被误判为威胁。休息完成只在下一个空闲 PlayerTurn 尝试一次；开关关闭、非 playable、busy AutoAct、settings/safety gate 拒绝或异常后不会延迟重试。
 
-旧的 `Auto tidy after Qud Autopilot pickup` 已从运行时移除，pickup 和 autoexplore prep 不会触发 Tidy。v1 raw 字段仅为严格迁移保留，旧 true 不会开启新 toggle。真实日志已记录 18 次 zone、1 次有效 `r` 休息执行和 1 次敌人安全跳过；其余 rest/中断/无重放/卸载组合仍在 TestPlan。
+旧 JSON key `AutoTidyAfterZoneOrRest` 仅为现有 v2/v3 Local 配置兼容而保留，当前运行时含义是 rest-only，完全不观察 zone。更早的 pickup 后 Tidy 同样已退役。
 
-18-ID 策略在源码和静态验证中已经落地，但本批次尚未在重启后的游戏进程中验证。C#/XML 变更不会热重载；完整行为仍需完全退出并重启游戏后按 TestPlan 验证，不能据此声称已实机通过。
+18-ID 策略已通过静态验证；三按钮/rest-only 调度属于当前工作区候选，尚未编译或在新游戏进程中验证。C#/XML 不会热重载，旧日志不能作为这版功能通过证据。
+
+### 派系声望
+
+`View all faction reputations` 直接打开当前游戏版本的原版 Reputation 页面。它沿用原版的可见派系、最终声望、关系说明、排序和搜索，不自建或复制 faction 数据；隐藏内部派系仍服从原版 `Visible` 边界。该入口只读，不修改声望或存档状态，因此 Master switch 关闭时也可使用。关闭页面后应返回 `Information / wiki` 菜单；现代/经典 UI 和返回行为仍待当前候选首次实机确认。
 
 ### 本地 XML / Wiki
 
@@ -234,7 +241,7 @@ Trade / buy / sell 菜单另有三个 v3 开关：
 - 关闭时，未鉴定物品不获得 Local Wiki action，直接 handler 和最终 renderer 也会拒绝完整 blueprint/parts/XML。Structured Preview 的列表、搜索、详情和外部报告使用未鉴定名与脱敏文本；已鉴定 root 中引用的未鉴定 ammo、cell 或 reflected object 也独立脱敏。
 - 开启时，这些未鉴定 root 和 nested object 可以显示完整本地信息，但 action、面板、Structured Preview 和报告会显式标记 `[SPOILER]`。
 
-真实物品、现代/经典 inventory UI 与其他 Wiki mod 共存仍在 TestPlan。
+真实物品、现代/经典 inventory UI 与其他 Wiki Mod 共存矩阵见 `Validation.zh-CN.md`。
 
 旧版 Local Wiki inventory action 可能留下原版 bookkeeping 属性。新 handler 在原版处理前消费命令，不再新增这些属性；`Prepare uninstall` 会清理当前 loaded scope 内的旧属性。
 
@@ -279,7 +286,7 @@ Important-target observation 已完全移出 display-name 格式化：显示 mar
 
 候选使用 actor-specific 原版 inventory action、epistemic status 2、复杂度/Sifrah 限制、exact `ActiveBlueprint ?? Blueprint` 以及 exact learned/known recipe 语义。它不添加 Qud Autopilot 自定义 part/effect/system，但会像原版 Psychometry 一样改变角色已学 recipe 状态。
 
-真实 ability UI、Reality Distortion、Sundries 共存、recipe 存档和卸载后读档仍在 TestPlan。
+真实 ability UI、Reality Distortion、Sundries 共存、recipe 存档和卸载后读档矩阵见 `Validation.zh-CN.md`。
 
 ### Protected Storage
 
@@ -304,7 +311,7 @@ auto-dig 只辅助玩家的手动方向移动，流程是“两次 bump”：
 
 第一次 `AutoEquip` 一旦开始，无论原版返回 false、其他 mod 中途 veto、抛异常，或提示/日志本身失败，当前 bump 都不会继续攻击墙；这样不会在同一玩家输入中同时装备和攻击。Qud Autopilot 不会自动换回原武器，玩家需要自行装备。
 
-该功能不会接管 AutoMove、Confused movement、AutoAct、autoexplore 或 `CmdAttackNearest`。Qud Autopilot 自身不 patch `PathAsBurrower`，不添加/移除 `Digging` part、ability、effect 或自定义 Drill，也不让背包工具进行 contextual attack；成功装备后，工具的原版 `EquippedEvent` 仍可像玩家手动装备时一样管理 vanilla `Digging`。装备槽、不可卸/诅咒装备、敌对墙确认、能量/Drill 与其他 mod 行为仍在 TestPlan。
+该功能不会接管 AutoMove、Confused movement、AutoAct、autoexplore 或 `CmdAttackNearest`。Qud Autopilot 自身不 patch `PathAsBurrower`，不添加/移除 `Digging` part、ability、effect 或自定义 Drill，也不让背包工具进行 contextual attack；成功装备后，工具的原版 `EquippedEvent` 仍可像玩家手动装备时一样管理 vanilla `Digging`。装备槽、不可卸/诅咒装备、敌对墙确认、能量/Drill 与其他 Mod 行为矩阵见 `Validation.zh-CN.md`。
 
 ## macOS / Harmony
 
@@ -324,4 +331,4 @@ Apple Silicon 原生启动如果出现 `mprotect returned EACCES`，Harmony patc
 4. 确认 audit 没有 Qud Autopilot 自定义 part/effect/system/object。
 5. 保存、退出、禁用或删除 mod。
 
-详细步骤见 `Docs/Uninstall.zh-CN.md`。
+详细步骤见 `Uninstall.zh-CN.md`。

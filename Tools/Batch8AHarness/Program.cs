@@ -304,7 +304,7 @@ namespace Batch8AHarness
         {
             string source = Read("Scripts/AutopilotAutoDigging.cs");
             string router = Read("Scripts/QudAutopilot.cs");
-            string plan = Read("Docs/SafetyRefactorPlan.zh-CN.md");
+            string plan = Read("Docs/RulesAndPipelines.zh-CN.md");
 
             Check(source.Contains("nameof(XRLCore.PlayerTurn)", StringComparison.Ordinal)
                 && source.Contains("HarmonyTranspiler", StringComparison.Ordinal)

@@ -94,7 +94,7 @@ namespace QudAutopilot
             "P1: Marker signal matrix",
             "P1: Footprint loaded-scope wording",
             "P1: Protected Storage retired",
-            "P1: Tidy zone/rest trigger",
+            "P1: Tidy rest trigger",
             "P1: Auto-dig vanilla fallback",
             "P1: Auto-dig contextual spike"
         };
@@ -235,7 +235,7 @@ namespace QudAutopilot
             builder.AppendLine("- Exact disassembly blueprints: " + AutopilotDisassemble.CountExactBlueprints(settings.Disassemble));
             builder.AppendLine("- Reactive reload: " + settings.Equipment.AutoReloadEmptyWeapons);
             builder.AppendLine("- Auto charge maintenance: " + settings.Equipment.AutoChargeMaintenance);
-            builder.AppendLine("- Zone/rest auto tidy: " + settings.Tidy.AutoTidyAfterZoneOrRest);
+            builder.AppendLine("- Rest auto tidy: " + settings.Tidy.AutoTidyAfterRest);
             builder.AppendLine("- Hide empty trade conversation option: " + settings.Trade.HideEmptyTradeConversationOption);
             builder.AppendLine("- Bulk vendor services: " + settings.Trade.BulkVendorServices);
             builder.AppendLine("- Confirm bulk vendor estimated price: " + settings.Trade.ConfirmBulkVendorServicesPrice);
@@ -289,7 +289,7 @@ namespace QudAutopilot
             wrote += AppendNextAction(builder, context.Footprint.Findings > 0, "Inspect footprint findings before save/uninstall testing.");
             if (wrote == 0)
             {
-                builder.AppendLine("- Current context has most matrix materials; run the relevant commands and record actual pass/fail with Test matrix helper or Docs/TestPlan.zh-CN.md template.");
+                builder.AppendLine("- Current context has most matrix materials; run the relevant commands and record actual pass/fail with Test matrix helper or Docs/Validation.zh-CN.md template.");
             }
         }
 
@@ -452,7 +452,7 @@ namespace QudAutopilot
             builder.AppendLine();
             builder.AppendLine("Generated: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
             builder.AppendLine("Source JSON: `" + AutopilotPaths.TestMatrixFile + "`");
-            builder.AppendLine("Scope: manual observations only. This report never edits `Docs/Milestones.zh-CN.md`.");
+            builder.AppendLine("Scope: manual observations only. This report never edits `Docs/Validation.zh-CN.md`.");
             builder.AppendLine("Rule: an unrecorded test is `not verified`; an old or legacy test ID does not satisfy the current permanent matrix.");
             builder.AppendLine();
 

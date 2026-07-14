@@ -72,6 +72,30 @@ namespace QudAutopilot
 
     internal static class AutopilotRuleLoader
     {
+        private static readonly object LoadedCacheGate = new object();
+        private static readonly Dictionary<string, LoadedCacheEntry> LoadedCache =
+            new Dictionary<string, LoadedCacheEntry>(StringComparer.OrdinalIgnoreCase);
+
+        private sealed class LoadedCacheEntry
+        {
+            public readonly AutopilotConfigKind Kind;
+            public readonly string Sha256;
+            public readonly string ProfileName;
+            public readonly AutopilotLoadedRuleFile Loaded;
+
+            public LoadedCacheEntry(
+                AutopilotConfigKind kind,
+                string sha256,
+                string profileName,
+                AutopilotLoadedRuleFile loaded)
+            {
+                Kind = kind;
+                Sha256 = sha256;
+                ProfileName = profileName;
+                Loaded = loaded;
+            }
+        }
+
         public static List<AutopilotItemRule> LoadRules(string path, string actionFilter)
         {
             return LoadRuleSetCompatibility(path, actionFilter, useDeny: false);
@@ -130,19 +154,94 @@ namespace QudAutopilot
                     return false;
                 }
 
+                string cachePath = snapshot.Path ?? path;
+                LoadedCacheEntry cached;
+                lock (LoadedCacheGate)
+                {
+                    if (LoadedCache.TryGetValue(cachePath, out cached)
+                        && cached.Kind == AutopilotConfigKind.Rule
+                        && string.Equals(cached.Sha256, snapshot.Sha256, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(cached.ProfileName, profileName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        loaded = cached.Loaded;
+                        return true;
+                    }
+                }
+
                 AutopilotRuleFile file = JsonConvert.DeserializeObject<AutopilotRuleFile>(snapshot.Content);
                 if (file == null)
                 {
                     error = "Validated rule file deserialized to null: " + path;
                     return false;
                 }
-                loaded = new AutopilotLoadedRuleFile(path, snapshot.Sha256, file, profileName);
+
+                AutopilotLoadedRuleFile parsed = new AutopilotLoadedRuleFile(
+                    cachePath,
+                    snapshot.Sha256,
+                    file,
+                    profileName);
+                lock (LoadedCacheGate)
+                {
+                    // Another caller may have published the same immutable generation while
+                    // this caller was deserializing. Reuse it rather than replacing it and
+                    // invalidating feature-local generation tokens unnecessarily.
+                    if (LoadedCache.TryGetValue(cachePath, out cached)
+                        && cached.Kind == AutopilotConfigKind.Rule
+                        && string.Equals(cached.Sha256, snapshot.Sha256, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(cached.ProfileName, profileName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        loaded = cached.Loaded;
+                        return true;
+                    }
+
+                    LoadedCache[cachePath] = new LoadedCacheEntry(
+                        AutopilotConfigKind.Rule,
+                        snapshot.Sha256,
+                        profileName,
+                        parsed);
+                    loaded = parsed;
+                }
                 return true;
             }
             catch (Exception exception)
             {
                 error = exception.Message;
                 return false;
+            }
+        }
+
+        internal static void InvalidateAll()
+        {
+            HashSet<string> paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            lock (LoadedCacheGate)
+            {
+                foreach (string path in LoadedCache.Keys)
+                {
+                    paths.Add(path);
+                }
+                LoadedCache.Clear();
+            }
+
+            // Explicit configuration reload must also bypass the repository's normal
+            // timestamp/length fast path. This catches externally replaced files whose
+            // metadata was deliberately preserved.
+            try
+            {
+                paths.Add(AutopilotPaths.AutogetRulesFile);
+                paths.Add(AutopilotPaths.DisassembleRulesFile);
+                paths.Add(AutopilotPaths.SellRulesFile);
+                paths.Add(AutopilotPaths.BuyRulesFile);
+                paths.Add(AutopilotPaths.UnloadRulesFile);
+                paths.Add(AutopilotPaths.ChargeRulesFile);
+            }
+            catch
+            {
+                // Cached absolute paths are still invalidated if no Local root is available.
+            }
+
+            foreach (string path in paths)
+            {
+                AutopilotConfigRepository.Invalidate(path);
             }
         }
 

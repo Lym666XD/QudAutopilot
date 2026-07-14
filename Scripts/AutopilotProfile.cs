@@ -17,6 +17,23 @@ namespace QudAutopilot
 
     internal static class AutopilotProfile
     {
+        private static readonly object ActiveCacheGate = new object();
+        private static ActiveProfileCacheEntry _activeCache;
+
+        private sealed class ActiveProfileCacheEntry
+        {
+            public readonly string Path;
+            public readonly string Sha256;
+            public readonly string ProfileName;
+
+            public ActiveProfileCacheEntry(string path, string sha256, string profileName)
+            {
+                Path = path;
+                Sha256 = sha256;
+                ProfileName = profileName;
+            }
+        }
+
         public static readonly string[] KnownProfiles =
         {
             "default",
@@ -30,23 +47,67 @@ namespace QudAutopilot
         {
             get
             {
-                AutopilotProfileState state = Load();
-                return state == null
-                    ? "<safe-paused: invalid profile>"
-                    : NormalizeProfileName(state.ProfileName);
+                string profileName;
+                string ignored;
+                return TryGetActiveName(out profileName, out ignored)
+                    ? profileName
+                    : "<safe-paused: invalid profile>";
             }
         }
 
         public static bool TryGetActiveName(out string profileName, out string error)
         {
-            AutopilotProfileState state = Load(out error);
-            if (state == null)
+            try
+            {
+                AutopilotConfigSnapshot snapshot;
+                AutopilotConfigReadStatus status = AutopilotConfigRepository.ReadSnapshot(
+                    AutopilotPaths.ProfileFile,
+                    AutopilotConfigKind.Profile,
+                    out snapshot,
+                    out error);
+                if (status != AutopilotConfigReadStatus.Valid)
+                {
+                    profileName = null;
+                    AutopilotLog.Warn("Rule profile safe-paused: " + error);
+                    return false;
+                }
+
+                string cachePath = snapshot.Path ?? AutopilotPaths.ProfileFile;
+                lock (ActiveCacheGate)
+                {
+                    if (_activeCache != null
+                        && string.Equals(_activeCache.Path, cachePath, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(_activeCache.Sha256, snapshot.Sha256, StringComparison.OrdinalIgnoreCase))
+                    {
+                        profileName = _activeCache.ProfileName;
+                        error = null;
+                        return true;
+                    }
+                }
+
+                AutopilotProfileState state = JsonConvert.DeserializeObject<AutopilotProfileState>(snapshot.Content);
+                if (state == null)
+                {
+                    profileName = null;
+                    error = "Validated profile deserialized to null.";
+                    return false;
+                }
+
+                profileName = NormalizeProfileName(state.ProfileName);
+                lock (ActiveCacheGate)
+                {
+                    _activeCache = new ActiveProfileCacheEntry(cachePath, snapshot.Sha256, profileName);
+                }
+                error = null;
+                return true;
+            }
+            catch (Exception exception)
             {
                 profileName = null;
+                error = exception.Message;
+                AutopilotLog.Warn("Rule profile safe-paused; default was not activated. " + exception.Message);
                 return false;
             }
-            profileName = NormalizeProfileName(state.ProfileName);
-            return true;
         }
 
         public static bool RuleAllowsActiveProfile(List<string> profiles)
@@ -181,7 +242,28 @@ namespace QudAutopilot
             {
                 throw new InvalidOperationException(error);
             }
+            InvalidateCache();
             AutopilotAutoget.InvalidateRuleSnapshot();
+        }
+
+        internal static void InvalidateCache(bool invalidateRepository = false)
+        {
+            lock (ActiveCacheGate)
+            {
+                _activeCache = null;
+            }
+
+            if (invalidateRepository)
+            {
+                try
+                {
+                    AutopilotConfigRepository.Invalidate(AutopilotPaths.ProfileFile);
+                }
+                catch
+                {
+                    // Cache invalidation must remain best-effort when no Local root exists yet.
+                }
+            }
         }
 
         private static string NormalizeProfileName(string profileName)

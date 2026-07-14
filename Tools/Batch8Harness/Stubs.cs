@@ -169,7 +169,7 @@ namespace QudAutopilot
 
     internal static class AutopilotOption
     {
-        public static bool IsAutoTidyAfterZoneOrRest;
+        public static bool IsAutoTidyAfterRest;
     }
 
     internal static class AutopilotTidyPack

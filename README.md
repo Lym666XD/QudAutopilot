@@ -4,77 +4,60 @@ Local Caves of Qud automation and quality-of-life mod. Current version: `0.1.0`.
 
 ## Current status
 
-`main` is the game-test branch. Commit `5192084` has completed a real 66-script load:
+- Committed baseline: `main` / `b5c1cdf`.
+- The disassembly simplification and 18-liquid policy passed 66-script warnings-as-errors compilation and **645/645** automated checks. They have not yet received a post-build gameplay matrix.
+- The current uncommitted working tree adds a three-button, rest-only Tidy menu; Auto Charge rule/profile caches; and a read-only shortcut to the vanilla faction reputation screen.
+- Those working-tree changes have not been compiled or loaded by the game. The 2026-07-14 logs came from an older DLL and are historical evidence only.
 
-- only `Scripts` and `XML` entered the game loader;
-- compilation and Harmony application succeeded;
-- the new value-parameter autoget item-event hook executed in game;
-- the session continued for about 21 minutes after that hook, saved successfully, and produced no old `CheckForAdjacent_Patch`, `GetTypeInfoCount`, `PlatformNotSupportedException`, `RunSegment`, `MODERROR`, or Qud Autopilot warning/error signature.
-
-This verifies the loader and runtime hotfix smoke. It does **not** replace the still-open gameplay matrices for autoexplore, disassembly, trade, inventory transactions, other-mod coexistence, or physical uninstall.
+`implemented`, `smoke pass`, and `verified` are deliberately different states. See `Docs/Validation.zh-CN.md` for the current split, active matrices, and evidence.
 
 ## What it does
 
-- Rule-driven autoget, Nearby/Zone Pickup, buying, and selling. Disassembly uses a deliberately smaller policy: the original `Automatically disassemble scrap` switch handles standard Scrap that passes hard protection, while other items also require an exact blueprint allowlist entry.
-- Trade UI helpers select candidates but never confirm the offer; optional empty-trade filtering and modern TradeScreen vendor repair/recharge remain default-off.
-- Reload, auto/manual cell replacement, and rule-filtered ammo/cell unload.
-- Tidy Pack with manual Run plus one default-off zone/rest toggle. Liquid consolidation accepts only 18 classified ordinary vanilla pure liquids, delegates each transfer to one vanilla `MixWith`, and skips dangerous, special, mixed, unknown, mod-provided, and same-ID replacement liquids. Safe Stack is a separate vanilla `CheckStack` step.
-- Local blueprint/XML panel with a default-off unidentified-item spoiler toggle.
-- Importance markers, optional vanilla journal notes, and location notes.
-- Mass Psychometry confirmation only when the player activates Psychometry from the vanilla ability list; an item's Psychometry action remains the original single-item action.
-- Exact Watervine and blocked-path message filters, separate from external-log deduplication.
-- Autoexplore preparation, stop reasons, and distant-hostile handling.
-- Manual-bump Auto-dig: first bump uses vanilla `AutoEquip`; the next bump uses the complete vanilla Digging/Drill/Combat chain.
+- Rule-driven autoget, Nearby/Zone Pickup, buying, and selling.
+- Standard Scrap follows the vanilla automatic-disassembly switch and trigger chain. Other items require an exact runtime Blueprint selected from eligible direct-inventory objects.
+- Trade helpers select candidates but never confirm the offer; optional empty-trade filtering and vendor repair/recharge are default-off.
+- Reactive/manual reload, cell replacement, and rule-filtered ammo/cell unload.
+- Tidy Pack consolidates 18 classified ordinary vanilla pure liquids and then delegates same-item stacking to vanilla. Its menu contains only `Auto tidy after rest`, `Run tidy pack`, and `Back`; zone changes do not trigger Tidy.
+- A read-only shortcut opens the vanilla faction reputation page, including while the Qud Autopilot master switch is off.
+- Local blueprint/XML information, importance markers, optional vanilla journal notes, Mass Psychometry confirmation, message filters, autoexplore assistance, and two-bump vanilla Auto-dig.
 
-## Save and uninstall rule
+## Safety and save boundary
 
-Default modules must not add Qud Autopilot custom objects, parts, effects, abilities, game systems, or blueprints to saved games.
-
-Preferred state:
-
-- runtime Harmony/event patches;
-- mutable JSON and logs under `DataManager.LocalPath("QudAutopilot")`;
-- external per-save state keyed by the vanilla `GameID`;
-- only explicit vanilla persistence, such as journal notes, learned recipes, equipment changes, or inventory transactions.
-
-The loaded-scope footprint audit is diagnostic only. Physical-disable/remove/reinstall saves remain the release proof.
+- Default modules do not add Qud Autopilot objects, parts, effects, abilities, systems, or blueprints to saves.
+- Mutable JSON, logs, migration backups, and per-GameID indexes live under `DataManager.LocalPath("QudAutopilot")`.
+- Object transactions perform eligibility checks, submit one vanilla action, observe the minimum final state, and stop on the first failure. They do not invent stronger rollback than vanilla provides.
+- Unknown configuration, liquid, API shape, or Harmony target results in no automation rather than guessed execution.
+- A loaded-scope footprint scan is diagnostic only; physical disable/remove/reinstall saves remain the release proof.
 
 ## Keybinds
 
 Bind `QudAutopilot_OpenMenu`. `QudAutopilot_RunSell` is an optional Trade UI shortcut. Most actions are available from the main menu.
 
-## Active test priorities
+## Current gates
 
-1. Autoexplore: ordinary, adjacent, `AutogetOnly/GetAdjacentAction`, zone transitions, vanilla/other-mod veto, and a 100-turn error-free run.
-2. Disassembly: original auto-scrap toggle, standard Scrap, exact-blueprint allowlist, hard-protection, one-shot legacy exact-rule migration, energy/veto/stale-object behavior, and coexistence.
-3. Trade: buy/sell selection, Zone Trade, price/reserve-water behavior, vendor services, UI refresh, stale objects, and Workshop coexistence.
-4. Remaining inventory, Tidy, Wiki/Psychometry, marker/message, Auto-dig, and physical-uninstall matrices.
+1. Compile and load the current working tree after a full game restart.
+2. Smoke the three-button rest-only Tidy menu, faction shortcut, and Auto Charge cache behavior.
+3. Reproduce the Unload edge involving a cell-bearing item that becomes invalid after vanilla removal/stacking; verify modern inventory drag/refresh behavior.
+4. Complete the retained Autoexplore, disassembly, trade, inventory-transaction, coexistence, and physical-uninstall matrices.
 
-The loader/Harmony/Commands XML hotfix smoke is complete and is no longer an open gameplay task.
+## Later candidates
 
-## Future work
+- A read-only `Explain this item` view showing the matching pickup/buy/sell/disassembly/unload rule and final skip reason.
+- Further Auto Charge scan optimization only if fresh post-cache logs still show measurable cost.
+- Single-line Tidy reports when a manual/rest run changes nothing.
 
-- Remove the per-turn charge-rule materialization/log hot-path noise observed in the real session.
-- Keep appearance customization in the separate QudTweaker roadmap.
-- Keep the low-interruption/hostility-adjustment concept as a separate future mod, not a Qud Autopilot feature.
+Not planned: high-value-cell protection, automatic combat, ammo recovery, mixed-liquid merging, automatic trade confirmation, network Wiki dependency, default journal writes, or global faction/hostility changes. Appearance remains a separate QudTweaker concern.
 
 ## Documentation
 
-- `Docs/UserGuide.zh-CN.md` — player behavior and options.
-- `Docs/RulesAndPipelines.zh-CN.md` — current rule and transaction semantics.
-- `Docs/TestPlan.zh-CN.md` — active manual regression matrix.
-- `Docs/Milestones.zh-CN.md` — current state and release gates.
-- `Docs/DevelopmentGoals.zh-CN.md` — product direction.
-- `Docs/FutureWork.zh-CN.md` — documented research directions, not implementation authorization.
-- `Docs/ValidationResults.zh-CN.md` — the single evidence archive.
-- `Docs/ValidationBaseline.zh-CN.md` — immutable audit starting point.
-- `Docs/SafetyRefactorPlan.zh-CN.md` and `Docs/MaintainabilityAudit.zh-CN.md` — condensed historical decisions and rollback boundaries.
-- `Docs/WorkshopModSurvey.zh-CN.md` — relevant Workshop comparison.
+- `Docs/UserGuide.zh-CN.md` — player-facing behavior and settings.
+- `Docs/RulesAndPipelines.zh-CN.md` — current rules, safety boundaries, and transaction semantics.
+- `Docs/Validation.zh-CN.md` — current state, roadmap, active matrices, and build/runtime evidence.
 - `Docs/Uninstall.zh-CN.md` — save footprint and removal procedure.
-- `Docs/UpstreamEnergyCellReplacementBugReport.md` — upstream vanilla Replace Cell partial-failure report.
+- `Docs/UpstreamEnergyCellReplacementBugReport.md` — standalone upstream vanilla Replace Cell report.
+
+Historical plans, audits, baselines, and Workshop surveys were merged into the files above; git history remains their archive.
 
 ## Repository hygiene
 
-The manifest loads only `Scripts` and `XML`. `Tools`, documentation, build products, and harness source must never enter the game compiler.
-
-Tracked release assets are source scripts, XML, immutable rule templates, the configuration-location pointer, and documentation. `Logs/`, active `Config/state/`, retired `combat.json`, `bin/`, `obj/`, `ModAssemblies/`, DLLs, and PDBs are not publishable runtime assets.
+The manifest loads only `Scripts` and `XML`. Tools, documentation, build products, active Local state, DLLs, and PDBs are not publishable runtime assets.

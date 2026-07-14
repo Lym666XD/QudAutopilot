@@ -1,6 +1,6 @@
 # Rules 与处理流水线
 
-更新日期：2026-07-13
+更新日期：2026-07-14
 
 本文档说明自动拾取、拆解、购买、出售当前怎么判定。规则和状态都写在 mod 外部文件，不向游戏对象添加 Qud Autopilot 自定义持久状态。
 
@@ -20,7 +20,7 @@
 | `Local/QudAutopilot/state/<GameID>/important_targets.json` | 仅属于该原版存档 ID 的外部索引。 |
 | `Local/QudAutopilot/validation/test_matrix.json` | 当前永久测试矩阵的人工记录。 |
 
-这里的 `Local` 由游戏运行时的 `DataManager.LocalPath("QudAutopilot")` 解析，不是 mod 安装目录。`Config/rules` 只保留随包发布的只读模板：物品 action 文件没有启用的个人规则，`liquids.json` 保留文档化的保守手动默认值；`Config/README.zh-CN.md` 指向实际位置。
+这里的 `Local` 由游戏运行时的 `DataManager.LocalPath("QudAutopilot")` 解析，不是 Mod 安装目录。`Config/rules` 只保留随包发布的只读模板：物品 action 文件没有启用的个人规则，`liquids.json` 保留文档化的保守手动默认值；`../Config/README.zh-CN.md` 指向实际位置。
 
 运行时配置先经过严格 schema：重复/未知字段、错误类型、越界值、重复 rule ID、未知 action、空 action 或无有效约束都会使整份相关配置 fail closed。一次 preview/run 捕获同一个 immutable snapshot；同一 request 的 settings 与追加的简化 rules 来自同一发布代，不在途中拼接两个版本。菜单编辑只修改深拷贝，写入前继续验证来源 SHA；稳定有效/无效 generation 都会缓存，显式 reload 可强制重新读取同大小、同 mtime 的外部编辑。坏主文件不会自动用 LKG 或宽松默认值继续执行。LKG 只用于诊断和玩家明确恢复；primary 成功但 LKG 刷新失败时，返回值仍如实表示 primary 已提交并记录 warning。
 
@@ -103,6 +103,12 @@
 
 规则只回答“是否想处理”。真正执行前还会经过安全层：
 
+- 默认不向存档添加 Qud Autopilot object、part、effect、ability、quest、game/player system 或 blueprint；不以临时 `AddPart`/`RequirePart`、pathability、faction reputation 或 NPC feeling 修改模拟自动化。
+- 游戏对象事务遵循“必要资格检查 → 一次原版 action/API → 最小最终状态观察 → 首错停批 → 准确 partial 报告”。不重复提交，不直接写 Count、socket、liquid composition、energy 或 holder 来伪造强回滚。
+- 配置文件使用更严格的单文件原子写、精确 backup、来源 SHA 与冲突保护；它和允许保留 vanilla partial 的对象事务不是同一边界。
+- 有效 Local target 权威；无效 Local 原字节保留并只暂停自身。迁移逐文件幂等，一个文件失败不封锁其他模块，completion marker 只作诊断。
+- 未知配置、液体、API 形状和 Harmony target 都以无自动化结束，不猜测放行。Loaded-scope footprint scan 不能替代物理移除存档矩阵。
+
 - 同一个同步顶层 request 显式捕获一份 `SafetyContext`，固定 actor、功能 gate、settings generation、安全模式和 hostile 观察；安全模式最多扫描一次 hostile。
 - 对象有效性、holder、topology、当前阈值和原版 action 必需条件仍会在逐项提交前重新验证；OngoingAction 每个真实 `Continue()`/turn 建立新 request，不跨回合沿用旧 hostile 结论。
 
@@ -134,7 +140,7 @@
 | Unload | 玩家直接背包和规则明确允许的装备 | `unload` | 固定候选快照后逐项执行；ammo 走原版 inventory action，cell 走原版 `AttemptRemoveCell` 子事务。普通 stale 跳过，首错停批。 |
 | 液体整理 | 玩家直接背包和装备 | 固定 18-ID policy + `liquids.json` exclude/reserve | 只为已分类普通原版纯液体建立 transfer；每笔一次原版 `MixWith`，失败报告 possible-partial 并首错停批，无字段回滚或进程锁。 |
 | Safe Stack | 玩家直接背包 | 无 | 每个重新验证的 source 最多一次原版 `CheckStack`；逐次核对总单位和 stack reduction。 |
-| Tidy Pack | 玩家直接背包和装备 | liquids + safe stack | 手动入口始终可用；默认关闭的单一 toggle 可由真实 playable ZoneID 变化或有效 `r`/`r+`/`z` 休息排队。下一 PlayerTurn 单次消费后，先执行固定 known-safe liquid 事务，再独立运行排除所有液体对象的原版 restacking。 |
+| Tidy Pack | 玩家直接背包和装备 | liquids + safe stack | 子菜单只有 rest-only toggle、Run 和 Back。手动入口始终可用；有效 `r`/`r+`/`z` 休息可在下一空闲 PlayerTurn 排队一次。Zone change 和 pickup 不触发。先执行 known-safe liquid，再独立运行排除液体对象的原版 restacking。 |
 | 手动 bump Auto-dig | 相邻目标格 + 玩家直接背包 | settings `autoDigging` + 原版 `Dig on move` | 第一次符合条件的玩家手动 bump 只调用原版 `AutoEquip` 并截断 Move；下一次 bump 原样进入 vanilla `GameObject.Move`/Combat/Drill 链。不自动换回。 |
 | Local Wiki / Structured Preview | 当前 action target、picker target 或 preview target | 总开关 + 默认关闭的未鉴定 spoiler toggle | action creation、handler 和 final renderer 三层重验；未鉴定 root 和 nested object 脱敏，显式授权时标记 `[SPOILER]`。 |
 | Mass Psychometry | 玩家可见的直接背包 | actor-specific 原版 action + epistemic/Sifrah/复杂度/exact recipe 语义 | 只从原版 ability list 的 ability command 进入；物品 action 保持原版单件。批量路径为预飞 N→首次确认→恰一次原版 Activate→重新规划→集合变化才二次确认→逐项重验并提交原版 recipe state。 |
@@ -171,7 +177,7 @@
 - 稀有液体从 D-08 的代码候选域完全排除：只做排除判定，不进入可服务对象、可充能部件枚举、估价、收费或转换。批量服务不复用可由配置扩大的液体列表，也不会以未知液体作“最佳努力”处理。
 - Preview 固定候选数和估算总价；若 `confirmBulkVendorServicesPrice=true`，执行前进行一次总价确认。维修 preview/execution 直接调用原版 `IsRepairableBy` 并接受其 vanilla repair-cost cache。Run 对每项重验当前商人、持有关系、能力、对象状态和原版价格，然后沿用原版相同的支付、堆叠、充能和维修事件链顺序提交。它不承诺整批回滚：余额不足在下一项付款前停，异常首错停批，并报告 completed/skipped/failed、实际费用和 possible-partial 状态。
 - Workshop `3424547553` 的同类批量服务启用时，D-08 UI 入口让步，避免重复按钮和双重执行。D-07/D-08 都只写运行时 UI/判定和原版交易结果，不向存档挂 Qud Autopilot 自定义对象。
-- 交易对话、价格、余额不足、异常、嵌套容器、UI refresh 与 Workshop 共存矩阵见 TestPlan；当前不得因静态实现完成而删减。
+- 交易对话、价格、余额不足、异常、嵌套容器、UI refresh 与 Workshop 共存矩阵见 `Validation.zh-CN.md`；当前不得因静态实现完成而删减。
 
 ### 液体/Tidy Pack
 
@@ -181,14 +187,13 @@
 - 调用方不预先 `Split`；每笔只调用一次原版 `LiquidVolume.MixWith(... Amount, UseTempSplit:false)`。source 只允许普通原版液体容器；target 允许普通容器或松脱的原版 liquid-fueled cell。cell 永不作 source；socketed cell 执行跳过，旧 `includeSocketedCells=true` 最多让它进入 preview。带自定义/功能性 liquid handler 的对象不执行。
 - 每笔在原版 collection veto 后重验必要 live state，并核验 volume/composition 结果。false、异常、veto、state drift 或后置不符时停止整个 liquid 批次、报告 `possible-partial` 并保留原版状态；不恢复字段、不手写逆事务、不锁死后续运行。
 - Safe Stack 排除 data disk、未识别 artifact、液体容器、普通容器、有 cell 的物品；它不直接改 Count，只调用原版 `CheckStack`。本体 `CheckStack` 自身仍可能 partial/non-conserving，mod 只检测后停批并报告，不手写回滚。因为液体对象已硬排除，liquid step blocked 后本次 Tidy 仍可独立运行 Safe Stack。
-- 旧拾取后自动触发已退役；pickup finalization 不再引用 Tidy，`AutoTidyAfterPickup` 运行时符号已删除。v1 raw `autoTidyAfterPickup` 只作严格 schema/迁移输入，旧 true 明确迁移为新 toggle false。
-- 手动 `Run Tidy Pack once` 不读自动 toggle。自动调度只读一个默认关闭的 settings v3 `AutoTidyAfterZoneOrRest`，在事件入队、rest 会话起止、toggle-off 清理、PlayerTurn 消费和 Tidy request snapshot 复查。关闭期间发生的事件不能在重新开启后重放。
-- Zone 信号来自 `ZoneManager.SetActiveZone(Zone)` 的前/后 Zone，只比较 playable `ZoneID`。第一个 live player turn 之前只建立基线；同 ID object rebuild/re-activation 不触发，world map 不是 playable trigger，但 world map 回到与上一 local ID 不同的 zone 可入队。Zone postfix 只写进程内 pending，不在换区栈中修改 inventory。
-- Rest 会话仅识别 exact AutoAct setting `r`、`r+`、`z`；玩家必须在会话内完成至少一次 `GameObject.PassTurn`。正常结束或此后手动取消都会入队；非玩家 PassTurn、会话前 PassTurn、普通 Wait/Wait N/Make Camp 都不算。全局 PassTurn postfix 先在 lock 外排除 NPC 和非 rest 流量。
-- `AutoAct.CheckHostileInterrupt`、两个明确 threat/hostile `AutoAct.Interrupt` overload，以及休息中玩家成功 `ProcessTakeDamage` 且 `Damage.Amount > 0`，会删除 rest reason。零伤害、失败的伤害事务、他人受伤与普通/手动 Interrupt 不误删。若同时有独立 zone reason，威胁只移除 rest reason。
-- Zone/rest reason 在进程内合并；下一 `XRLCore.PlayerTurn` 在任何可失败自动化调用前清除 pending，最多尝试一次。只在 playable 且 `AutoAct.Setting` 为空时提交；如果该消费边界 AutoAct 忙，当次直接跳过。非 playable 上下文、busy AutoAct、settings/safety gate、异常或无实际变化都不会进入之后回合重试。静态状态绑定 live `XRLGame` 引用 + vanilla GameID，任一变化都整体重置；不写存档或外部 cooldown/state 文件。
+- Tidy 子菜单固定为 `Auto tidy after rest`、`Run tidy pack`、`Back`。手动 Run 不读自动 toggle。
+- 自动调度仅识别 exact AutoAct setting `r`、`r+`、`z`；玩家必须在同一休息会话内完成至少一次 `GameObject.PassTurn`。正常结束或此后手动取消可入队；普通 Wait、Wait N、Make Camp、zone change 和 pickup 都不算。
+- `AutoAct.CheckHostileInterrupt`、明确的 threat/hostile interrupt，以及休息中玩家成功承受正数伤害会取消本次 reason。零伤害、他人受伤和普通手动取消不误删，也不会在战斗后补跑。
+- 下一 `XRLCore.PlayerTurn` 在自动化调用前清除 pending，最多尝试一次；只在 playable 且 AutoAct 空闲时提交。toggle off、非 playable、busy、settings/safety gate、异常或无变化都不会延迟重放。状态绑定 live `XRLGame` + vanilla GameID，只存在进程内。
+- JSON key `AutoTidyAfterZoneOrRest` 仅为已有 v2/v3 Local 兼容保留，当前 getter/setter 和运行时语义是 rest-only。更早的 `autoTidyAfterPickup` 只作迁移输入，不能开启自动 Tidy。
 
-这套 18-ID policy 已实现，但还没有重启后的游戏内行为证据；静态验证不替代 TestPlan 中逐液体、负例、容器与卸载矩阵。
+18-ID policy 已通过静态验证；三按钮/rest-only 候选尚未编译或实机。活跃矩阵与证据统一见 `Validation.zh-CN.md`。
 
 ### 手动 bump Auto-dig
 
@@ -208,6 +213,13 @@
 - Structured Preview 使用同一政策：关闭 spoiler 时使用未鉴定名与脱敏理由，不将 blueprint、bits、parts、XML 写入列表、搜索文本、详情、报告或外部日志。已鉴定 root 中的 ammo、cell、equipped/implantee/reflected `GameObject` 各自检查 `Understood()`，不继承 root 的披露权限。
 - Spoiler toggle 开启时，允许上述未鉴定信息，但 action title、panel title/body、Structured Preview 行/详情/报告及 nested object 都必须明确传播 `[SPOILER]`。
 - 这一边界只约束 Qud Autopilot 自己的本地面板和 preview；其他 mod 独立注册的网络 Wiki/action 不会自动经过该 gate。
+
+### 原版派系声望页
+
+- `View all faction reputations` 不枚举、缓存或重写 faction 数据，只把当前玩家交给原版 `Screens.ShowPopup("Factions", actor)`。
+- 可见性、最终声望、关系文字、排序、搜索和 modern/classic 呈现均由原版页面负责；Qud Autopilot 不披露 `Visible=false` 的内部派系。
+- 入口只读，不修改 reputation、journal、save 或 Local state，因此不经过 Master switch 的 gameplay gate；仍要求有效玩家和 active game，并保留外层异常边界。
+- 当前候选尚未实机确认页面关闭后菜单返回/压栈行为。
 
 ### Mass Psychometry
 
@@ -234,17 +246,30 @@
 - 旧 display-path 自动写 note 保持不可达；正式 note 只允许默认关闭 toggle 开启后的独立 observation 路径，并保留 preview/index/cleanup。
 - Liquid 不再维护进程内恢复锁；正常 known-safe 路径可执行，失败只停止当前批次并报告。Auto-dig 的 contextual attack 优化仍保持暂停；自动拆解已回归原版 Took/Autoexplore 链，不再有 Qud Autopilot pickup 后批量实现。Auto-dig 的原版 auto-equip/下一次 bump 回退已实现，不属于 `safe-paused`。
 
-> 维护性说明：`9e65136` 的 liquid snapshot/rollback/process-lock 已由 Batch 4B-2 前向替换为原版风险等价的单次 `MixWith` + `possible-partial` + 首错停批；Safe Stack 独立报告。详见 `Docs/MaintainabilityAudit.zh-CN.md`。
+Liquid snapshot/rollback/process-lock 已由单次原版 `MixWith` + `possible-partial` + 首错停批替代；Safe Stack 独立报告。该边界不应恢复。
+
 - enabled 规则必须有唯一非空 ID、精确已知 action 和至少一个有效 item match constraint，否则整份规则配置 fail closed 并记录文件/规则位置。
 
 ### Charge / Unload 原版边界
 
 - Charge 在 action 前重验 understood、important、损坏/锈蚀/EMP、危险 cell、上下文、规则、兼容性和 `CanBeSlottedEvent`。不额外拆 stack、移动 cell 或收费；原版 false、异常或最终 socket 不符时不重试。
+- Charge 的 materialized rule snapshot 按 path、schema kind、content SHA、profile 和 settings generation 缓存，空规则同样缓存；规则/profile/settings/显式 reload 会失效。缓存只减少重复解析、物化、分配和日志，不能改变选择顺序、动作数、能量、veto 或 partial。
 - 原版 Replace Cell 可能在新 cell 安装失败时已经拆下旧 cell；Qud Autopilot 不尝试手写逆事务。详细上游报告见 `UpstreamEnergyCellReplacementBugReport.md`。
 - Ammo unload 使用完整 `InventoryActionEvent.Check(..., "UnloadMagazineAmmo")`。
 - Cell unload 的无 UI API 只有原版 `EnergyCellSocket.AttemptRemoveCell` 子事务。它保留 `BeforeRemoveCell`、`CommandTakeObject`、原版能量和 cell stack 链，但不发送 Replace Cell 外层的 `BeforeReplaceCell`、`CellChangedEvent`、`AfterInventoryActionEvent`/owner-after 事件。依赖这些外层事件的 mod 需要纳入兼容测试。
 - 手动 Unload 一次遍历规划快照；候选在 action 前重新验证。普通 stale 只跳过，原版 false/异常或 action 后 loader/socket 未清空会停止后续候选。此前完成的原版结果不回滚，报告标明可能半提交。
+- 原版 cell removal 允许空壳随后与同类对象合堆，使原 candidate 进入 graveyard。当前实现会因无法观察原容器而保守停止；不得简单把“原版 true + container invalid”视为成功，也不得未经实机确认关闭原版 CheckStack。复现矩阵见 `Validation.zh-CN.md`。
+
+## 兼容性摘要
+
+| Mod / ID | 当前边界 |
+|---|---|
+| Sundries | Mass Psychometry 启用时避免双 command，关闭时让步；拆解 postfix 可继续收窄。 |
+| Auto Disassemble Rifles `1440350071` | 其 runtime Scrap XML 可进入标准 Scrap；关闭后恢复 exact Blueprint 要求。 |
+| `3395418832` / `3424547553` | 对应交易入口/批量服务存在时让步，避免重复 UI 和双执行。 |
+| `3395456880` | 其全局 `Terse` 可能先隐藏 pass-by；验证本 Mod filter 时关闭对应选项。 |
+| Auto Digging Tool `3602041641` | 它修改 player part/pathability；单独、共存和卸载必须分开验证。 |
 
 ## 测试入口
 
-全 blueprint 实例化模拟已撤下。测试使用当前格、相邻格、当前 zone 和当前 Trade UI 的真实对象，先 preview 再 run。活跃矩阵见 `TestPlan.zh-CN.md`；证据见 `ValidationResults.zh-CN.md`。
+全 Blueprint 实例化模拟已撤下。测试使用当前格、相邻格、当前 zone 和当前 Trade UI 的真实对象，先 preview 再 run。状态、活跃矩阵和证据统一见 `Validation.zh-CN.md`。

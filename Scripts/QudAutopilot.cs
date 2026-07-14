@@ -186,7 +186,7 @@ namespace QudAutopilot
         public static int AutoexploreIgnoreDistantHostileRange => AutopilotAutomationSettings.Current.Explore.AutoexploreIgnoreDistantHostileRange;
         public static bool IsAutoChargeMaintenance => IsEnabled && AutopilotAutomationSettings.Current.Equipment.AutoChargeMaintenance;
         public static bool IsReactiveCellReplacement => IsEnabled && AutopilotAutomationSettings.Current.Equipment.ReactiveCellReplacement;
-        public static bool IsAutoTidyAfterZoneOrRest => IsEnabled && AutopilotAutomationSettings.Current.Tidy.AutoTidyAfterZoneOrRest;
+        public static bool IsAutoTidyAfterRest => IsEnabled && AutopilotAutomationSettings.Current.Tidy.AutoTidyAfterRest;
 
         private static int GetIntOption(string id, int defaultValue)
         {
@@ -787,25 +787,17 @@ namespace QudAutopilot
                     Intro: "Consolidates 18 known-safe ordinary vanilla pure liquids without mixing IDs. Dangerous, rare/special, mixed, unknown, and mod-provided liquids are ignored before planning. Compatible loose liquid cells are target-only; socketed cells are never changed. Full Tidy Pack then runs vanilla same-item restacking.",
                     Options: new string[]
                     {
-                        CheckBox(settings.AutoTidyAfterZoneOrRest) + "Auto tidy after zone change or rest",
-                        "Preview safe pure-liquid consolidation",
-                        "Run safe pure-liquid consolidation once",
-                        "Run full tidy pack once",
+                        CheckBox(settings.AutoTidyAfterRest) + "Auto tidy after rest",
+                        "Run tidy pack",
                         "Back"
                     });
 
                 switch (choice)
                 {
                     case 0:
-                        AutopilotAutomationSettings.ToggleAutoTidyAfterZoneOrRest();
+                        AutopilotAutomationSettings.ToggleAutoTidyAfterRest();
                         continue;
                     case 1:
-                        RunFeatureAction(actor, AutopilotOption.IsLiquidsModule, "liquids", PreviewLiquids);
-                        continue;
-                    case 2:
-                        RunFeatureAction(actor, AutopilotOption.IsLiquidsModule, "liquids", RunLiquids);
-                        continue;
-                    case 3:
                         RunFeatureAction(actor, true, "tidy pack", AutopilotTidyPack.RunManual);
                         continue;
                     default:
@@ -821,7 +813,7 @@ namespace QudAutopilot
                 AutopilotInfoAutomationSettings settings = AutopilotAutomationSettings.Current.Info;
                 int choice = Popup.PickOption(
                     Title: "Qud Autopilot: Info / Wiki / Importance Markers",
-                    Intro: "Read-only local wiki tools and runtime display markers. These do not rename objects or add parts.",
+                    Intro: "Read-only local wiki tools, the vanilla faction reputation browser, and runtime display markers. These do not rename objects or add parts.",
                     Options: new string[]
                     {
                         CheckBox(settings.LocalWikiItemAction) + "Local wiki/XML access and item action",
@@ -831,6 +823,7 @@ namespace QudAutopilot
                         CheckBox(settings.LowCellImportanceMarkers) + "Low cell marker",
                         CheckBox(settings.ImportantTargetMarkers) + "Important NPC marker",
                         CheckBox(settings.CookingIngredientHints) + "Cooking ingredient hints",
+                        "View all faction reputations",
                         "Blueprint / local XML panel",
                         "Structured preview browser",
                         "Dump inventory facts",
@@ -862,21 +855,36 @@ namespace QudAutopilot
                         AutopilotAutomationSettings.ToggleCookingIngredientHints();
                         continue;
                     case 7:
-                        RunFeatureAction(actor, AutopilotOption.IsLocalXmlItemAction, "local wiki/XML", ShowBlueprintPanel);
+                        ShowFactionReputations(actor);
                         continue;
                     case 8:
-                        RunFeatureAction(actor, AutopilotOption.IsStructuredPreviewModule, "structured preview", BrowseStructuredPreview);
+                        RunFeatureAction(actor, AutopilotOption.IsLocalXmlItemAction, "local wiki/XML", ShowBlueprintPanel);
                         continue;
                     case 9:
-                        DumpInventoryFacts(actor);
+                        RunFeatureAction(actor, AutopilotOption.IsStructuredPreviewModule, "structured preview", BrowseStructuredPreview);
                         continue;
                     case 10:
+                        DumpInventoryFacts(actor);
+                        continue;
+                    case 11:
                         ManageImportantTargets(actor);
                         continue;
                     default:
                         return;
                 }
             }
+        }
+
+        private static void ShowFactionReputations(GameObject actor)
+        {
+            if (!GameObject.Validate(actor) || The.Game == null || The.Game.PlayerReputation == null)
+            {
+                MessageQueue.AddPlayerMessage("Faction reputations are unavailable without an active player game.");
+                return;
+            }
+
+            AutopilotLog.Info("Opening the vanilla faction reputation screen.");
+            Screens.ShowPopup("Factions", actor);
         }
 
         private static void ShowExploreMenu(GameObject actor)
@@ -1089,6 +1097,10 @@ namespace QudAutopilot
         private static void InvalidateConfigurationReadCaches()
         {
             AutopilotConfigMigration.InvalidateReadinessCache();
+            AutopilotRuleLoader.InvalidateAll();
+            AutopilotProfile.InvalidateCache(invalidateRepository: true);
+            AutopilotCharge.InvalidateRuleSnapshot();
+            AutopilotAutoget.InvalidateRuleSnapshot();
         }
 
         private static void SelectProfile(GameObject actor)

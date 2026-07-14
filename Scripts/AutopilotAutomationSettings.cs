@@ -86,7 +86,16 @@ namespace QudAutopilot
 
     internal sealed class AutopilotTidyAutomationSettings
     {
+        // Legacy v2/v3 JSON key retained for existing Local configurations.
+        // The runtime behavior is rest-only; zone changes are not observed.
         public bool AutoTidyAfterZoneOrRest { get; set; } = false;
+
+        [JsonIgnore]
+        public bool AutoTidyAfterRest
+        {
+            get { return AutoTidyAfterZoneOrRest; }
+            set { AutoTidyAfterZoneOrRest = value; }
+        }
     }
 
     internal sealed class AutopilotInfoAutomationSettings
@@ -275,7 +284,7 @@ namespace QudAutopilot
                 + ", mass psychometry prompt=" + settings.Equipment.MassPsychometryPrompt
                 + ", low charge threshold=" + settings.Equipment.ChargeLowThreshold + "%"
                 + ", minimum replacement gain=" + settings.Equipment.ChargeMinGain + "%"
-                + "\nTidy pack: auto after zone/rest=" + settings.Tidy.AutoTidyAfterZoneOrRest
+                + "\nTidy pack: auto after rest=" + settings.Tidy.AutoTidyAfterRest
                 + "\nInfo/wiki: local wiki action=" + settings.Info.LocalWikiItemAction
                 + ", unidentified wiki spoiler=" + settings.Info.LocalWikiAllowUnidentified
                 + ", book markers=" + settings.Info.BookImportanceMarkers
@@ -579,11 +588,11 @@ namespace QudAutopilot
             Save(settings);
         }
 
-        public static void ToggleAutoTidyAfterZoneOrRest()
+        public static void ToggleAutoTidyAfterRest()
         {
             AutopilotAutomationSettingsFile settings = CreateEditableCopy();
-            bool enabled = !settings.Tidy.AutoTidyAfterZoneOrRest;
-            settings.Tidy.AutoTidyAfterZoneOrRest = enabled;
+            bool enabled = !settings.Tidy.AutoTidyAfterRest;
+            settings.Tidy.AutoTidyAfterRest = enabled;
             if (Save(settings))
             {
                 AutopilotTidyScheduler.OnAutoToggleChanged(enabled);
@@ -850,7 +859,7 @@ namespace QudAutopilot
                     {
                         AutopilotAutomationSettingsSchemaMigration.PrepareV3Upgrade(snapshot, sourceVersion);
                         // Product decisions are deliberately conservative: the removed pickup tidy
-                        // flag never enables the new zone/rest trigger, and retired protected
+                        // flag never enables the rest trigger, and retired protected
                         // storage fields are not represented in v3. New trade features are opt-in.
                         settings.Version = 3;
                         if (sourceVersion == 1)
@@ -1056,7 +1065,7 @@ namespace QudAutopilot
             settings.Equipment.AutoChargeMaintenance = false;
             settings.Equipment.ReactiveCellReplacement = false;
             settings.Equipment.MassPsychometryPrompt = false;
-            settings.Tidy.AutoTidyAfterZoneOrRest = false;
+            settings.Tidy.AutoTidyAfterRest = false;
             settings.Info.LocalWikiItemAction = false;
             settings.Info.LocalWikiAllowUnidentified = false;
             settings.Info.BookImportanceMarkers = false;

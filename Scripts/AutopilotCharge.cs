@@ -153,11 +153,38 @@ namespace QudAutopilot
     internal static class AutopilotCharge
     {
         internal const string ExecutionRiskModel = "vanilla-risk-equivalent: each replacement is delegated exactly once to the original Replace Cell inventory action; native partial failure is reported and never repaired or retried by the mod";
+        private static readonly object ChargeRulesGate = new object();
+        private static ChargeRuleSnapshot _chargeRuleSnapshot;
 
         private sealed class ChargeRules
         {
-            public readonly List<AutopilotItemRule> Targets = new List<AutopilotItemRule>();
-            public readonly List<AutopilotItemRule> Cells = new List<AutopilotItemRule>();
+            public readonly List<AutopilotItemRule> Targets;
+            public readonly List<AutopilotItemRule> Cells;
+
+            public ChargeRules(
+                List<AutopilotItemRule> targets,
+                List<AutopilotItemRule> cells)
+            {
+                Targets = targets ?? new List<AutopilotItemRule>();
+                Cells = cells ?? new List<AutopilotItemRule>();
+            }
+        }
+
+        private sealed class ChargeRuleSnapshot
+        {
+            public readonly AutopilotLoadedRuleFile SourceGeneration;
+            public readonly AutopilotAutomationSettingsFile SettingsGeneration;
+            public readonly ChargeRules Rules;
+
+            public ChargeRuleSnapshot(
+                AutopilotLoadedRuleFile sourceGeneration,
+                AutopilotAutomationSettingsFile settingsGeneration,
+                ChargeRules rules)
+            {
+                SourceGeneration = sourceGeneration;
+                SettingsGeneration = settingsGeneration;
+                Rules = rules;
+            }
         }
 
         private sealed class AvailableCell
@@ -270,7 +297,7 @@ namespace QudAutopilot
 
             ChargeRules rules;
             string rulesError;
-            if (!TryLoadRules(out rules, out rulesError))
+            if (!TryLoadRules(context.Settings, out rules, out rulesError))
             {
                 report.Blocked = true;
                 report.BlockReason = "charge rules safe-paused: " + rulesError;
@@ -377,9 +404,12 @@ namespace QudAutopilot
             return report;
         }
 
-        private static bool TryLoadRules(out ChargeRules rules, out string error)
+        private static bool TryLoadRules(
+            AutopilotAutomationSettingsFile settingsGeneration,
+            out ChargeRules rules,
+            out string error)
         {
-            rules = new ChargeRules();
+            rules = null;
             AutopilotLoadedRuleFile loaded;
             if (!AutopilotRuleLoader.TryLoadFile(AutopilotPaths.ChargeRulesFile, out loaded, out error))
             {
@@ -390,10 +420,35 @@ namespace QudAutopilot
                 error = "rule file is disabled";
                 return false;
             }
-            rules.Targets.AddRange(loaded.GetRules("charge_target", false));
-            rules.Cells.AddRange(loaded.GetRules("charge_cell", false));
+
+            lock (ChargeRulesGate)
+            {
+                if (_chargeRuleSnapshot != null
+                    && ReferenceEquals(_chargeRuleSnapshot.SourceGeneration, loaded)
+                    && ReferenceEquals(_chargeRuleSnapshot.SettingsGeneration, settingsGeneration))
+                {
+                    rules = _chargeRuleSnapshot.Rules;
+                    error = null;
+                    return true;
+                }
+
+                // These lists are private to Charge and are never appended to after this
+                // generation is published. Empty target/cell sets are deliberately cached.
+                rules = new ChargeRules(
+                    loaded.GetRules("charge_target", false),
+                    loaded.GetRules("charge_cell", false));
+                _chargeRuleSnapshot = new ChargeRuleSnapshot(loaded, settingsGeneration, rules);
+            }
             error = null;
             return true;
+        }
+
+        internal static void InvalidateRuleSnapshot()
+        {
+            lock (ChargeRulesGate)
+            {
+                _chargeRuleSnapshot = null;
+            }
         }
 
         private static List<AvailableCell> CollectAvailableCells(GameObject actor, List<GameObject> items, ChargeRules rules, AutopilotChargeReport report)
