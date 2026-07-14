@@ -30,7 +30,6 @@ namespace QudAutopilot
         public static string LogsDirectory => Path.Combine(RuntimeDirectory, "logs");
         public static string BackupsDirectory => Path.Combine(RuntimeDirectory, "backups");
         public static string MigrationDirectory => Path.Combine(RuntimeDirectory, "migration");
-        public static string ValidationDirectory => Path.Combine(RuntimeDirectory, "validation");
         public static string LastKnownGoodDirectory => Path.Combine(BackupsDirectory, "last-known-good");
         public static string LegacyBackupDirectory => Path.Combine(BackupsDirectory, "legacy-import-v1");
         public static string LegacyBackupV2Directory => LegacyBackupV2Override
@@ -38,7 +37,6 @@ namespace QudAutopilot
         public static string AutomationSettingsV3BackupDirectory => Path.Combine(BackupsDirectory, "automation-settings-schema-v3");
         public static string UnassignedStateDirectory => Path.Combine(StateDirectory, "unassigned");
         public static string LogsArchiveDirectory => Path.Combine(LogsDirectory, "archive");
-        public static string ValidationHistoryDirectory => Path.Combine(ValidationDirectory, "history");
 
         public static string PackagedConfigDirectory => Path.Combine(_modDirectory, "Config");
         public static string LegacyRulesDirectory => Path.Combine(PackagedConfigDirectory, "rules");
@@ -81,7 +79,6 @@ namespace QudAutopilot
         public static string LegacyProfileFile => Path.Combine(LegacyStateDirectory, "profile.json");
         public static string LegacyProtectedStorageFile => Path.Combine(LegacyStateDirectory, "protected_storage.json");
         public static string LegacyImportantTargetsFile => Path.Combine(LegacyStateDirectory, "important_targets.json");
-        public static string LegacyTestMatrixFile => Path.Combine(LegacyStateDirectory, "test_matrix.json");
 
         public static void EnsureDirectories()
         {
@@ -91,12 +88,10 @@ namespace QudAutopilot
             Directory.CreateDirectory(LogsDirectory);
             Directory.CreateDirectory(BackupsDirectory);
             Directory.CreateDirectory(MigrationDirectory);
-            Directory.CreateDirectory(ValidationDirectory);
             Directory.CreateDirectory(LastKnownGoodDirectory);
             Directory.CreateDirectory(LegacyBackupDirectory);
             Directory.CreateDirectory(UnassignedStateDirectory);
             Directory.CreateDirectory(LogsArchiveDirectory);
-            Directory.CreateDirectory(ValidationHistoryDirectory);
         }
 
         public static string GetLastKnownGoodFile(string activePath)

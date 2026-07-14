@@ -62,7 +62,7 @@ namespace QudAutopilot
             Check(!Directory.Exists(Path.Combine(runtimeA, "logs")), "core initialization leaves logs on demand");
             Check(!Directory.Exists(Path.Combine(runtimeA, "backups")), "core initialization leaves backups on demand");
             Check(!Directory.Exists(Path.Combine(runtimeA, "migration")), "core initialization leaves migration on demand");
-            Check(!Directory.Exists(Path.Combine(runtimeA, "validation")), "core initialization leaves validation on demand");
+            Check(!Directory.Exists(Path.Combine(runtimeA, "validation")), "core initialization does not recreate retired validation state");
 
             string localB = Path.Combine(_root, "local-b");
             DataManager.LocalRoot = localB;
@@ -378,13 +378,11 @@ namespace QudAutopilot
             string mainMenu = File.ReadAllText(Path.Combine(scripts, "QudAutopilot.cs"));
             string ruleEditor = File.ReadAllText(Path.Combine(scripts, "AutopilotRuleEditor.cs"));
             string advisor = File.ReadAllText(Path.Combine(scripts, "AutopilotInventoryAdvisor.cs"));
-            string simulation = File.ReadAllText(Path.Combine(scripts, "AutopilotBlueprintSimulation.cs"));
             Check(disassembly.Contains("internal static bool TrySelectWithCompatibility")
                 && Count(disassembly, "TrySelectWithCompatibility(actor, item") == 2
                 && advisor.Contains("AutopilotDisassemble.TrySelectWithCompatibility")
-                && simulation.Contains("AutopilotDisassemble.TrySelectWithCompatibility")
                 && disassembly.Contains("__result = AutopilotDisassemble.TrySelectRuntime(obj"),
-                "automatic and interactive disassembly share the hard selector while interactive consumers honor live narrowing postfixes");
+                "automatic disassembly and inventory advice share the hard selector while honoring live narrowing postfixes");
             string disassemblyManager = Slice(
                 settingsUi,
                 "public static void ManageDisassembleWhitelist",

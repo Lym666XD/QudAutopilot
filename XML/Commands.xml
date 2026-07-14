@@ -2,10 +2,6 @@
 <commands>
   <command ID="QudAutopilot_OpenMenu" DisplayText="Open Qud Autopilot menu" Category="Mod: Qud Autopilot" Layer="Adventure" Auto="DownPass"></command>
   <command ID="QudAutopilot_RunSell" DisplayText="Select Qud Autopilot vendor junk in trade" Category="Mod: Qud Autopilot" Layer="Trade" Auto="DownPass"></command>
-  <command ID="QudAutopilot_BulkVendorRepair" DisplayText="Qud Autopilot: repair all at vendor" Category="Mod: Qud Autopilot" Layer="Trade" Auto="DownPass">
-    <keyboardBind Modifier="shift" Key="r" />
-  </command>
-  <command ID="QudAutopilot_BulkVendorRecharge" DisplayText="Qud Autopilot: recharge all at vendor" Category="Mod: Qud Autopilot" Layer="Trade" Auto="DownPass">
-    <keyboardBind Modifier="shift" Key="c" />
-  </command>
+  <command ID="QudAutopilot_BulkVendorRepair" DisplayText="Qud Autopilot: repair all at vendor" Category="Mod: Qud Autopilot" Layer="Trade" Auto="DownPass"></command>
+  <command ID="QudAutopilot_BulkVendorRecharge" DisplayText="Qud Autopilot: recharge all at vendor" Category="Mod: Qud Autopilot" Layer="Trade" Auto="DownPass"></command>
 </commands>

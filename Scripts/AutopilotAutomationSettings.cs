@@ -48,9 +48,9 @@ namespace QudAutopilot
     internal sealed class AutopilotPickupAutomationSettings
     {
         public AutopilotSimpleWhitelist Whitelist { get; set; } = new AutopilotSimpleWhitelist();
-        public bool HookVanillaAutoget { get; set; } = true;
+        public bool HookVanillaAutoget { get; set; } = false;
         public bool PickupPlayerDropped { get; set; } = false;
-        public bool PickupLiquidContainers { get; set; } = true;
+        public bool PickupLiquidContainers { get; set; } = false;
         public double OverweightAllowance { get; set; } = 0.0;
     }
 
@@ -76,10 +76,10 @@ namespace QudAutopilot
 
     internal sealed class AutopilotEquipmentAutomationSettings
     {
-        public bool AutoReloadEmptyWeapons { get; set; } = true;
+        public bool AutoReloadEmptyWeapons { get; set; } = false;
         public bool AutoChargeMaintenance { get; set; } = false;
         public bool ReactiveCellReplacement { get; set; } = false;
-        public bool MassPsychometryPrompt { get; set; } = true;
+        public bool MassPsychometryPrompt { get; set; } = false;
         public int ChargeLowThreshold { get; set; } = 1;
         public int ChargeMinGain { get; set; } = 1;
     }
@@ -112,15 +112,15 @@ namespace QudAutopilot
 
     internal sealed class AutopilotExploreAutomationSettings
     {
-        public bool AutoDigging { get; set; } = true;
+        public bool AutoDigging { get; set; } = false;
         public bool AutoDiggingContextExperimental { get; set; } = false;
-        public bool AutoexploreIgnoreDistantHostiles { get; set; } = true;
+        public bool AutoexploreIgnoreDistantHostiles { get; set; } = false;
         public int AutoexploreIgnoreDistantHostileRange { get; set; } = 2;
         public bool AutoexploreStopReasonMessages { get; set; } = true;
-        public bool AutoexplorePrep { get; set; } = true;
-        public bool AutoexplorePrepReload { get; set; } = true;
-        public bool AutoexplorePrepPickup { get; set; } = true;
-        public bool AutoexplorePrepInventoryHint { get; set; } = true;
+        public bool AutoexplorePrep { get; set; } = false;
+        public bool AutoexplorePrepReload { get; set; } = false;
+        public bool AutoexplorePrepPickup { get; set; } = false;
+        public bool AutoexplorePrepInventoryHint { get; set; } = false;
     }
 
     internal sealed class AutopilotNotesSafetyAutomationSettings

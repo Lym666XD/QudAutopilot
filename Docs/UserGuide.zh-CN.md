@@ -19,18 +19,21 @@
 
 Options 只保留总开关、安全、日志/诊断、两个原版消息过滤和扫描范围等 10 个全局项；拾取、拆解、装备维护、Wiki、notes 和探索行为由主菜单写入外部 `automation_settings.json`。总开关关闭时，自动化和 gameplay patch 必须停止；状态、配置、诊断、note 清理和卸载准备仍可使用。
 
+0.1.0 的 fresh install 采用保守默认值：原版 autoget hook、液体容器自动拾取、空枪自动装弹、Mass Psychometry 批量提示、Auto-dig、远处 hostile 忽略和全部 Autoexplore prep 都默认关闭。Auto Charge、休息后 Tidy、journal note、交易入口过滤及批量商人服务也默认关闭；只读 Local Wiki、显示 markers、cooking hints 和 stop-reason 提示可以默认开启。升级用户已有的有效 Local 设置不会被这些新默认值覆盖。
+
 ## 菜单分组
 
 - `Status / config`：状态、路径、profile、设置。
 - `Pickup / zone loot`：附近拾取、区域拾取、区域战利品浏览、拾取规则。
 - `Disassembly`：原版自动拆 Scrap 开关、exact blueprint allowlist、preview/run。
 - `Trade / buy / sell`：出售/购买候选、Zone Trade、交易规则。
-- `Equipment maintenance`：装弹、换 cell、卸载、从 ability list 激活时的 Mass Psychometry prompt。
+- `Equipment maintenance`：装弹、换 cell，以及从 ability list 激活时的 Mass Psychometry prompt。
 - `Tidy pack`：液体集中 + Safe Stack。
 - `Information / wiki`：本地 XML 面板、物品 action、importance markers。
 - `Explore`：autoexplore prep、远处 hostile 忽略、手动 bump Auto-dig assistance 开关。
-- `Notes / safety`：journal note、安全报告、卸载审计。
-- `Testing / debug / uninstall`：debug dump、test matrix、prepare uninstall。
+- `Notes / safety`：journal note、安全报告、带确认的 `Prepare uninstall`。
+
+0.1.0 不向普通玩家显示 test matrix、debug dump、inventory facts、独立 footprint audit、clear-log 或 Unload 入口。验证矩阵保留在文档中人工执行，不再占用游戏菜单。
 
 ## 配置和日志
 
@@ -40,7 +43,6 @@ Options 只保留总开关、安全、日志/诊断、两个原版消息过滤�
 - 菜单状态：`Local/QudAutopilot/state/*.json`
 - 按存档隔离的索引：`Local/QudAutopilot/state/<GameID>/*.json`
 - 日志：`Local/QudAutopilot/logs/QudAutopilot.log`
-- 测试记录/导出：`Local/QudAutopilot/validation/`
 
 `Local` 是 Caves of Qud 的本地数据目录，由 `DataManager.LocalPath("QudAutopilot")` 在游戏初始化后解析。主菜单的 `Show config/log paths` 会显示本机绝对路径。mod 目录的 `Config/README.zh-CN.md` 只是只读位置说明。
 
@@ -64,7 +66,9 @@ Settings 按完整文件 generation 缓存：一次动作只使用一份已经�
 
 ## 日志与原版消息降噪
 
-这是三个相互独立的 Options：
+Beta 阶段保留日志开关，并让 `Write debug log entries` 与 `Mirror log entries to Player.log` 在 fresh install 默认开启，因为 Autoget 和交易尚未完成实机矩阵。前者保留诊断细节，后者把同一日志镜像到 `Player.log`；需要减少日志时可以分别关闭，不影响安全检查或功能开关。
+
+下面三个降噪/原版消息 Options 彼此独立：
 
 - `Reduce repeated log lines`：只折叠 `Local/QudAutopilot/logs/QudAutopilot.log` / Qud Autopilot 自己的短 Info/Debug 重复行，默认开启。它不再修改原版 `Terse`，不决定下面两类原版消息。Warn、Error、exception、force、多行或过长报告不折叠。
 - `Hide routine watervine pass-by messages`：默认关闭。开启后只在原版 `Physics.SkipInPassingBy` 的单对象决策中忽略 blueprint 精确等于 `Watervine`、没有 runtime `SeenMessage`、不被原版 `IsImportant()` 视为重要（包括 QuestItem/Storied/玩家 mark）且没有 `Brain` 的普通对象。任一检查异常都 fail-open。`Gnawed Watervine`、Chiliad/Bloody 等异常或任务可能有意义的变体仍保留在原版 “You pass by ...” 列表。
@@ -173,7 +177,7 @@ Zone 中：
 Trade / buy / sell 菜单另有三个 v3 开关：
 
 - `Hide empty trade conversation option` 默认关闭。打开后，只会把“玩家与非队友商人之间、原版本来判定为可交易、但商人没有任何逐项通过原版 `ValidForTrade` 的物品”的对话交易入口收紧为不可用。探测不会标记物品为已见、不会建立交易列表，也不会改变原版已经给出的 `false`；检测异常时 fail-open，保留原版入口。若启用了 Workshop `3395418832`（You're Not a Dromad），Qud Autopilot 主动让步，不再重复过滤。
-- `Bulk vendor Repair all / Recharge all (modern Trade UI)` 默认关闭。打开后，只在现代 TradeScreen 的 screen-wide hotkey/menu bar 添加批量维修/充能动作；默认键分别是 `Shift+R` / `Shift+C`，也可在控制映射的 Trade layer 自定义。旧交易界面和普通物品 context menu 不增加入口。鼠标/手柄选择路径仍列入实机矩阵，不在静态阶段声称已验证。若启用了 Workshop `3424547553` 的同类功能，Qud Autopilot 主动让步。
+- `Bulk vendor Repair all / Recharge all (modern Trade UI)` 默认关闭。打开后，只在现代 TradeScreen 的 screen-wide hotkey/menu bar 添加批量维修/充能动作；命令不再抢占默认键，需要时由玩家在控制映射的 Trade layer 自行绑定。旧交易界面和普通物品 context menu 不增加入口。鼠标/手柄选择路径仍列入实机矩阵，不在静态阶段声称已验证。若启用了 Workshop `3424547553` 的同类功能，Qud Autopilot 主动让步。
 - `Confirm bulk vendor estimated total` 默认打开。它控制执行批量服务前是否再次确认预览的估算总价；关闭它不会跳过逐项重新验证。
 
 批量服务只遍历玩家可见的持有树，包括直接背包、装备以及可见容器内物品，并去重和限制遍历深度/对象数。隐藏 inventory 对象、自然身体对象、已植入义体和不再由玩家持有的对象会跳过；稀有液体从候选和实现范围内完全排除，不作估价、收费或转换。
@@ -189,8 +193,8 @@ Trade / buy / sell 菜单另有三个 v3 开关：
 - `Run charge maintenance once` 会按一次规划逐项提交；后台 Auto Charge 仍每回合最多一个原版 Replace Cell action。mod 不预拆 cell stack、不直接写 socket，也不额外消耗能量；最终 socket 必须装入有效、兼容且不是旧 cell 的 replacement 才计为完成。
 - 原版本体的 replacement 不是强原子事务：极端 veto/异常可能已经拆下旧 cell 却没有装入新 cell。遇到这种情况，Qud Autopilot 会停止并写明最终状态，不自动重试或手写复原。
 - 低电量阈值和“更换后至少增加多少百分点”可在 Equipment maintenance 菜单设置，范围 0–100%。
-- `Unload all` 只处理规则允许的 ammo/cell，默认跳过装备；一次点击会按开始时的候选快照逐项卸载。普通陈旧项跳过；原版 false、异常或卸载后槽位仍非空会停止剩余批次，并保留、报告此前已完成项。
-- Ammo 走完整原版 unload action。Cell 使用原版无 UI remove 子事务，保留 remove veto、原版能量和堆叠；但不会发送 Replace Cell 菜单外层的 cell-changed/after-inventory-action 事件，依赖这些事件的其他 mod 仍需兼容测试。
+
+Unload 的底层事务和旧配置仅为后续复现保留。由于 cell 取出后原对象可能被原版合堆销毁，并曾在稍后的现代背包拖动中观察到未归因异常，0.1.0 不显示 `Run unload all`；不要把内部代码存在理解为玩家功能已经发布。
 
 ### Tidy Pack
 
@@ -222,7 +226,7 @@ Tidy Pack 子菜单固定只有三个按钮：
 
 旧 JSON key `AutoTidyAfterZoneOrRest` 仅为现有 v2/v3 Local 配置兼容而保留，当前运行时含义是 rest-only，完全不观察 zone。更早的 pickup 后 Tidy 同样已退役。
 
-18-ID 策略已通过静态验证；三按钮/rest-only 调度属于当前工作区候选，尚未编译或在新游戏进程中验证。C#/XML 不会热重载，旧日志不能作为这版功能通过证据。
+`9acda73` 已在 2026-07-14 18:33 的游戏进程中完成 66-script 编译/加载，且该会话 Qud Autopilot Warn/Error 为 0、保存成功；这只能证明包含三按钮/rest-only 与 Auto Charge cache 的程序集可加载，不代表手动/rest Tidy 行为矩阵已经通过。其后的发布菜单、默认值和派系快捷入口清理仍需新进程验证。
 
 ### 本地 XML / Wiki
 

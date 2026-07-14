@@ -9,7 +9,7 @@ namespace Batch5Harness
 {
     internal static class Program
     {
-        private const int ExpectedAssertions = 50;
+        private const int ExpectedAssertions = 49;
         private static int _passed;
 
         private static int Main(string[] args)
@@ -23,7 +23,6 @@ namespace Batch5Harness
                 string identity = Read(scripts, "AutopilotObjectIdentity.cs");
                 string editor = Read(scripts, "AutopilotRuleEditor.cs");
                 string panel = Read(scripts, "AutopilotBlueprintPanel.cs");
-                string debug = Read(scripts, "AutopilotDebugDump.cs");
                 string rules = Read(scripts, "AutopilotRules.cs");
                 string important = Read(scripts, "AutopilotImportantTargets.cs");
                 string trade = Read(scripts, "AutopilotZoneTrade.cs");
@@ -45,8 +44,6 @@ namespace Batch5Harness
                 Check(important.Contains("HashSet<GameObject> seen")
                     && trade.Contains("HashSet<GameObject> seenMerchants"),
                     "important-target and Zone Trade scans deduplicate by object reference");
-                Check(debug.Contains("AutopilotObjectIdentity.GetExistingId(item)"),
-                    "debug reports never allocate an object ID while formatting");
                 Check(rules.Contains("AutopilotObjectIdentity.GetExistingId(actor)"),
                     "creator matching uses only an already-assigned actor ID");
 

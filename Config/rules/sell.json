@@ -1,7 +1,7 @@
 {
   "version": 1,
   "enabled": true,
-  "notes": "Initial schema. Vendor junk preview uses enabled rules with action=sell. Execution will later select trade UI entries only; it will not confirm trades by default.",
+  "notes": "Vendor junk preview and execution use enabled rules with action=sell. Run Sell selects matching trade UI entries only; it never confirms the trade.",
   "rules": [
     {
       "id": "example_vendor_trash_names",

@@ -23,13 +23,8 @@ namespace QudAutopilot
         public const string ImportantTargets = "QudAutopilot_ImportantTargets";
         public const string LocationNotes = "QudAutopilot_LocationNotes";
         public const string SafetyReport = "QudAutopilot_SafetyReport";
-        public const string AuditFootprint = "QudAutopilot_AuditFootprint";
         public const string PrepareUninstall = "QudAutopilot_PrepareUninstall";
         public const string ShowLogPath = "QudAutopilot_ShowLogPath";
-        public const string ClearLog = "QudAutopilot_ClearLog";
-        public const string TestMatrix = "QudAutopilot_TestMatrix";
-        public const string DumpInventoryFacts = "QudAutopilot_DumpInventoryFacts";
-        public const string DebugDump = "QudAutopilot_DebugDump";
         public const string PreviewDisassemble = "QudAutopilot_PreviewDisassemble";
         public const string RunDisassemble = "QudAutopilot_RunDisassemble";
         public const string PreviewPickup = "QudAutopilot_PreviewPickup";
@@ -89,7 +84,6 @@ namespace QudAutopilot
         public const string PsychometryModule = "QudAutopilot_OptionPsychometryModule";
         public const string ImportantTargetsModule = "QudAutopilot_OptionImportantTargetsModule";
         public const string LocationNotesModule = "QudAutopilot_OptionLocationNotesModule";
-        public const string TestMatrixModule = "QudAutopilot_OptionTestMatrixModule";
         public const string ReactiveReload = "QudAutopilot_OptionReactiveReload";
         public const string AutoDisassembleAfterPickup = "QudAutopilot_OptionAutoDisassembleAfterPickup";
         public const string ChargeLowThresholdOption = "QudAutopilot_OptionChargeLowThreshold";
@@ -155,7 +149,6 @@ namespace QudAutopilot
         public static bool IsPsychometryModule => IsEnabled && AutopilotAutomationSettings.Current.Equipment.MassPsychometryPrompt;
         public static bool IsImportantTargetsModule => true;
         public static bool IsLocationNotesModule => true;
-        public static bool IsTestMatrixModule => true;
         public static bool IsReactiveReload => IsEnabled && AutopilotAutomationSettings.Current.Equipment.AutoReloadEmptyWeapons;
         public static bool IsHookAutoget => IsEnabled
             && AutopilotAutomationSettings.Current.Pickup.HookVanillaAutoget;
@@ -252,26 +245,11 @@ namespace QudAutopilot
                 case AutopilotCommands.SafetyReport:
                     Execute(command, actor, ShowSafetyReport);
                     return true;
-                case AutopilotCommands.AuditFootprint:
-                    Execute(command, actor, AuditFootprint);
-                    return true;
                 case AutopilotCommands.PrepareUninstall:
                     Execute(command, actor, PrepareUninstall);
                     return true;
                 case AutopilotCommands.ShowLogPath:
                     Execute(command, actor, ShowLogPath);
-                    return true;
-                case AutopilotCommands.ClearLog:
-                    Execute(command, actor, ClearLog);
-                    return true;
-                case AutopilotCommands.TestMatrix:
-                    Execute(command, actor, ShowTestMatrix);
-                    return true;
-                case AutopilotCommands.DumpInventoryFacts:
-                    Execute(command, actor, DumpInventoryFacts);
-                    return true;
-                case AutopilotCommands.DebugDump:
-                    Execute(command, actor, DebugDump);
                     return true;
                 case AutopilotCommands.PreviewDisassemble:
                     ExecuteFeature(command, actor, AutopilotOption.IsDisassembleModule, "disassembly", PreviewDisassemble);
@@ -402,13 +380,8 @@ namespace QudAutopilot
                 case AutopilotCommands.ImportantTargets:
                 case AutopilotCommands.LocationNotes:
                 case AutopilotCommands.SafetyReport:
-                case AutopilotCommands.AuditFootprint:
                 case AutopilotCommands.PrepareUninstall:
                 case AutopilotCommands.ShowLogPath:
-                case AutopilotCommands.ClearLog:
-                case AutopilotCommands.TestMatrix:
-                case AutopilotCommands.DumpInventoryFacts:
-                case AutopilotCommands.DebugDump:
                     return true;
                 default:
                     return false;
@@ -420,15 +393,10 @@ namespace QudAutopilot
             switch (command)
             {
                 case AutopilotCommands.PrepareUninstall:
-                case AutopilotCommands.ClearLog:
                     return AutopilotFeature.Cleanup;
                 case AutopilotCommands.ShowStatus:
                 case AutopilotCommands.SafetyReport:
-                case AutopilotCommands.AuditFootprint:
                 case AutopilotCommands.ShowLogPath:
-                case AutopilotCommands.TestMatrix:
-                case AutopilotCommands.DumpInventoryFacts:
-                case AutopilotCommands.DebugDump:
                     return AutopilotFeature.Diagnostic;
                 default:
                     return AutopilotFeature.Configuration;
@@ -453,7 +421,6 @@ namespace QudAutopilot
                 "Information / wiki",
                 "Explore",
                 "Notes / safety",
-                "Testing / debug / uninstall",
                 "Cancel"
             };
 
@@ -491,9 +458,6 @@ namespace QudAutopilot
                 case 8:
                     ShowNotesSafetyMenu(actor);
                     break;
-                case 9:
-                    ShowTestingMenu(actor);
-                    break;
             }
         }
 
@@ -511,7 +475,6 @@ namespace QudAutopilot
                     "Select rule profile",
                     "Create rule from item",
                     "Show config/log paths",
-                    "Clear log",
                     "Back"
                 });
 
@@ -537,9 +500,6 @@ namespace QudAutopilot
                     break;
                 case 6:
                     ShowLogPath(actor);
-                    break;
-                case 7:
-                    ClearLog(actor);
                     break;
             }
         }
@@ -723,7 +683,7 @@ namespace QudAutopilot
                 AutopilotEquipmentAutomationSettings settings = AutopilotAutomationSettings.Current.Equipment;
                 int choice = Popup.PickOption(
                     Title: "Qud Autopilot: Equipment Maintenance",
-                    Intro: "Reloads, power cells, unload-all, and Psychometry ability behavior. Mass Psychometry requires Tinkering plus identified, directly carried, currently learnable artifacts. Activate Psychometry from the ability list; an item's Psychometry action remains the original single-item operation.",
+                    Intro: "Reloads, power cells, and Psychometry ability behavior. Mass Psychometry requires Tinkering plus identified, directly carried, currently learnable artifacts. Activate Psychometry from the ability list; an item's Psychometry action remains the original single-item operation.",
                     Options: new string[]
                     {
                         CheckBox(settings.AutoReloadEmptyWeapons) + "Auto reload empty weapons",
@@ -734,7 +694,6 @@ namespace QudAutopilot
                         "Run charge maintenance once",
                         CheckBox(settings.ReactiveCellReplacement) + "Reactive cell replacement",
                         "Run empty/missing cell replacement once",
-                        "Run unload all",
                         CheckBox(settings.MassPsychometryPrompt) + "Prompt for mass Psychometry on ability activation",
                         "Back"
                     });
@@ -766,9 +725,6 @@ namespace QudAutopilot
                         RunFeatureAction(actor, AutopilotOption.IsChargeModule, "cell replacement", RunChargeMissingOrEmpty);
                         continue;
                     case 8:
-                        RunFeatureAction(actor, AutopilotOption.IsUnloadModule, "unload", RunUnload);
-                        continue;
-                    case 9:
                         AutopilotAutomationSettings.ToggleMassPsychometryPrompt();
                         continue;
                     default:
@@ -825,7 +781,6 @@ namespace QudAutopilot
                         CheckBox(settings.CookingIngredientHints) + "Cooking ingredient hints",
                         "Blueprint / local XML panel",
                         "Structured preview browser",
-                        "Dump inventory facts",
                         "Manage important target notes",
                         "Back"
                     });
@@ -860,9 +815,6 @@ namespace QudAutopilot
                         RunFeatureAction(actor, AutopilotOption.IsStructuredPreviewModule, "structured preview", BrowseStructuredPreview);
                         continue;
                     case 9:
-                        DumpInventoryFacts(actor);
-                        continue;
-                    case 10:
                         ManageImportantTargets(actor);
                         continue;
                     default:
@@ -928,12 +880,13 @@ namespace QudAutopilot
         {
             int choice = Popup.PickOption(
                 Title: "Qud Autopilot: Notes / Safety",
-                Intro: "Journal-note features write vanilla journal notes only when their external automation settings are enabled.",
+                Intro: "Journal-note management, safety status, and the uninstall cleanup helper. Automatic notes use external automation settings.",
                 Options: new string[]
                 {
                     "Safety report",
                     "Manage important target notes",
                     "Manage current-location note",
+                    "Prepare uninstall",
                     "Back"
                 });
 
@@ -948,40 +901,8 @@ namespace QudAutopilot
                 case 2:
                     ManageLocationNotes(actor);
                     break;
-            }
-        }
-
-        private static void ShowTestingMenu(GameObject actor)
-        {
-            int choice = Popup.PickOption(
-                Title: "Qud Autopilot: Testing / Debug / Uninstall",
-                Intro: "Diagnostics and uninstall helpers.",
-                Options: new string[]
-                {
-                    "Test matrix helper",
-                    "Debug dump current context",
-                    "Audit save footprint",
-                    "Prepare uninstall",
-                    "Show config/log paths",
-                    "Back"
-                });
-
-            switch (choice)
-            {
-                case 0:
-                    ShowTestMatrix(actor);
-                    break;
-                case 1:
-                    DebugDump(actor);
-                    break;
-                case 2:
-                    AuditFootprint(actor);
-                    break;
                 case 3:
                     PrepareUninstall(actor);
-                    break;
-                case 4:
-                    ShowLogPath(actor);
                     break;
             }
         }
@@ -1121,15 +1042,17 @@ namespace QudAutopilot
             MessageQueue.AddPlayerMessage("Qud Autopilot safety: " + report.Summary);
         }
 
-        private static void AuditFootprint(GameObject actor)
-        {
-            AutopilotFootprintReport report = AutopilotFootprintAudit.Run(actor);
-            AutopilotLog.Info(report.ToLogText());
-            MessageQueue.AddPlayerMessage("Qud Autopilot audit: " + report.Summary + " Details in log.");
-        }
-
         private static void PrepareUninstall(GameObject actor)
         {
+            const string prompt =
+                "Prepare uninstall scans the player, carried/equipped items, nested inventories, and the current zone. "
+                + "It may remove obsolete Qud Autopilot Local Wiki action footprints from loaded objects. "
+                + "It does not delete external configuration, logs, or backups.\n\nContinue?";
+            if (Popup.ShowYesNo(prompt) != DialogResult.Yes)
+            {
+                return;
+            }
+
             string report = AutopilotUninstall.Prepare(actor);
             AutopilotLog.Info(report);
             AutopilotReportPopup.Show("Qud Autopilot: Prepare Uninstall", report);
@@ -1156,7 +1079,6 @@ namespace QudAutopilot
             builder.AppendLine("Active profile: " + AutopilotProfile.ActiveName);
             builder.AppendLine("Logs: " + AutopilotPaths.LogsDirectory);
             builder.AppendLine("Log file: " + AutopilotPaths.LogFile);
-            builder.AppendLine("Validation report: " + AutopilotPaths.ValidationReportFile);
             builder.AppendLine();
             builder.AppendLine("Rule files:");
             builder.AppendLine("- autoget: " + AutopilotPaths.AutogetRulesFile);
@@ -1171,31 +1093,7 @@ namespace QudAutopilot
             builder.AppendLine("- profile: " + AutopilotPaths.ProfileFile);
             builder.AppendLine("- protected storage: retired; legacy backup only");
             builder.AppendLine("- important targets: " + AutopilotPaths.ImportantTargetsFile);
-            builder.AppendLine("- test matrix: " + AutopilotPaths.TestMatrixFile);
             return builder.ToString();
-        }
-
-        private static void ClearLog(GameObject actor)
-        {
-            AutopilotLog.Clear();
-            MessageQueue.AddPlayerMessage("Qud Autopilot log cleared: " + AutopilotPaths.LogFile);
-        }
-
-        private static void DumpInventoryFacts(GameObject actor)
-        {
-            List<GameObject> items = actor.GetInventoryDirectAndEquipment();
-            StringBuilder builder = new StringBuilder();
-            builder.AppendLine("Inventory facts for " + actor.DisplayNameOnlyDirect + ": " + items.Count + " item(s)");
-
-            for (int i = 0; i < items.Count; i++)
-            {
-                builder.Append(i + 1);
-                builder.Append(". ");
-                builder.AppendLine(AutopilotItemFacts.Describe(items[i]));
-            }
-
-            AutopilotLog.Info(builder.ToString());
-            MessageQueue.AddPlayerMessage("Qud Autopilot dumped " + items.Count + " inventory/equipment item fact(s) to log.");
         }
 
         private static void ShowAutomationSettings(GameObject actor)
@@ -1204,16 +1102,6 @@ namespace QudAutopilot
             AutopilotLog.Info(report);
             AutopilotReportPopup.Show("Qud Autopilot: Automation Settings", report);
             MessageQueue.AddPlayerMessage("Qud Autopilot automation settings shown.");
-        }
-
-        private static void DebugDump(GameObject actor)
-        {
-            AutopilotDebugDump.Show(actor);
-        }
-
-        private static void ShowTestMatrix(GameObject actor)
-        {
-            AutopilotTestMatrix.Show(actor);
         }
 
         private static void PreviewDisassemble(GameObject actor)
@@ -1550,7 +1438,6 @@ namespace QudAutopilot
     internal static class AutopilotTradeScreenBridge
     {
         private const string VendorJunkMenuOptionId = "QUD_AUTOPILOT_VENDOR_JUNK";
-        private const string DebugDumpMenuOptionId = "QUD_AUTOPILOT_DEBUG_DUMP";
         private const string BulkVendorRepairMenuOptionId = "QUD_AUTOPILOT_BULK_VENDOR_REPAIR";
         private const string BulkVendorRechargeMenuOptionId = "QUD_AUTOPILOT_BULK_VENDOR_RECHARGE";
 
@@ -1583,23 +1470,19 @@ namespace QudAutopilot
                 if (!AutopilotFeatureGate.CanRun(AutopilotFeature.TradeScreenActions, The.Player))
                 {
                     RemoveMenuOption(context, AutopilotCommands.RunSell);
-                    RemoveMenuOption(context, AutopilotCommands.DebugDump);
                     RemoveBulkVendorRegistration(handlers);
                     if (handlers != null)
                     {
                         handlers.Remove(AutopilotCommands.RunSell);
-                        handlers.Remove(AutopilotCommands.DebugDump);
                     }
                     return;
                 }
                 if (handlers != null)
                 {
                     handlers[AutopilotCommands.RunSell] = RunVendorJunkSelection;
-                    handlers[AutopilotCommands.DebugDump] = RunDebugDump;
                 }
 
                 AddVendorJunkMenuOption(context);
-                AddDebugDumpMenuOption(context);
                 RegisterBulkVendorServices(tradeScreen, handlers);
             }
             catch (Exception exception)
@@ -1650,32 +1533,6 @@ namespace QudAutopilot
             });
         }
 
-        private static void AddDebugDumpMenuOption(NavigationContext context)
-        {
-            List<MenuOption> options = context.menuOptionDescriptions;
-            if (options == null)
-            {
-                options = new List<MenuOption>();
-                context.menuOptionDescriptions = options;
-            }
-
-            for (int i = 0; i < options.Count; i++)
-            {
-                if (options[i] != null && options[i].InputCommand == AutopilotCommands.DebugDump)
-                {
-                    return;
-                }
-            }
-
-            options.Add(new MenuOption
-            {
-                Id = DebugDumpMenuOptionId,
-                Description = "debug dump",
-                InputCommand = AutopilotCommands.DebugDump,
-                KeyDescription = "Debug Dump"
-            });
-        }
-
         private static void RunVendorJunkSelection()
         {
             GameObject player = The.Player;
@@ -1685,17 +1542,6 @@ namespace QudAutopilot
             }
 
             AutopilotCommandRouter.Handle(player, AutopilotCommands.RunSell);
-        }
-
-        private static void RunDebugDump()
-        {
-            GameObject player = The.Player;
-            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.TradeScreenActions, player))
-            {
-                return;
-            }
-
-            AutopilotCommandRouter.Handle(player, AutopilotCommands.DebugDump);
         }
 
         private static void RegisterBulkVendorServices(object tradeScreen, Dictionary<string, Action> handlers)

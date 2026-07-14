@@ -4,10 +4,10 @@ Local Caves of Qud automation and quality-of-life mod. Current version: `0.1.0`.
 
 ## Current status
 
-- Committed baseline: `main` / `b5c1cdf`.
-- The disassembly simplification and 18-liquid policy passed 66-script warnings-as-errors compilation and **645/645** automated checks. They have not yet received a post-build gameplay matrix.
-- The current uncommitted working tree adds a three-button, rest-only Tidy menu and Auto Charge rule/profile caches.
-- Those working-tree changes have not been compiled or loaded by the game. The 2026-07-14 logs came from an older DLL and are historical evidence only.
+- Current committed baseline: `main` / `f474fea`.
+- At 18:33 on 2026-07-14, the game compiled and loaded all 66 production scripts from `9acda73`, including the three-button/rest-only Tidy implementation and Auto Charge cache. No actual Tidy run was observed; the cache has only preliminary runtime evidence. The session recorded zero Qud Autopilot Warn/Error lines and saved successfully.
+- `f474fea` removes the redundant vanilla faction-screen shortcut. The current release-candidate work also removes player-facing developer tools, adopts conservative fresh-install automation defaults, and withholds experimental Unload from the 0.1.0 menu.
+- Everything after `9acda73` still requires a full restart compile/load and targeted gameplay smoke. The older **645/645** automated result remains static evidence, not a release verdict.
 
 `implemented`, `smoke pass`, and `verified` are deliberately different states. See `Docs/Validation.zh-CN.md` for the current split, active matrices, and evidence.
 
@@ -16,7 +16,7 @@ Local Caves of Qud automation and quality-of-life mod. Current version: `0.1.0`.
 - Rule-driven autoget, Nearby/Zone Pickup, buying, and selling.
 - Standard Scrap follows the vanilla automatic-disassembly switch and trigger chain. Other items require an exact runtime Blueprint selected from eligible direct-inventory objects.
 - Trade helpers select candidates but never confirm the offer; optional empty-trade filtering and vendor repair/recharge are default-off.
-- Reactive/manual reload, cell replacement, and rule-filtered ammo/cell unload.
+- Reactive/manual reload and cell replacement. Ammo/cell Unload remains experimental and is not exposed in the 0.1.0 player menu.
 - Tidy Pack consolidates 18 classified ordinary vanilla pure liquids and then delegates same-item stacking to vanilla. Its menu contains only `Auto tidy after rest`, `Run tidy pack`, and `Back`; zone changes do not trigger Tidy.
 - Local blueprint/XML information, importance markers, optional vanilla journal notes, Mass Psychometry confirmation, message filters, autoexplore assistance, and two-bump vanilla Auto-dig.
 
@@ -34,10 +34,11 @@ Bind `QudAutopilot_OpenMenu`. `QudAutopilot_RunSell` is an optional Trade UI sho
 
 ## Current gates
 
-1. Compile and load the current working tree after a full game restart.
-2. Smoke the three-button rest-only Tidy menu and Auto Charge cache behavior.
-3. Reproduce the Unload edge involving a cell-bearing item that becomes invalid after vanilla removal/stacking; verify modern inventory drag/refresh behavior.
-4. Complete the retained Autoexplore, disassembly, trade, inventory-transaction, coexistence, and physical-uninstall matrices.
+1. Compile and load one frozen release commit after a full game restart.
+2. Smoke the cleaned menu, conservative fresh-install defaults, three-button Tidy, and Auto Charge cache behavior.
+3. Complete the retained Autoget, trade, Autoexplore, disassembly, coexistence, and physical-uninstall matrices. Beta logging and optional `Player.log` mirroring remain enabled by default until Autoget and trade have finished gameplay validation.
+4. Reproduce the experimental Unload invalid-container/modern-inventory edge before exposing that action in a later release.
+5. Build a clean Workshop staging folder, publish it privately, subscribe to that artifact, and smoke the subscribed copy before any public release.
 
 ## Later candidates
 
@@ -59,4 +60,4 @@ Historical plans, audits, baselines, and Workshop surveys were merged into the f
 
 ## Repository hygiene
 
-The manifest loads only `Scripts` and `XML`. Tools, documentation, build products, active Local state, DLLs, and PDBs are not publishable runtime assets.
+The manifest loads only `Scripts` and `XML`, but Workshop upload still needs a clean staging directory. Publish only the manifest, runtime source/XML, packaged rule templates, selected player documentation, `preview.png`, and the generated `workshop.json`. Never upload `.git`, `Tools`, build products, active Local state, DLLs, or PDBs.

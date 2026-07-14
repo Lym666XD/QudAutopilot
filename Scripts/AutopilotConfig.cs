@@ -27,7 +27,6 @@ namespace QudAutopilot
             {
                 written += WriteIfAllowed(AutopilotPaths.ImportantTargetsFile, BuildImportantTargets(), AutopilotConfigKind.State, overwriteExisting, migration);
             }
-            written += WriteIfAllowed(AutopilotPaths.TestMatrixFile, BuildTestMatrix(), AutopilotConfigKind.State, overwriteExisting, migration);
 
             // combat.json is reserved and protected_storage.json is retired. Neither is created
             // or migrated into the active runtime tree.
@@ -84,7 +83,6 @@ namespace QudAutopilot
             builder.AppendLine("Automation settings: " + Exists(AutopilotPaths.AutomationSettingsFile));
             builder.AppendLine("Profile: " + Exists(AutopilotPaths.ProfileFile));
             builder.AppendLine("Important targets: " + Exists(AutopilotPaths.ImportantTargetsFile));
-            builder.AppendLine("Test matrix: " + Exists(AutopilotPaths.TestMatrixFile));
             builder.AppendLine("Retired combat/protected-storage files: inactive (legacy copies are backup-only)");
             return builder.ToString();
         }
@@ -389,17 +387,6 @@ namespace QudAutopilot
                 "{",
                 "  \"version\": 1,",
                 "  \"createdBy\": \"Qud Autopilot\",",
-                "  \"records\": []",
-                "}");
-        }
-
-        private static string BuildTestMatrix()
-        {
-            return Join(
-                "{",
-                "  \"version\": 2,",
-                "  \"createdBy\": \"Qud Autopilot\",",
-                "  \"notes\": \"Manual regression evidence. Records never edit milestone documentation and are external to Caves of Qud saves.\",",
                 "  \"records\": []",
                 "}");
         }

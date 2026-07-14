@@ -36,7 +36,6 @@ namespace QudAutopilot
         public static string LogsDirectory => Path.Combine(RuntimeDirectory, "logs");
         public static string BackupsDirectory => Path.Combine(RuntimeDirectory, "backups");
         public static string MigrationDirectory => Path.Combine(RuntimeDirectory, "migration");
-        public static string ValidationDirectory => Path.Combine(RuntimeDirectory, "validation");
         public static string LastKnownGoodDirectory => Path.Combine(BackupsDirectory, "last-known-good");
         public static string LegacyBackupDirectory => Path.Combine(BackupsDirectory, "legacy-import-v1");
         public static string LegacyBackupV2Directory => Path.Combine(BackupsDirectory, "legacy-import-v2");
@@ -45,7 +44,6 @@ namespace QudAutopilot
         public static string DisassemblyPolicyBackupDirectory => Path.Combine(BackupsDirectory, "disassembly-policy-v1");
         public static string UnassignedStateDirectory => Path.Combine(StateDirectory, "unassigned");
         public static string LogsArchiveDirectory => Path.Combine(LogsDirectory, "archive");
-        public static string ValidationHistoryDirectory => Path.Combine(ValidationDirectory, "history");
 
         // Packaged files are immutable installation assets. Legacy aliases are retained so the
         // one-way migration can keep reading old installs without making them active again.
@@ -59,7 +57,6 @@ namespace QudAutopilot
 
         public static string DocsDirectory => Path.Combine(ModDirectory, "Docs");
         public static string LogFile => Path.Combine(LogsDirectory, "QudAutopilot.log");
-        public static string ValidationReportFile => Path.Combine(ValidationDirectory, "InGameValidationResults.md");
         public static string MigrationReportFile => Path.Combine(MigrationDirectory, "legacy-migration-v1.md");
         public static string MigrationDryRunFile => Path.Combine(MigrationDirectory, "v1", "dry-run.json");
         public static string MigrationResultFile => Path.Combine(MigrationDirectory, "v1", "report.json");
@@ -98,8 +95,6 @@ namespace QudAutopilot
                     : null;
             }
         }
-        public static string TestMatrixFile => Path.Combine(ValidationDirectory, "test_matrix.json");
-
         public static string LegacyAutogetRulesFile => Path.Combine(LegacyRulesDirectory, "autoget.json");
         public static string LegacyDisassembleRulesFile => Path.Combine(LegacyRulesDirectory, "disassemble.json");
         public static string LegacySellRulesFile => Path.Combine(LegacyRulesDirectory, "sell.json");
@@ -112,7 +107,6 @@ namespace QudAutopilot
         public static string LegacyProfileFile => Path.Combine(LegacyStateDirectory, "profile.json");
         public static string LegacyProtectedStorageFile => Path.Combine(LegacyStateDirectory, "protected_storage.json");
         public static string LegacyImportantTargetsFile => Path.Combine(LegacyStateDirectory, "important_targets.json");
-        public static string LegacyTestMatrixFile => Path.Combine(LegacyStateDirectory, "test_matrix.json");
 
         public static void EnsureDirectories()
         {

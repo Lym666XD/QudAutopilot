@@ -80,7 +80,6 @@ namespace QudAutopilot
             ActiveJson,
             PackagedTemplate,
             Retired,
-            HistoryArchive,
             UnassignedArchive,
             DiagnosticArchive,
             UnknownArchive
@@ -447,9 +446,6 @@ namespace QudAutopilot
             Add(result, known, "important targets", AutopilotPaths.LegacyImportantTargetsFile, null,
                 "Config/state/important_targets.json", AutopilotConfigKind.State, CandidateMode.UnassignedArchive,
                 "cb656ebf4a22c7da2de8cb9b5cb90ed7a1010215890e8acb3af82440294cec8a");
-            Add(result, known, "test matrix", AutopilotPaths.LegacyTestMatrixFile, null,
-                "Config/state/test_matrix.json", AutopilotConfigKind.State, CandidateMode.HistoryArchive,
-                "d6fb804e0a36145c597f14e259741a0b7bfe367ee2c2addf82e11cb6021be94b");
             Add(result, known, "protected storage", AutopilotPaths.LegacyProtectedStorageFile, null,
                 "Config/state/protected_storage.json", AutopilotConfigKind.State, CandidateMode.Retired,
                 "cb656ebf4a22c7da2de8cb9b5cb90ed7a1010215890e8acb3af82440294cec8a");
@@ -552,12 +548,6 @@ namespace QudAutopilot
                         case CandidateMode.Retired:
                             item.Classification = "retired";
                             item.PlannedAction = "backup only; never activate";
-                            break;
-                        case CandidateMode.HistoryArchive:
-                            item.Classification = "legacy-test-history";
-                            item.Target = Path.Combine(AutopilotPaths.ValidationHistoryDirectory,
-                                "test_matrix.legacy-" + ShortHash(item.Sha256) + ".json");
-                            item.PlannedAction = "backup and history archive; never count as current pass";
                             break;
                         case CandidateMode.UnassignedArchive:
                             if (StateRecordsAreEmpty(item.PreparedContent))
@@ -666,7 +656,6 @@ namespace QudAutopilot
             return item != null
                 && !string.IsNullOrEmpty(item.Target)
                 && (item.Mode == CandidateMode.ActiveJson
-                    || item.Mode == CandidateMode.HistoryArchive
                     || item.Mode == CandidateMode.UnassignedArchive
                     || item.Mode == CandidateMode.DiagnosticArchive);
         }

@@ -6,7 +6,7 @@
 
 ## 卸载前
 
-在非战斗、非 AutoAct 状态运行 `QudAutopilot_PrepareUninstall`。
+在非战斗、非 AutoAct 状态打开 `Notes / safety -> Prepare uninstall`，阅读确认框后选择 Yes。它是 0.1.0 唯一的卸载审计入口；没有独立 footprint-audit 或测试菜单。
 
 它会：
 
@@ -72,7 +72,6 @@
 
 - `Local/QudAutopilot/rules/`
 - `Local/QudAutopilot/state/`
-- `Local/QudAutopilot/validation/`
 - `Local/QudAutopilot/logs/`
 - `Local/QudAutopilot/backups/`
 - `Local/QudAutopilot/migration/`
@@ -90,7 +89,7 @@
 旧开发 listener 的兼容壳会在加载后尝试自删；Prepare uninstall 只清 loaded scope。不要手工编辑存档删除 part/ability。若审计发现痕迹：
 
 1. 保留存档副本和日志；
-2. 检查 `Full audit`；
+2. 检查 `Prepare uninstall` 写入日志的完整审计；
 3. 在 mod 仍存在时加载相关 zone、保存；
 4. 再运行 Prepare uninstall；
 5. 最终以物理移除后的加载/行动/保存/重载结果判断。

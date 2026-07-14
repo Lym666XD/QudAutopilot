@@ -19,58 +19,62 @@
 
 | 层级 | 状态 |
 |---|---|
-| 当前提交 | `main` / `b5c1cdf`，领先 `origin/main` 4 个提交。 |
+| 当前提交 | `main` / `f474fea`。它删除了与原版重复的派系声望快捷入口。 |
 | 已提交静态基线 | 拆解简化与 18-ID 液体候选：66 scripts warnings-as-errors，645/645。 |
-| 最后真实 loader/runtime 基线 | `5192084`：compile、Harmony、Commands、bootstrap 与 autoget item-event hook smoke。 |
-| 当前工作区候选 | Tidy 三按钮/rest-only、Auto Charge rule/profile cache；未提交、未编译、未实机。 |
-| 最新日志 | 来自修改前旧 DLL，只能证明旧实现会话。 |
+| 最后真实 loader/runtime 基线 | `9acda73`：2026-07-14 18:33 在游戏内编译/加载 66 个 production scripts；Qud Autopilot Warn=0、Error=0，保存成功。 |
+| 当前发布候选 | `f474fea` 之后的菜单收口、保守 fresh-install 默认值、默认键清理及 0.1.0 隐藏 Unload；删除 3 个无玩家价值的开发源文件后预计为 63 scripts。尚未编译或实机。 |
+| 证据边界 | `9acda73` 含 Tidy/cache 和后来删除的派系快捷入口；不能用它证明当前 63-script 候选，也没有观察到实际 Tidy Run/rest。 |
 
-当前工作区候选的产品语义：
+当前发布候选的产品语义：
 
 - Tidy 子菜单只有 `Auto tidy after rest`、`Run tidy pack`、`Back`；zone change 和 pickup 均不触发。
 - Auto Charge cache 只减少规则/profile/settings 重复读取、物化和日志，不改变 cell 选择、动作数、能量、veto 或 partial。
+- 删除玩家可见的 test matrix、debug dump、inventory facts、clear-log 和独立 footprint-audit；`Prepare uninstall` 移至 `Notes / safety` 并增加明确确认。
+- Fresh install 的行为型自动化默认关闭；Beta 阶段继续保留并默认开启 `Write debug log entries` 和 `Mirror log entries to Player.log`，因为 Autoget/交易实机矩阵未完成。
+- 0.1.0 不显示 Unload，但保留其底层代码/配置以继续复现已知边缘。
 
 ## 3. 已有证据
 
 ### 3.1 最后真实 loader/runtime 基线
 
-环境：Caves of Qud `Assembly-CSharp 2.0.211.50`，Unity `6000.0.77f1`，commit `5192084`。
+环境：2026-07-14 18:33 启动的当前游戏，commit `9acda73`。
 
-- 游戏只加载 `Scripts` 与 `XML`；66 个生产脚本 compile、Harmony、Commands XML 和 bootstrap 成功。
-- 新 value-parameter autoget item-event hook 至少命中一次，此后继续约 21 分 46 秒并成功保存。
-- 该会话中 `CheckForAdjacent_Patch`、`GetTypeInfoCount`、`PlatformNotSupportedException`、`RunSegment`、`MODERROR` 和 Qud Autopilot Warn/Error 均为 0。
-- 这只关闭 loader/runtime crash smoke，不证明三条 Autoexplore 入口或完整行为矩阵。
+- 游戏编译并加载 66 个 production scripts；Harmony、Commands XML 和 bootstrap 成功。
+- 最后会话 Qud Autopilot 精确 `Warn=0`、`Error=0`，没有 `MODERROR [Qud Autopilot]`，并成功保存。
+- 会话加载了三按钮/rest-only Tidy 和 Auto Charge cache 实现；没有实际 Tidy Run/rest 报告，cache 也只有初步 smoke，不得升级为模块 verified。
+- 该版本仍包含后来由 `f474fea` 删除的原版派系界面快捷入口；菜单收口、默认值、默认键和 3 个开发源文件删除都在此基线之后。
+- 启动阶段有一次本体 `FactionsStatusScreen.Prewarm -> FactionInterest.GenerateDescription` 的 collection-modified 异常，发生在 Qud Autopilot game-loaded callback 之前且没有本 Mod 栈；暂不归因，但 public gate 仍需只启用本 Mod 的干净启动。
+- 更早的 `5192084` 会话曾证明 value-parameter autoget item-event hook 命中后继续约 21 分 46 秒并保存；它仍不能替代三条 Autoexplore/Autoget 行为矩阵。
 
-### 3.2 已提交静态基线
+### 3.2 历史静态基线
 
-`b5c1cdf` 前的拆解简化、一次性 exact-rule 迁移和 18-ID 液体策略：
+截至 `b5c1cdf` 的拆解简化、一次性 exact-rule 迁移和 18-ID 液体策略：
 
 - 66 个 `Scripts/*.cs` 使用当前游戏 Managed assemblies 与 warnings-as-errors 编译成功；输出只写临时目录。
 - 自动结果合计 **645/645**：Batch 3 30、4B-0 50、4B-1 71、Charge 33、Liquid 52、Safe Stack/Unload 34、4B-3 72、Disassembly Migration 19、Batch 5 50、6 66、7 56、8 59、8A 53。
 - 该批次没有重启后的 gameplay 证据，不能继承旧 Tidy 或其他功能的实机结果。
 
-### 3.3 2026-07-14 旧 DLL 日志审计
+### 3.3 早期 Unload/Auto Charge 限制证据
 
-- Qud Autopilot：精确 `Warn=1`、`Error=0`；无 Qud Autopilot 异常调用栈、`MODERROR` 或旧 Harmony 崩溃指纹。
-- Unload 计划 13 项，提交 8 次原版动作，确认弹出 7 个 cell；第 8 次原版返回 true 后 container invalid，最低后置观察无法成立，因此标记 possible-partial、停止剩余项、不重试、不手写回滚。
+- 一次较早会话中，Unload 计划 13 项，提交 8 次原版动作，确认弹出 7 个 cell；第 8 次原版返回 true 后 container invalid，最低后置观察无法成立，因此标记 possible-partial、停止剩余项、不重试、不手写回滚。
 - 稍后 `Player.log` 出现把 graveyard `Linear Cannon` 加回背包的错误和 `PickGameObjectLine.OnEndDrag` 越界。没有 Qud Autopilot 栈，不能确认归因；同类对象和时间关系使其成为定向复现项。
-- Auto Charge 至少进入 2,587 次重复空 `charge.json` 日志调用，证明旧热路径真实存在。
-- DLL 时间及符号均早于当前 Tidy/cache 源码，因此以上不能验证当前工作区候选。
+- 同一早期证据曾记录 Auto Charge 至少 2,587 次重复空 `charge.json` 日志调用，证明旧热路径真实存在。`9acda73` cache 只有初步正面迹象，仍需 warm-turn/失效矩阵量化。
+- 上述限制是 0.1.0 隐藏 Unload 的依据，不是当前 63-script 发布候选已通过或失败的证据。
 - Galaxy SDK 初始化、Hypertractor suppression 诊断以及退出阶段 ThreadAbort/PlatformService NRE 不属于 Qud Autopilot。
 
 ## 4. 模块状态与下一门
 
 | 模块 | 当前状态 | 下一门 |
 |---|---|---|
-| Loader / Harmony / Commands | 旧基线 `smoke pass` | 当前候选完整重启后的 compile/load smoke。 |
+| Loader / Harmony / Commands | `9acda73` 66-script `smoke pass` | 当前 63-script 候选完整重启后的 compile/load smoke。 |
 | 配置与迁移 | `implemented` | 空 Local、真实升级 Local、损坏单文件。 |
 | Autoget / Pickup | runtime hook `smoke pass` | 三入口、veto、topology/energy/100 targets。 |
 | Disassembly | 简化策略 `static pass` | 原版开关、标准 Scrap、exact Blueprint、迁移和动作矩阵。 |
 | Buy / Sell / Zone Trade | `implemented` | 现代/经典 UI、价格/水/负重、stale/refresh、共存。 |
 | Vendor Repair / Recharge | `implemented`，默认关闭 | 价格、Count、partial、取消、共存。 |
-| Reload / Charge | 基础 replacement 有旧观察；cache `implemented` | cache 失效/性能，以及 veto、能量、事件、partial。 |
-| Unload | `implemented`；失效容器边缘待复现 | duplicate/stack、对象失效、inventory drag/refresh、停止语义。 |
-| Liquid / Safe Stack / Tidy | 18-ID `static pass`；rest-only `implemented` | 三按钮、手动/rest、zone 负例、液体与 partial。 |
+| Reload / Charge | 基础 replacement 有旧观察；cache 仅初步 runtime evidence | cache 失效/性能，以及 veto、能量、事件、partial。 |
+| Unload | 底层 `implemented`，0.1.0 菜单隐藏 | duplicate/stack、对象失效、inventory drag/refresh、停止语义；通过后再决定是否发布。 |
+| Liquid / Safe Stack / Tidy | 18-ID `static pass`；rest-only 已加载但未运行 | 三按钮、手动/rest、zone 负例、液体与 partial。 |
 | Wiki / Psychometry | `implemented` | modern/classic、spoiler/RD/recipe/共存。 |
 | Markers / Journal / Messages | `implemented` | 信号、跨 GameID、cleanup、UI、长时与共存。 |
 | Autoexplore / Auto-dig | crash hotfix `smoke pass`；two-bump `implemented` | 路径、装备/能量/Drill、共存。 |
@@ -80,7 +84,10 @@
 
 ### `candidate_smoke_2026_07_14`
 
-- 完全退出后启动，确认 production compile、Harmony、Commands 和主菜单无错误。
+- 完全退出后启动，确认当前 63 个 production scripts compile、Harmony、Commands 和主菜单无错误；不得沿用 `9acda73` 的 66-script 结果。
+- 主菜单没有 Testing/debug 根项；Info/现代 TradeScreen 没有 dump；Status/config 没有 clear-log；没有独立 footprint audit 或 Unload。`Notes / safety -> Prepare uninstall` 必须先明确确认。
+- 用空 `Local/QudAutopilot` 检查 fresh install：autoget hook、液体容器拾取、自动装弹、Mass Psychometry、Auto-dig、远处 hostile 忽略、Autoexplore prep、Auto Charge、Tidy、journal 和交易服务均关闭；只读 Wiki/markers/cooking hints/stop reason 保持设计默认。
+- `Write debug log entries` 与 `Mirror log entries to Player.log` 默认开启且可分别关闭；关闭后不改变功能 gate。Trade Repair/Recharge commands 没有默认键。
 - Tidy 菜单恰好三个按钮；手动 Run 可用；`r/r+/z` 有效休息触发一次；真实 zone change 必须零触发。
 - 休息零回合取消、Wait、Wait N、Make Camp、威胁、正伤害、busy AutoAct、toggle off/on 均不得延迟误跑。
 - Auto Charge warm turns 不反复物化或记录 rules；规则内容 SHA、profile、settings generation、Initialize/check config 和显式 reload 各正确失效一次；动作语义不变。
@@ -166,17 +173,23 @@
 
 ## 8. 后续路线
 
-1. 先完成当前候选的 compile/load 与定向 smoke。
-2. 定向复现 Unload 失效容器/UI drag 边缘，再决定是否改事务或只刷新 UI。
-3. 下一项产品功能优先做只读 `Explain this item`：显示命中的 pickup/buy/sell/disassembly/unload 规则、安全层和最终跳过原因。
-4. 只有新日志仍证明有成本时，才优化 Auto Charge 单次计划内 socket 过滤/charge-percent 计算；不建立跨回合 GameObject 安全缓存。
-5. Tidy 零变化报告压成单行属于低优先级维护项。
+1. 冻结当前发布候选，完成 63-script compile/load、菜单/default/keybind smoke；在此之前不更新 Workshop 为已通过。
+2. 完成 Autoget 与交易矩阵；Beta 日志开关在这两组证据充分之前继续保留并默认开启。
+3. 用干净 staging 发布 Private Workshop 项并订阅回测；public 只使用订阅到的实际 artifact 结果。
+4. 定向复现 Unload 失效容器/UI drag 边缘。0.1.0 保持隐藏，通过后再决定改事务、只刷新 UI 或正式开放。
+5. 下一项产品功能候选为只读 `Explain this item`；只有新日志仍证明有成本时才继续优化 Auto Charge。
 
 明确不做：高价值 cell 保护、自动战斗、ammo recovery、混合液体合并、自动确认交易、网络 Wiki、默认 journal 写入、Steam Deck 特化、faction reputation/全局 hostility 修改、全 Blueprint 实例化模拟和 QudTweaker appearance。
 
 ## 9. 发布门与记录格式
 
-发布候选至少要求当前游戏 build 的 production compile/Harmony/Commands 成功；受影响测试 ID 有真实记录；三类物理卸载存档通过；默认不写自定义存档类型；坏配置不放宽破坏性动作；现行文档互相一致。
+发布候选至少要求：
+
+1. 冻结 commit 在当前游戏 build 中完成 production compile/Harmony/Commands；受影响测试 ID 有真实记录，三类物理卸载存档通过。
+2. Fresh Local 默认值、无默认交易键、清理后的玩家菜单、日志开关和坏配置 fail-closed 均与文档一致。
+3. 建立独立 clean staging，只包含 `manifest.json`、`Scripts/`、`XML/`、`Config/rules/`、选定玩家文档、`preview.png` 和 uploader 生成的 `workshop.json`；不得包含 `.git`、`Tools`、`bin/obj`、DLL/PDB、Local state 或日志。
+4. 先发布为 Private，订阅自己的 Workshop artifact，移开本地开发副本，再从正常 Steam 启动完成 compile/load、主菜单、配置初始化、保存/重载和卸载 smoke；通过后才改 Public。
+5. Workshop 标题、Beta 描述、版本、作者、tags、预览图、依赖/兼容说明和更新日志均人工检查。当前只是发布门定义，不表示这些步骤已经完成。
 
 ```text
 测试 ID：
@@ -195,4 +208,4 @@ mod commit：
 备注：
 ```
 
-游戏内 helper 只把人工观察写入 `Local/QudAutopilot/validation/test_matrix.json`，不会自动把本文件中的状态改成 verified。
+发布版没有游戏内 test-matrix helper。人工记录必须明确写入上述字段；任何源码、日志或口头观察都不会自动把本文件中的状态改成 verified。
