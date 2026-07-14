@@ -6,7 +6,7 @@ Local Caves of Qud automation and quality-of-life mod. Current version: `0.1.0`.
 
 - Committed baseline: `main` / `b5c1cdf`.
 - The disassembly simplification and 18-liquid policy passed 66-script warnings-as-errors compilation and **645/645** automated checks. They have not yet received a post-build gameplay matrix.
-- The current uncommitted working tree adds a three-button, rest-only Tidy menu; Auto Charge rule/profile caches; and a read-only shortcut to the vanilla faction reputation screen.
+- The current uncommitted working tree adds a three-button, rest-only Tidy menu and Auto Charge rule/profile caches.
 - Those working-tree changes have not been compiled or loaded by the game. The 2026-07-14 logs came from an older DLL and are historical evidence only.
 
 `implemented`, `smoke pass`, and `verified` are deliberately different states. See `Docs/Validation.zh-CN.md` for the current split, active matrices, and evidence.
@@ -18,7 +18,6 @@ Local Caves of Qud automation and quality-of-life mod. Current version: `0.1.0`.
 - Trade helpers select candidates but never confirm the offer; optional empty-trade filtering and vendor repair/recharge are default-off.
 - Reactive/manual reload, cell replacement, and rule-filtered ammo/cell unload.
 - Tidy Pack consolidates 18 classified ordinary vanilla pure liquids and then delegates same-item stacking to vanilla. Its menu contains only `Auto tidy after rest`, `Run tidy pack`, and `Back`; zone changes do not trigger Tidy.
-- A read-only shortcut opens the vanilla faction reputation page, including while the Qud Autopilot master switch is off.
 - Local blueprint/XML information, importance markers, optional vanilla journal notes, Mass Psychometry confirmation, message filters, autoexplore assistance, and two-bump vanilla Auto-dig.
 
 ## Safety and save boundary
@@ -36,7 +35,7 @@ Bind `QudAutopilot_OpenMenu`. `QudAutopilot_RunSell` is an optional Trade UI sho
 ## Current gates
 
 1. Compile and load the current working tree after a full game restart.
-2. Smoke the three-button rest-only Tidy menu, faction shortcut, and Auto Charge cache behavior.
+2. Smoke the three-button rest-only Tidy menu and Auto Charge cache behavior.
 3. Reproduce the Unload edge involving a cell-bearing item that becomes invalid after vanilla removal/stacking; verify modern inventory drag/refresh behavior.
 4. Complete the retained Autoexplore, disassembly, trade, inventory-transaction, coexistence, and physical-uninstall matrices.
 

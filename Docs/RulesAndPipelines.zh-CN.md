@@ -214,13 +214,6 @@
 - Spoiler toggle 开启时，允许上述未鉴定信息，但 action title、panel title/body、Structured Preview 行/详情/报告及 nested object 都必须明确传播 `[SPOILER]`。
 - 这一边界只约束 Qud Autopilot 自己的本地面板和 preview；其他 mod 独立注册的网络 Wiki/action 不会自动经过该 gate。
 
-### 原版派系声望页
-
-- `View all faction reputations` 不枚举、缓存或重写 faction 数据，只把当前玩家交给原版 `Screens.ShowPopup("Factions", actor)`。
-- 可见性、最终声望、关系文字、排序、搜索和 modern/classic 呈现均由原版页面负责；Qud Autopilot 不披露 `Visible=false` 的内部派系。
-- 入口只读，不修改 reputation、journal、save 或 Local state，因此不经过 Master switch 的 gameplay gate；仍要求有效玩家和 active game，并保留外层异常边界。
-- 当前候选尚未实机确认页面关闭后菜单返回/压栈行为。
-
 ### Mass Psychometry
 
 - 唯一批量入口是玩家从原版 ability list 主动使用的 Psychometry ability command。物品 context/action 中的 Psychometry 保持原版单件。Owner、actor、player、总开关和 `Mass psychometry prompt` 任一不匹配时 fail-open，让后续原版/其他 mod 处理；没有 Qud Autopilot 独立 Preview/Run command。

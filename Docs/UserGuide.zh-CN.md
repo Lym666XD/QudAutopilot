@@ -17,7 +17,7 @@
 
 大部分功能都在主菜单里，不再建议绑定大量独立 keybind。
 
-Options 只保留总开关、安全、日志/诊断、两个原版消息过滤和扫描范围等 10 个全局项；拾取、拆解、装备维护、Wiki、notes 和探索行为由主菜单写入外部 `automation_settings.json`。总开关关闭时，自动化和 gameplay patch 必须停止；状态、配置、诊断、note 清理、卸载准备，以及纯只读的原版派系声望页仍可使用。
+Options 只保留总开关、安全、日志/诊断、两个原版消息过滤和扫描范围等 10 个全局项；拾取、拆解、装备维护、Wiki、notes 和探索行为由主菜单写入外部 `automation_settings.json`。总开关关闭时，自动化和 gameplay patch 必须停止；状态、配置、诊断、note 清理和卸载准备仍可使用。
 
 ## 菜单分组
 
@@ -27,7 +27,7 @@ Options 只保留总开关、安全、日志/诊断、两个原版消息过滤�
 - `Trade / buy / sell`：出售/购买候选、Zone Trade、交易规则。
 - `Equipment maintenance`：装弹、换 cell、卸载、从 ability list 激活时的 Mass Psychometry prompt。
 - `Tidy pack`：液体集中 + Safe Stack。
-- `Information / wiki`：原版派系声望页快捷入口、本地 XML 面板、物品 action、importance markers。
+- `Information / wiki`：本地 XML 面板、物品 action、importance markers。
 - `Explore`：autoexplore prep、远处 hostile 忽略、手动 bump Auto-dig assistance 开关。
 - `Notes / safety`：journal note、安全报告、卸载审计。
 - `Testing / debug / uninstall`：debug dump、test matrix、prepare uninstall。
@@ -223,10 +223,6 @@ Tidy Pack 子菜单固定只有三个按钮：
 旧 JSON key `AutoTidyAfterZoneOrRest` 仅为现有 v2/v3 Local 配置兼容而保留，当前运行时含义是 rest-only，完全不观察 zone。更早的 pickup 后 Tidy 同样已退役。
 
 18-ID 策略已通过静态验证；三按钮/rest-only 调度属于当前工作区候选，尚未编译或在新游戏进程中验证。C#/XML 不会热重载，旧日志不能作为这版功能通过证据。
-
-### 派系声望
-
-`View all faction reputations` 直接打开当前游戏版本的原版 Reputation 页面。它沿用原版的可见派系、最终声望、关系说明、排序和搜索，不自建或复制 faction 数据；隐藏内部派系仍服从原版 `Visible` 边界。该入口只读，不修改声望或存档状态，因此 Master switch 关闭时也可使用。关闭页面后应返回 `Information / wiki` 菜单；现代/经典 UI 和返回行为仍待当前候选首次实机确认。
 
 ### 本地 XML / Wiki
 

@@ -813,7 +813,7 @@ namespace QudAutopilot
                 AutopilotInfoAutomationSettings settings = AutopilotAutomationSettings.Current.Info;
                 int choice = Popup.PickOption(
                     Title: "Qud Autopilot: Info / Wiki / Importance Markers",
-                    Intro: "Read-only local wiki tools, the vanilla faction reputation browser, and runtime display markers. These do not rename objects or add parts.",
+                    Intro: "Read-only local wiki tools and runtime display markers. These do not rename objects or add parts.",
                     Options: new string[]
                     {
                         CheckBox(settings.LocalWikiItemAction) + "Local wiki/XML access and item action",
@@ -823,7 +823,6 @@ namespace QudAutopilot
                         CheckBox(settings.LowCellImportanceMarkers) + "Low cell marker",
                         CheckBox(settings.ImportantTargetMarkers) + "Important NPC marker",
                         CheckBox(settings.CookingIngredientHints) + "Cooking ingredient hints",
-                        "View all faction reputations",
                         "Blueprint / local XML panel",
                         "Structured preview browser",
                         "Dump inventory facts",
@@ -855,36 +854,21 @@ namespace QudAutopilot
                         AutopilotAutomationSettings.ToggleCookingIngredientHints();
                         continue;
                     case 7:
-                        ShowFactionReputations(actor);
-                        continue;
-                    case 8:
                         RunFeatureAction(actor, AutopilotOption.IsLocalXmlItemAction, "local wiki/XML", ShowBlueprintPanel);
                         continue;
-                    case 9:
+                    case 8:
                         RunFeatureAction(actor, AutopilotOption.IsStructuredPreviewModule, "structured preview", BrowseStructuredPreview);
                         continue;
-                    case 10:
+                    case 9:
                         DumpInventoryFacts(actor);
                         continue;
-                    case 11:
+                    case 10:
                         ManageImportantTargets(actor);
                         continue;
                     default:
                         return;
                 }
             }
-        }
-
-        private static void ShowFactionReputations(GameObject actor)
-        {
-            if (!GameObject.Validate(actor) || The.Game == null || The.Game.PlayerReputation == null)
-            {
-                MessageQueue.AddPlayerMessage("Faction reputations are unavailable without an active player game.");
-                return;
-            }
-
-            AutopilotLog.Info("Opening the vanilla faction reputation screen.");
-            Screens.ShowPopup("Factions", actor);
         }
 
         private static void ShowExploreMenu(GameObject actor)

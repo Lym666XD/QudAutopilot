@@ -22,14 +22,13 @@
 | 当前提交 | `main` / `b5c1cdf`，领先 `origin/main` 4 个提交。 |
 | 已提交静态基线 | 拆解简化与 18-ID 液体候选：66 scripts warnings-as-errors，645/645。 |
 | 最后真实 loader/runtime 基线 | `5192084`：compile、Harmony、Commands、bootstrap 与 autoget item-event hook smoke。 |
-| 当前工作区候选 | Tidy 三按钮/rest-only、Auto Charge rule/profile cache、原版派系声望快捷入口；未提交、未编译、未实机。 |
+| 当前工作区候选 | Tidy 三按钮/rest-only、Auto Charge rule/profile cache；未提交、未编译、未实机。 |
 | 最新日志 | 来自修改前旧 DLL，只能证明旧实现会话。 |
 
 当前工作区候选的产品语义：
 
 - Tidy 子菜单只有 `Auto tidy after rest`、`Run tidy pack`、`Back`；zone change 和 pickup 均不触发。
 - Auto Charge cache 只减少规则/profile/settings 重复读取、物化和日志，不改变 cell 选择、动作数、能量、veto 或 partial。
-- `View all faction reputations` 直接打开原版只读页面，Master switch 关闭时仍可使用。
 
 ## 3. 已有证据
 
@@ -56,7 +55,7 @@
 - Unload 计划 13 项，提交 8 次原版动作，确认弹出 7 个 cell；第 8 次原版返回 true 后 container invalid，最低后置观察无法成立，因此标记 possible-partial、停止剩余项、不重试、不手写回滚。
 - 稍后 `Player.log` 出现把 graveyard `Linear Cannon` 加回背包的错误和 `PickGameObjectLine.OnEndDrag` 越界。没有 Qud Autopilot 栈，不能确认归因；同类对象和时间关系使其成为定向复现项。
 - Auto Charge 至少进入 2,587 次重复空 `charge.json` 日志调用，证明旧热路径真实存在。
-- DLL 时间及符号均早于当前 Tidy/cache/faction 源码，因此以上不能验证当前工作区候选。
+- DLL 时间及符号均早于当前 Tidy/cache 源码，因此以上不能验证当前工作区候选。
 - Galaxy SDK 初始化、Hypertractor suppression 诊断以及退出阶段 ThreadAbort/PlatformService NRE 不属于 Qud Autopilot。
 
 ## 4. 模块状态与下一门
@@ -72,7 +71,7 @@
 | Reload / Charge | 基础 replacement 有旧观察；cache `implemented` | cache 失效/性能，以及 veto、能量、事件、partial。 |
 | Unload | `implemented`；失效容器边缘待复现 | duplicate/stack、对象失效、inventory drag/refresh、停止语义。 |
 | Liquid / Safe Stack / Tidy | 18-ID `static pass`；rest-only `implemented` | 三按钮、手动/rest、zone 负例、液体与 partial。 |
-| Faction / Wiki / Psychometry | `implemented` | 原版页面/返回、modern/classic、spoiler/RD/recipe/共存。 |
+| Wiki / Psychometry | `implemented` | modern/classic、spoiler/RD/recipe/共存。 |
 | Markers / Journal / Messages | `implemented` | 信号、跨 GameID、cleanup、UI、长时与共存。 |
 | Autoexplore / Auto-dig | crash hotfix `smoke pass`；two-bump `implemented` | 路径、装备/能量/Drill、共存。 |
 | Physical uninstall | `not verified` | 三类 disable/remove/reinstall save。 |
@@ -84,7 +83,6 @@
 - 完全退出后启动，确认 production compile、Harmony、Commands 和主菜单无错误。
 - Tidy 菜单恰好三个按钮；手动 Run 可用；`r/r+/z` 有效休息触发一次；真实 zone change 必须零触发。
 - 休息零回合取消、Wait、Wait N、Make Camp、威胁、正伤害、busy AutoAct、toggle off/on 均不得延迟误跑。
-- 派系入口在 Master switch on/off 均打开原版页面；可见本体/Mod 派系、数值、排序/搜索和返回正常；隐藏派系不披露；打开/关闭不改声望、journal、save 或 Local state。
 - Auto Charge warm turns 不反复物化或记录 rules；规则内容 SHA、profile、settings generation、Initialize/check config 和显式 reload 各正确失效一次；动作语义不变。
 
 ### `autoexplore_runtime_paths`
