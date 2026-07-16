@@ -115,7 +115,14 @@ namespace QudAutopilot
             builder.AppendLine().AppendLine();
             builder.AppendLine("This action never pours, drains, transfers, or otherwise unloads liquid.");
             builder.AppendLine("Any target or contained payload holding liquid is skipped, including neutron flux and modded liquids.");
-            builder.AppendLine("Items at risk of becoming an invalid merged stack are also skipped.");
+            if (Scope == AutopilotUnloadScope.Ammo)
+            {
+                builder.AppendLine("Ammunition targets at risk of becoming an invalid merged container are also skipped.");
+            }
+            else if (Scope == AutopilotUnloadScope.Cells)
+            {
+                builder.AppendLine("The original removal may stack the ejected cells; it does not stack-check the artifact container.");
+            }
             builder.AppendLine();
             builder.AppendLine("Each accepted target uses one original game action. Earlier results remain committed if a later action fails.");
             if (Items.Count > 0)
@@ -416,6 +423,30 @@ namespace QudAutopilot
                 GameObject item = items[i];
                 try
                 {
+                    bool hasSelectedPayload = false;
+                    if (IncludesAmmo(scope))
+                    {
+                        MagazineAmmoLoader loader = item.GetPart<MagazineAmmoLoader>();
+                        if (loader != null)
+                        {
+                            GameObject ammo = loader.Ammo;
+                            hasSelectedPayload = GameObject.Validate(ref ammo);
+                        }
+                    }
+                    if (!hasSelectedPayload && IncludesCells(scope))
+                    {
+                        EnergyCellSocket socket = item.GetPart<EnergyCellSocket>();
+                        if (socket != null)
+                        {
+                            GameObject cell = socket.Cell;
+                            hasSelectedPayload = GameObject.Validate(ref cell);
+                        }
+                    }
+                    if (!hasSelectedPayload)
+                    {
+                        continue;
+                    }
+
                     string skipReason;
                     if (!TryVerifyNoLiquidContents(item, out skipReason))
                     {
@@ -529,12 +560,6 @@ namespace QudAutopilot
             if (!IsSafeContainedPayload(actor, item, cell, out reason))
             {
                 AddSkip(report, item, "slotted cell is not safe: " + reason);
-                return;
-            }
-            if (HasPotentialEmptyMergePeer(actor, item, UnloadCandidateKind.Cell, out reason))
-            {
-                report.StackMergeRiskSkipped++;
-                AddSkip(report, item, "cell ejection could invalidate a merged container: " + reason);
                 return;
             }
             if (!MatchesOptionalFilter(cell, rules.Cells, out reason))
@@ -929,11 +954,6 @@ namespace QudAutopilot
             if (!MatchesOptionalFilter(cell, rules.Cells, out reason))
             {
                 reason = "cell no longer matches the unload rule snapshot: " + reason;
-                return false;
-            }
-            if (HasPotentialEmptyMergePeer(actor, item, UnloadCandidateKind.Cell, out reason))
-            {
-                reason = "cell ejection could invalidate a merged container: " + reason;
                 return false;
             }
             return true;

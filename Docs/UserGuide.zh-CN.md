@@ -197,7 +197,7 @@ Trade / buy / sell 菜单另有三个 v3 开关：
 - `Eject ammunition...` 与 `Eject power cells...` 是两个独立入口；每次先建立候选预览并要求 Yes/No 确认，不再提供会同时处理两类内容的 `Run unload all`。
 - **这两个动作绝不清空物品内液体。** 目标物本身、弹药、电池或其可见嵌套内容只要带有任意非空 `LiquidVolume`，整件目标就硬跳过；包括 neutron flux、lava、acid、未知或 Mod 液体。外部 `unload.json` 不能绕过该边界。
 - 装备中的目标默认跳过，只有 `unload_equipped_container` 规则明确允许才处理。每个接受的候选最多提交一次对应原版动作：弹药走 `UnloadMagazineAmmo`，电池走 `EnergyCellSocket.AttemptRemoveCell`；不会调用液体倾倒/转移动作。
-- 若直接背包已有同 Blueprint 的空同类物品，目标会因潜在原版合堆/对象失效而保守跳过。每次动作前会重新核对液体、holder、规则和空同类对象；原版 false、异常或最低后置状态不成立时立即停止，已完成结果不回滚并报告可能部分完成。
+- 弹药路径若发现直接背包已有同 Blueprint 的空 loader peer，会因潜在容器合堆/对象失效而保守跳过。电池路径不会使用这个容器 peer 限制：当前原版 `AttemptRemoveCell(CheckStack:true)` 只对弹出的 cell 执行 `CheckStack()`，不会 stack-check artifact 容器。每次动作前仍会重新核对液体、holder 和规则；原版 false、异常或最低后置状态不成立时立即停止，已完成结果不回滚并报告可能部分完成。
 - 当前上述行为已有当前 DLL warnings-as-errors 编译与针对性 harness 静态证据；Magnetic Bottle/neutron flux、重复容器、现代背包刷新/drag 和事件/能量仍需真实游戏 smoke，不能称为 `verified`。
 
 ### Tidy Pack
