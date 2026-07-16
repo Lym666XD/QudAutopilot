@@ -71,6 +71,7 @@ Beta 阶段保留日志开关，并让 `Write debug log entries` 与 `Mirror log
 下面三个降噪/原版消息 Options 彼此独立：
 
 - `Reduce repeated log lines`：只折叠 `Local/QudAutopilot/logs/QudAutopilot.log` / Qud Autopilot 自己的短 Info/Debug 重复行，默认开启。它不再修改原版 `Terse`，不决定下面两类原版消息。Warn、Error、exception、force、多行或过长报告不折叠。
+- 外部日志单文件达到约 4 MiB 后自动轮转，保留 `QudAutopilot.log.1` 到 `.3`。轮转失败不会吞掉当前诊断；Mod 会继续尝试写 active log，并向 Player.log 输出警告。
 - `Hide routine watervine pass-by messages`：默认关闭。开启后只在原版 `Physics.SkipInPassingBy` 的单对象决策中忽略 blueprint 精确等于 `Watervine`、没有 runtime `SeenMessage`、不被原版 `IsImportant()` 视为重要（包括 QuestItem/Storied/玩家 mark）且没有 `Brain` 的普通对象。任一检查异常都 fail-open。`Gnawed Watervine`、Chiliad/Bloody 等异常或任务可能有意义的变体仍保留在原版 “You pass by ...” 列表。
 - `Reduce repeated blocked-path messages`：默认关闭。它只替换普通地面移动中唯一的 “The way is blocked by ...” 显示调用。第一行始终显示；之后只在同 GameID、同 zone、同一玩家对象、同一 blocker 对象、完全相同文本，且距离最后一条实际显示的该行不超过 3 个 turn 时折叠。被折叠的尝试不刷新窗口，所以持续撞同一堵墙仍会稀疏提醒。不同物体即使文字一样也不折叠；碰撞、world map、战斗、危险和其他文本不受影响。
 
@@ -78,7 +79,7 @@ Beta 阶段保留日志开关，并让 `Write debug log entries` 与 `Mirror log
 
 如果同时启用 Workshop `3395456880`（`You Pass by.. Nothing!`），它自己的 `Hide 'You pass by ..' messages` 选项默认为 Yes，会通过全局 `Terse` 隐藏整类 pass-by 消息。要单独测试 Qud Autopilot 的精确 Watervine 过滤，必须先关闭该 Workshop 选项。
 
-这些过滤器的真实 UI、Workshop 共存和长时性能矩阵见 `Validation.zh-CN.md`。
+这些过滤器仍属于 Beta 功能；与其他消息过滤 Mod 共存时，请分别开关并观察原版消息是否仍可恢复。
 
 ## 规则怎么用
 
@@ -104,7 +105,7 @@ Beta 阶段保留日志开关，并让 `Write debug log entries` 与 `Mirror log
 
 旧 `rules/disassemble.json` 只保留迁移/恢复证据；运行时不会继续把它当作拆解候选规则。
 
-详细语义见 `RulesAndPipelines.zh-CN.md`。
+高级字段、action 名称与默认安全说明以随 Mod 发布的 JSON 模板及游戏内 Preview 为准。
 
 ## 常用模块
 
@@ -221,7 +222,7 @@ Tidy Pack 子菜单固定只有三个按钮：
 
 液体 preview 会标明仅预览/仅目标的容器。Safe Stack 会跳过 data disk、未识别 artifact、液体容器、普通容器、有 cell 的物品；它不直接改 stack Count。
 
-当前事务已删除 liquid 字段级 rollback/process-lock；真实 veto、事件、能量和原版 partial-failure 矩阵见 `Validation.zh-CN.md`。
+当前事务不实现 liquid 字段级 rollback/process-lock；原版 veto、异常或后置观察不确定时会停止后续事务，并报告可能部分完成。
 
 自动触发只认 AutoAct `r`（自身痊愈）、`r+`（队伍痊愈）、`z`（到早晨）。必须在该休息会话中至少观察到玩家一次 `PassTurn`；之后正常结束或手动取消都算“休息后”。普通 Wait、Wait N、Make Camp 和 zone change 都不触发。
 
@@ -229,7 +230,7 @@ Tidy Pack 子菜单固定只有三个按钮：
 
 旧 JSON key `AutoTidyAfterZoneOrRest` 仅为现有 v2/v3 Local 配置兼容而保留，当前运行时含义是 rest-only，完全不观察 zone。更早的 pickup 后 Tidy 同样已退役。
 
-`9acda73` 已在 2026-07-14 18:33 的游戏进程中完成 66-script 编译/加载，且该会话 Qud Autopilot Warn/Error 为 0、保存成功；这只能证明包含三按钮/rest-only 与 Auto Charge cache 的程序集可加载，不代表手动/rest Tidy 行为矩阵已经通过。其后的发布菜单、默认值和派系快捷入口清理仍需新进程验证。
+本版本仍为 Beta。首次测试手动或休息后 Tidy 时，请使用可丢弃存档，并确认危险、特殊、mixed、unknown 与 Mod 液体只显示 skip。
 
 ### 本地 XML / Wiki
 
@@ -244,7 +245,7 @@ Tidy Pack 子菜单固定只有三个按钮：
 - 关闭时，未鉴定物品不获得 Local Wiki action，直接 handler 和最终 renderer 也会拒绝完整 blueprint/parts/XML。Structured Preview 的列表、搜索、详情和外部报告使用未鉴定名与脱敏文本；已鉴定 root 中引用的未鉴定 ammo、cell 或 reflected object 也独立脱敏。
 - 开启时，这些未鉴定 root 和 nested object 可以显示完整本地信息，但 action、面板、Structured Preview 和报告会显式标记 `[SPOILER]`。
 
-真实物品、现代/经典 inventory UI 与其他 Wiki Mod 共存矩阵见 `Validation.zh-CN.md`。
+现代/经典 inventory UI 与其他 Wiki Mod 的共存仍属于 Beta 测试范围；出现返回界面异常时请附带日志报告。
 
 旧版 Local Wiki inventory action 可能留下原版 bookkeeping 属性。新 handler 在原版处理前消费命令，不再新增这些属性；`Prepare uninstall` 会清理当前 loaded scope 内的旧属性。
 
@@ -289,7 +290,7 @@ Important-target observation 已完全移出 display-name 格式化：显示 mar
 
 候选使用 actor-specific 原版 inventory action、epistemic status 2、复杂度/Sifrah 限制、exact `ActiveBlueprint ?? Blueprint` 以及 exact learned/known recipe 语义。它不添加 Qud Autopilot 自定义 part/effect/system，但会像原版 Psychometry 一样改变角色已学 recipe 状态。
 
-真实 ability UI、Reality Distortion、Sundries 共存、recipe 存档和卸载后读档矩阵见 `Validation.zh-CN.md`。
+ability UI、Reality Distortion、Sundries 共存、recipe 存档和卸载后读档仍属于 Beta 测试范围。
 
 ### Protected Storage
 
@@ -314,7 +315,7 @@ auto-dig 只辅助玩家的手动方向移动，流程是“两次 bump”：
 
 第一次 `AutoEquip` 一旦开始，无论原版返回 false、其他 mod 中途 veto、抛异常，或提示/日志本身失败，当前 bump 都不会继续攻击墙；这样不会在同一玩家输入中同时装备和攻击。Qud Autopilot 不会自动换回原武器，玩家需要自行装备。
 
-该功能不会接管 AutoMove、Confused movement、AutoAct、autoexplore 或 `CmdAttackNearest`。Qud Autopilot 自身不 patch `PathAsBurrower`，不添加/移除 `Digging` part、ability、effect 或自定义 Drill，也不让背包工具进行 contextual attack；成功装备后，工具的原版 `EquippedEvent` 仍可像玩家手动装备时一样管理 vanilla `Digging`。装备槽、不可卸/诅咒装备、敌对墙确认、能量/Drill 与其他 Mod 行为矩阵见 `Validation.zh-CN.md`。
+该功能不会接管 AutoMove、Confused movement、AutoAct、autoexplore 或 `CmdAttackNearest`。Qud Autopilot 自身不 patch `PathAsBurrower`，不添加/移除 `Digging` part、ability、effect 或自定义 Drill，也不让背包工具进行 contextual attack；成功装备后，工具的原版 `EquippedEvent` 仍可像玩家手动装备时一样管理 vanilla `Digging`。装备槽、不可卸/诅咒装备、敌对墙确认、能量/Drill 与其他 Mod 共存仍属于 Beta 测试范围。
 
 ## macOS / Harmony
 

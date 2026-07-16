@@ -16,6 +16,8 @@ namespace QudAutopilot
 
     internal static class AutopilotLog
     {
+        private const long MaxLogFileBytes = 4L * 1024L * 1024L;
+        private const int RetainedLogArchives = 3;
         private static readonly object Gate = new object();
         private static readonly List<string> RecentLines = new List<string>();
         private static bool _sessionStarted;
@@ -220,9 +222,11 @@ namespace QudAutopilot
         private static void AppendLogFileLocked(string line)
         {
             string logFile = EnsureLogDirectoryLocked(force: false);
+            string text = line + Environment.NewLine;
             try
             {
-                File.AppendAllText(logFile, line + Environment.NewLine);
+                RotateLogIfNeededLocked(logFile, Encoding.UTF8.GetByteCount(text));
+                File.AppendAllText(logFile, text);
             }
             catch (DirectoryNotFoundException)
             {
@@ -230,7 +234,45 @@ namespace QudAutopilot
                 // the current Local root and retry once; other I/O failures stay observable.
                 _ensuredLogDirectory = null;
                 logFile = EnsureLogDirectoryLocked(force: true);
-                File.AppendAllText(logFile, line + Environment.NewLine);
+                RotateLogIfNeededLocked(logFile, Encoding.UTF8.GetByteCount(text));
+                File.AppendAllText(logFile, text);
+            }
+        }
+
+        private static void RotateLogIfNeededLocked(string logFile, int incomingBytes)
+        {
+            try
+            {
+                FileInfo current = new FileInfo(logFile);
+                if (!current.Exists || current.Length + incomingBytes <= MaxLogFileBytes)
+                {
+                    return;
+                }
+
+                for (int index = RetainedLogArchives; index >= 1; index--)
+                {
+                    string destination = logFile + "." + index;
+                    if (File.Exists(destination))
+                    {
+                        File.Delete(destination);
+                    }
+
+                    string source = index == 1
+                        ? logFile
+                        : logFile + "." + (index - 1);
+                    if (File.Exists(source))
+                    {
+                        File.Move(source, destination);
+                    }
+                }
+            }
+            catch (Exception exception)
+            {
+                // Rotation is maintenance, not a reason to suppress the current diagnostic.
+                // The caller still appends to the active log after this method returns.
+                UnityEngine.Debug.LogWarning(
+                    "QudAutopilot: log rotation failed; continuing with the active log: "
+                        + exception);
             }
         }
 

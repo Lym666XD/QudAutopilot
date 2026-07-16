@@ -1,63 +1,61 @@
 # Qud Autopilot
 
-Local Caves of Qud automation and quality-of-life mod. Current version: `0.1.0`.
+Safety-first, opt-in automation and quality-of-life tools for Caves of Qud.
 
-## Current status
+Version: `0.1.0 Beta`
 
-- Current committed baseline: `main` / `f418e3c`; the working tree contains the pending split ammunition/power-cell ejection release-candidate changes.
-- At 19:47 on 2026-07-14, the game compiled and loaded the then-current 63 production scripts, applied Harmony, recorded zero Qud Autopilot Warn/Error lines, and saved successfully. That session occurred before commit `1c0cc48` and also enabled QudTweaker, so it is not current single-Mod release proof.
-- The current working tree exposes separate confirmed ammunition and power-cell ejection actions. Both hard-skip any target or contained payload holding liquid and conservatively skip the known empty-peer stack-merge edge. The retained Safe Stack/Unload harness passes 45/45 and all 63 production scripts compile warnings-as-errors against the 2026-07-16 local game DLL; gameplay behavior is not yet smoke-tested.
-- Historical automated results remain static evidence, not a release verdict. The current working tree still requires a full restart, single-Mod compile/load and targeted gameplay smoke.
+## Beta notice
 
-`implemented`, `smoke pass`, and `verified` are deliberately different states. See `Docs/Validation.zh-CN.md` for the current split, active matrices, and evidence.
+This is an early public test build. Back up important saves before first use. Most automation is disabled on a fresh install, and risky or ambiguous targets are skipped rather than guessed.
 
-## What it does
+The source compiles against the Caves of Qud Steam build installed on 2026-07-16 (Steam build ID `24054858`). The subscribed Workshop artifact still needs broader gameplay and compatibility testing.
 
-- Rule-driven autoget, Nearby/Zone Pickup, buying, and selling.
-- Standard Scrap follows the vanilla automatic-disassembly switch and trigger chain. Other items require an exact runtime Blueprint selected from eligible direct-inventory objects.
-- Trade helpers select candidates but never confirm the offer; optional empty-trade filtering and vendor repair/recharge are default-off.
-- Reactive/manual reload and cell replacement. Equipment Maintenance offers separate, confirmed ammunition and power-cell ejection; neither action drains liquid, and liquid-bearing targets or payloads are always skipped.
-- Tidy Pack consolidates 18 classified ordinary vanilla pure liquids and then delegates same-item stacking to vanilla. Its menu contains only `Auto tidy after rest`, `Run tidy pack`, and `Back`; zone changes do not trigger Tidy.
-- Local blueprint/XML information, importance markers, optional vanilla journal notes, Mass Psychometry confirmation, message filters, autoexplore assistance, and two-bump vanilla Auto-dig.
+## Main features
 
-## Safety and save boundary
+- Rule-driven autoget, Nearby Pickup, Zone Pickup, buying, and selling.
+- Trade helpers select candidates but never confirm the final offer.
+- Optional vendor repair/recharge helpers, disabled by default.
+- Reload and power-cell maintenance.
+- Separate, confirmed `Eject ammunition...` and `Eject power cells...` actions.
+- Tidy Pack for classified ordinary liquids plus vanilla Safe Stack.
+- Local item/blueprint information, importance markers, journal helpers, Mass Psychometry confirmation, message filters, autoexplore preparation, and conservative Auto-dig assistance.
 
-- Default modules do not add Qud Autopilot objects, parts, effects, abilities, systems, or blueprints to saves.
-- Mutable JSON, logs, migration backups, and per-GameID indexes live under `DataManager.LocalPath("QudAutopilot")`.
-- Object transactions perform eligibility checks, submit one vanilla action, observe the minimum final state, and stop on the first failure. They do not invent stronger rollback than vanilla provides.
-- Unknown configuration, liquid, API shape, or Harmony target results in no automation rather than guessed execution.
-- A loaded-scope footprint scan is diagnostic only; physical disable/remove/reinstall saves remain the release proof.
+## Important safety boundaries
 
-## Keybinds
+- Ammunition and power-cell ejection never pour, drain, or transfer liquid. Any target or contained payload holding liquid is skipped, including neutron flux and modded liquids.
+- Tidy Pack does not move dangerous, special, mixed, unknown, or modded liquids.
+- External JSON rules cannot bypass hard safety checks for liquid, important or quest items, identification, ownership, equipment, or object context.
+- Object-changing operations submit original game actions and stop on the first uncertain failure. Earlier completed vanilla results are not rewritten or rolled back.
+- Automatic trade confirmation, automatic combat, ammo recovery, mixed-liquid merging, and global faction or hostility changes are not included.
 
-Bind `QudAutopilot_OpenMenu`. `QudAutopilot_RunSell` is an optional Trade UI shortcut. Most actions are available from the main menu.
+## First start
 
-## Current gates
+1. Enable scripting mods when Caves of Qud asks.
+2. Bind `QudAutopilot_OpenMenu` in Key Mapping.
+3. Open the Qud Autopilot menu and enable only the modules you want.
+4. Keep the Beta log options enabled while reporting a problem.
 
-1. Compile and load one frozen release commit after a full game restart.
-2. Smoke the cleaned menu, conservative fresh-install defaults, three-button Tidy, and Auto Charge cache behavior.
-3. Complete the retained Autoget, trade, Autoexplore, disassembly, coexistence, and physical-uninstall matrices. Beta logging and optional `Player.log` mirroring remain enabled by default until Autoget and trade have finished gameplay validation.
-4. Smoke the split ammunition/power-cell ejection actions, including non-empty liquid targets, empty same-Blueprint peers, original false/veto, final holders and modern-inventory refresh/drag behavior.
-5. Build a clean Workshop staging folder, publish it privately, subscribe to that artifact, and smoke the subscribed copy before any public release.
+`QudAutopilot_RunSell` is an optional Trade-layer shortcut. Most actions are available through the Qud Autopilot menu.
 
-## Later candidates
+## Configuration
 
-- A read-only `Explain this item` view showing the matching pickup/buy/sell/disassembly/unload rule and final skip reason.
-- Further Auto Charge scan optimization only if fresh post-cache logs still show measurable cost.
-- Single-line Tidy reports when a manual/rest run changes nothing.
+Packaged JSON files under `Config/rules/` are templates. Mutable rules, settings, logs, migration backups, and per-save indexes are stored under Caves of Qud's Local data directory, not inside the Workshop installation.
 
-Not planned: high-value-cell protection, automatic combat, ammo recovery, mixed-liquid merging, automatic trade confirmation, network Wiki dependency, default journal writes, or global faction/hostility changes. Appearance remains a separate QudTweaker concern.
+Invalid or unknown configuration pauses only the affected feature and preserves the original file for diagnosis.
+
+The external Qud Autopilot log rotates at approximately 4 MiB and retains three archives. Warn, Error, exception, forced, multiline, and long diagnostic entries are never duplicate-suppressed.
 
 ## Documentation
 
-- `Docs/UserGuide.zh-CN.md` — player-facing behavior and settings.
-- `Docs/RulesAndPipelines.zh-CN.md` — current rules, safety boundaries, and transaction semantics.
-- `Docs/Validation.zh-CN.md` — current state, roadmap, active matrices, and build/runtime evidence.
-- `Docs/Uninstall.zh-CN.md` — save footprint and removal procedure.
-- `Docs/UpstreamEnergyCellReplacementBugReport.md` — standalone upstream vanilla Replace Cell report.
+- `Docs/UserGuide.zh-CN.md` — detailed Chinese player guide.
+- `Docs/Uninstall.zh-CN.md` — save-safe disable and removal procedure.
+- `Config/README.zh-CN.md` — configuration and Local-data layout.
+- `CHANGELOG.md` — release notes.
 
-Historical plans, audits, baselines, and Workshop surveys were merged into the files above; git history remains their archive.
+## Uninstall
 
-## Repository hygiene
+Use `Notes / safety -> Prepare uninstall` before disabling or removing the mod. Test physical removal on a copied save first. Vanilla item, liquid, trade, repair, recharge, learned-recipe, and journal-note changes that already occurred are not automatically reversed.
 
-The manifest loads only `Scripts` and `XML`, but Workshop upload still needs a clean staging directory. Publish only the manifest, runtime source/XML, packaged rule templates, selected player documentation, `preview.png`, and the generated `workshop.json`. Never upload `.git`, `Tools`, build products, active Local state, DLLs, or PDBs.
+## Feedback
+
+When reporting a Beta issue, include the game build, enabled mods, the action performed, expected and actual behavior, and relevant Qud Autopilot log lines. Never test a new automation path for the first time on your only long-term save.

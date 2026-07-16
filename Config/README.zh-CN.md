@@ -21,4 +21,4 @@ CavesOfQud/Local/QudAutopilot/
 - `liquids.json` 固定只允许 18 种已分类普通原版纯液体；配置不能放开危险、特殊、mixed、unknown、Mod 或同-ID replacement。
 - LKG 只用于诊断/明确恢复，不会在主配置损坏时静默执行破坏性动作。
 
-当前规则语义见 `../Docs/RulesAndPipelines.zh-CN.md`；状态和验证见 `../Docs/Validation.zh-CN.md`。
+玩家使用与安全边界见 `../Docs/UserGuide.zh-CN.md`；卸载步骤见 `../Docs/Uninstall.zh-CN.md`。

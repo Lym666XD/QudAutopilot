@@ -1,0 +1,15 @@
+# Changelog
+
+## 0.1.0 Beta — 2026-07-16
+
+- Added one consolidated Qud Autopilot menu with opt-in automation settings.
+- Added rule-driven autoget, Nearby/Zone Pickup, buy, sell, and conservative trade helpers.
+- Added reload, charge maintenance, reactive cell replacement, vendor repair, and vendor recharge helpers.
+- Added separate confirmed ammunition and power-cell ejection actions.
+- Added a non-overridable liquid boundary: ejection skips any target or payload holding liquid, including neutron flux and modded liquids.
+- Added Tidy Pack for classified ordinary vanilla liquids and vanilla Safe Stack delegation.
+- Added local item information, importance markers, journal helpers, Mass Psychometry confirmation, message filters, autoexplore preparation, and conservative Auto-dig assistance.
+- Added strict external configuration validation, per-save Local data separation, migration backups, diagnostics, and a guided uninstall audit.
+- Fresh-install behavior automation is disabled by default. Beta diagnostic logging remains enabled by default.
+
+This Beta intentionally does not include automatic trade confirmation, automatic combat, ammo recovery, mixed-liquid merging, high-value-cell policy, or global faction/hostility changes.

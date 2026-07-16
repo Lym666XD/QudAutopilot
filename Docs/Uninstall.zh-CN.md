@@ -94,4 +94,4 @@
 4. 再运行 Prepare uninstall；
 5. 最终以物理移除后的加载/行动/保存/重载结果判断。
 
-完整矩阵见 `Validation.zh-CN.md`。
+首次执行完整卸载流程时，请只对存档副本操作，并保留游戏 build、启用 Mod 列表和 Qud Autopilot 日志。
