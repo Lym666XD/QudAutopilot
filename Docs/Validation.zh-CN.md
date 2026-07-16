@@ -1,6 +1,6 @@
 # Qud Autopilot 状态、验证与路线
 
-更新日期：2026-07-14
+更新日期：2026-07-16
 
 本文件统一维护当前状态、真实证据、活跃实机矩阵、已知限制和后续路线。历史计划、逐 Batch 流水账和旧机器快照由 git 保存，不再作为现行文档。
 
@@ -19,11 +19,12 @@
 
 | 层级 | 状态 |
 |---|---|
-| 当前提交 | `main` / `f474fea`。它删除了与原版重复的派系声望快捷入口。 |
+| 当前提交 | `main` / `f418e3c`；工作区含尚未提交的独立弹药/电池弹出与液体硬边界改动。 |
 | 已提交静态基线 | 拆解简化与 18-ID 液体候选：66 scripts warnings-as-errors，645/645。 |
 | 最后真实 loader/runtime 基线 | `9acda73`：2026-07-14 18:33 在游戏内编译/加载 66 个 production scripts；Qud Autopilot Warn=0、Error=0，保存成功。 |
-| 当前发布候选 | `f474fea` 之后的菜单收口、保守 fresh-install 默认值、默认键清理及 0.1.0 隐藏 Unload；删除 3 个无玩家价值的开发源文件后预计为 63 scripts。尚未编译或实机。 |
-| 证据边界 | `9acda73` 含 Tidy/cache 和后来删除的派系快捷入口；不能用它证明当前 63-script 候选，也没有观察到实际 Tidy Run/rest。 |
+| 当前发布候选 | 63 scripts；菜单收口、保守 fresh-install 默认值、默认键清理，以及两个独立、需确认的弹药/电池弹出入口。弹出路径硬跳过所有非空液体目标/payload，并跳过已知空同 Blueprint peer 合堆风险。 |
+| 当前静态证据 | 2026-07-16 本机当前 `Assembly-CSharp.dll` 下 63 scripts warnings-as-errors 编译通过；Safe Stack/Unload harness **45/45**。尚未完整重启或实机。 |
+| 证据边界 | `9acda73` 含 Tidy/cache 和后来删除的派系快捷入口；2026-07-14 的 63-script 会话发生在 `1c0cc48` 提交前且同时启用 QudTweaker。二者都不能证明当前工作区，也没有观察到实际 Tidy Run/rest 或新弹出菜单。 |
 
 当前发布候选的产品语义：
 
@@ -31,7 +32,7 @@
 - Auto Charge cache 只减少规则/profile/settings 重复读取、物化和日志，不改变 cell 选择、动作数、能量、veto 或 partial。
 - 删除玩家可见的 test matrix、debug dump、inventory facts、clear-log 和独立 footprint-audit；`Prepare uninstall` 移至 `Notes / safety` 并增加明确确认。
 - Fresh install 的行为型自动化默认关闭；Beta 阶段继续保留并默认开启 `Write debug log entries` 和 `Mirror log entries to Player.log`，因为 Autoget/交易实机矩阵未完成。
-- 0.1.0 不显示 Unload，但保留其底层代码/配置以继续复现已知边缘。
+- 0.1.0 候选不显示旧的混合 `Run unload all`；改为 `Eject ammunition...` 与 `Eject power cells...` 两个独立确认入口。任何目标或内部 payload 含非空液体均硬跳过，外部 JSON 不能绕过。
 
 ## 3. 已有证据
 
@@ -54,12 +55,18 @@
 - 自动结果合计 **645/645**：Batch 3 30、4B-0 50、4B-1 71、Charge 33、Liquid 52、Safe Stack/Unload 34、4B-3 72、Disassembly Migration 19、Batch 5 50、6 66、7 56、8 59、8A 53。
 - 该批次没有重启后的 gameplay 证据，不能继承旧 Tidy 或其他功能的实机结果。
 
+当前工作区新增的定向静态证据：
+
+- 2026-07-16 使用本机当前 63 个 `Scripts/*.cs` 与当前游戏 Managed assemblies 执行 warnings-as-errors 编译成功，输出只写临时目录。
+- 更新后的 Safe Stack/Unload harness 为 **45/45**：覆盖独立 ammo/cell scope、确认菜单文本、递归非空液体硬跳过、动作前液体重验及空同 Blueprint peer 合堆保护。
+- 这只升级对应源码结构到 `static pass`；没有证明 Popup、真实 Magnetic Bottle/neutron flux、能量/事件、对象 holder 或现代背包 refresh/drag。
+
 ### 3.3 早期 Unload/Auto Charge 限制证据
 
 - 一次较早会话中，Unload 计划 13 项，提交 8 次原版动作，确认弹出 7 个 cell；第 8 次原版返回 true 后 container invalid，最低后置观察无法成立，因此标记 possible-partial、停止剩余项、不重试、不手写回滚。
 - 稍后 `Player.log` 出现把 graveyard `Linear Cannon` 加回背包的错误和 `PickGameObjectLine.OnEndDrag` 越界。没有 Qud Autopilot 栈，不能确认归因；同类对象和时间关系使其成为定向复现项。
 - 同一早期证据曾记录 Auto Charge 至少 2,587 次重复空 `charge.json` 日志调用，证明旧热路径真实存在。`9acda73` cache 只有初步正面迹象，仍需 warm-turn/失效矩阵量化。
-- 上述限制是 0.1.0 隐藏 Unload 的依据，不是当前 63-script 发布候选已通过或失败的证据。
+- 上述限制是当前候选拆分入口、增加确认、液体硬跳过和空 peer 合堆保护的依据；旧日志不是新实现已通过或失败的实机证据。
 - Galaxy SDK 初始化、Hypertractor suppression 诊断以及退出阶段 ThreadAbort/PlatformService NRE 不属于 Qud Autopilot。
 
 ## 4. 模块状态与下一门
@@ -73,7 +80,7 @@
 | Buy / Sell / Zone Trade | `implemented` | 现代/经典 UI、价格/水/负重、stale/refresh、共存。 |
 | Vendor Repair / Recharge | `implemented`，默认关闭 | 价格、Count、partial、取消、共存。 |
 | Reload / Charge | 基础 replacement 有旧观察；cache 仅初步 runtime evidence | cache 失效/性能，以及 veto、能量、事件、partial。 |
-| Unload | 底层 `implemented`，0.1.0 菜单隐藏 | duplicate/stack、对象失效、inventory drag/refresh、停止语义；通过后再决定是否发布。 |
+| Ammo / cell ejection | 独立确认入口与液体/空 peer 保护 `static pass`（45/45）；未实机 | Magnetic Bottle/neutron flux、duplicate/stack、对象失效、能量/事件、inventory drag/refresh 与停止语义。 |
 | Liquid / Safe Stack / Tidy | 18-ID `static pass`；rest-only 已加载但未运行 | 三按钮、手动/rest、zone 负例、液体与 partial。 |
 | Wiki / Psychometry | `implemented` | modern/classic、spoiler/RD/recipe/共存。 |
 | Markers / Journal / Messages | `implemented` | 信号、跨 GameID、cleanup、UI、长时与共存。 |
@@ -127,9 +134,11 @@
 
 ### `unload_transaction_and_invalid_container`
 
-- Ammo 完整原版 unload false/veto/异常；cell 的 `AttemptRemoveCell` 事件、能量、stack 和 holder 变化。
-- 候选快照逐项提交；普通 stale 跳过，失败首错停批，已完成项保留。
-- 定向准备多个同 Blueprint、不同 cell/空槽且可能在卸载后合堆的武器，执行 Unload 后观察原对象 invalid/graveyard、替代 stack、背包 UI refresh、drag/end-drag 和剩余候选。
+- 分别运行 `Eject ammunition...` 与 `Eject power cells...`，确认 preview 只包含所选类型、No 不提交动作、Yes 才执行；不得出现旧的混合 `Run unload all`。
+- 非空 Magnetic Bottle（neutron flux）及任何同时带 ammo/cell 与非空普通、危险、unknown 或 Mod `LiquidVolume` 的目标必须进入 liquid skip；液体体积、组成、holder 不变且没有液体倾倒/转移事件。空 `LiquidVolume` 可继续接受其他安全检查。
+- Ammo 完整原版 unload false/veto/异常；cell 的 `AttemptRemoveCell` 事件、能量、stack 和 holder 变化。规则不能绕过液体、装备、identified/important 或上下文硬边界。
+- 候选快照逐项提交；每项 action 前重新检查液体和空同 Blueprint peer。普通 stale 跳过，失败首错停批，已完成项保留。
+- 定向准备多个同 Blueprint、不同 cell/空槽且可能在弹出后合堆的武器；已有空 peer 时必须在原版动作前跳过。仍需观察意外原对象 invalid/graveyard、替代 stack、背包 UI refresh、drag/end-drag 和剩余候选。
 - 记录原版返回值、最小后置观察、能量、cell 最终 holder、对象 ID、UI 是否持有陈旧行；在没有 Qud Autopilot 栈时不预设归因。
 
 ### `safe_stack_and_liquid_transactions`
@@ -176,7 +185,7 @@
 1. 冻结当前发布候选，完成 63-script compile/load、菜单/default/keybind smoke；在此之前不更新 Workshop 为已通过。
 2. 完成 Autoget 与交易矩阵；Beta 日志开关在这两组证据充分之前继续保留并默认开启。
 3. 用干净 staging 发布 Private Workshop 项并订阅回测；public 只使用订阅到的实际 artifact 结果。
-4. 定向复现 Unload 失效容器/UI drag 边缘。0.1.0 保持隐藏，通过后再决定改事务、只刷新 UI 或正式开放。
+4. 对独立弹药/电池入口完成 liquid hard-skip、空 peer、失效容器与 UI drag/refresh 定向 smoke；在这些结果记录前不得把新入口列为 verified 或推进 Public。
 5. 下一项产品功能候选为只读 `Explain this item`；只有新日志仍证明有成本时才继续优化 Auto Charge。
 
 明确不做：高价值 cell 保护、自动战斗、ammo recovery、混合液体合并、自动确认交易、网络 Wiki、默认 journal 写入、Steam Deck 特化、faction reputation/全局 hostility 修改、全 Blueprint 实例化模拟和 QudTweaker appearance。
@@ -186,7 +195,7 @@
 发布候选至少要求：
 
 1. 冻结 commit 在当前游戏 build 中完成 production compile/Harmony/Commands；受影响测试 ID 有真实记录，三类物理卸载存档通过。
-2. Fresh Local 默认值、无默认交易键、清理后的玩家菜单、日志开关和坏配置 fail-closed 均与文档一致。
+2. Fresh Local 默认值、无默认交易键、清理后的玩家菜单、独立弹药/电池确认入口及液体 hard-skip、日志开关和坏配置 fail-closed 均与文档一致。
 3. 建立独立 clean staging，只包含 `manifest.json`、`Scripts/`、`XML/`、`Config/rules/`、选定玩家文档、`preview.png` 和 uploader 生成的 `workshop.json`；不得包含 `.git`、`Tools`、`bin/obj`、DLL/PDB、Local state 或日志。
 4. 先发布为 Private，订阅自己的 Workshop artifact，移开本地开发副本，再从正常 Steam 启动完成 compile/load、主菜单、配置初始化、保存/重载和卸载 smoke；通过后才改 Public。
 5. Workshop 标题、Beta 描述、版本、作者、tags、预览图、依赖/兼容说明和更新日志均人工检查。当前只是发布门定义，不表示这些步骤已经完成。

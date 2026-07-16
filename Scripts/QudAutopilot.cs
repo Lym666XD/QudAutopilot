@@ -683,7 +683,7 @@ namespace QudAutopilot
                 AutopilotEquipmentAutomationSettings settings = AutopilotAutomationSettings.Current.Equipment;
                 int choice = Popup.PickOption(
                     Title: "Qud Autopilot: Equipment Maintenance",
-                    Intro: "Reloads, power cells, and Psychometry ability behavior. Mass Psychometry requires Tinkering plus identified, directly carried, currently learnable artifacts. Activate Psychometry from the ability list; an item's Psychometry action remains the original single-item operation.",
+                    Intro: "Reloads, power cells, and Psychometry ability behavior. Ammunition and power-cell ejection are separate confirmed actions. They never empty, pour, or transfer liquid inside an item; every target or payload containing liquid is skipped. Mass Psychometry requires Tinkering plus identified, directly carried, currently learnable artifacts. Activate Psychometry from the ability list; an item's Psychometry action remains the original single-item operation.",
                     Options: new string[]
                     {
                         CheckBox(settings.AutoReloadEmptyWeapons) + "Auto reload empty weapons",
@@ -694,6 +694,8 @@ namespace QudAutopilot
                         "Run charge maintenance once",
                         CheckBox(settings.ReactiveCellReplacement) + "Reactive cell replacement",
                         "Run empty/missing cell replacement once",
+                        "Eject ammunition...",
+                        "Eject power cells...",
                         CheckBox(settings.MassPsychometryPrompt) + "Prompt for mass Psychometry on ability activation",
                         "Back"
                     });
@@ -725,6 +727,12 @@ namespace QudAutopilot
                         RunFeatureAction(actor, AutopilotOption.IsChargeModule, "cell replacement", RunChargeMissingOrEmpty);
                         continue;
                     case 8:
+                        RunFeatureAction(actor, AutopilotOption.IsUnloadModule, "ammunition ejection", ConfirmAndRunUnloadAmmo);
+                        continue;
+                    case 9:
+                        RunFeatureAction(actor, AutopilotOption.IsUnloadModule, "power-cell ejection", ConfirmAndRunUnloadCells);
+                        continue;
+                    case 10:
                         AutopilotAutomationSettings.ToggleMassPsychometryPrompt();
                         continue;
                     default:
@@ -1194,6 +1202,54 @@ namespace QudAutopilot
             AutopilotChargeReport report = AutopilotCharge.RunMissingOrEmpty(actor);
             AutopilotLog.Info(report.ToLogText());
             MessageQueue.AddPlayerMessage("Qud Autopilot empty/missing cell replacement: " + report.Summary + " Details in log.");
+        }
+
+        private static void ConfirmAndRunUnloadAmmo(GameObject actor)
+        {
+            ConfirmAndRunUnload(actor, AutopilotUnloadScope.Ammo);
+        }
+
+        private static void ConfirmAndRunUnloadCells(GameObject actor)
+        {
+            ConfirmAndRunUnload(actor, AutopilotUnloadScope.Cells);
+        }
+
+        private static void ConfirmAndRunUnload(GameObject actor, AutopilotUnloadScope scope)
+        {
+            bool ammo = scope == AutopilotUnloadScope.Ammo;
+            AutopilotUnloadReport preview = ammo
+                ? AutopilotUnload.PreviewAmmo(actor)
+                : AutopilotUnload.PreviewCells(actor);
+            string previewText = preview.ToLogText();
+            AutopilotLog.Info(previewText);
+            string title = ammo
+                ? "Qud Autopilot: Ammunition Ejection"
+                : "Qud Autopilot: Power-Cell Ejection";
+
+            if (preview.Blocked || preview.CandidatesPlanned <= 0)
+            {
+                AutopilotReportPopup.Show(title + " Preview", previewText);
+                MessageQueue.AddPlayerMessage((ammo
+                    ? "Qud Autopilot ammunition ejection: "
+                    : "Qud Autopilot power-cell ejection: ")
+                    + preview.Summary + " Details in log.");
+                return;
+            }
+
+            if (Popup.ShowYesNo(preview.BuildConfirmationText()) != DialogResult.Yes)
+            {
+                MessageQueue.AddPlayerMessage("Qud Autopilot ejection cancelled before any action.");
+                return;
+            }
+
+            AutopilotUnloadReport report = ammo
+                ? AutopilotUnload.RunAmmo(actor)
+                : AutopilotUnload.RunCells(actor);
+            AutopilotLog.Info(report.ToLogText());
+            MessageQueue.AddPlayerMessage((ammo
+                ? "Qud Autopilot ammunition ejection: "
+                : "Qud Autopilot power-cell ejection: ")
+                + report.Summary + " Details in log.");
         }
 
         private static void PreviewUnload(GameObject actor)

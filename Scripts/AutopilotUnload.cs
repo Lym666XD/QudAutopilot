@@ -6,8 +6,16 @@ using XRL.World.Parts;
 
 namespace QudAutopilot
 {
+    internal enum AutopilotUnloadScope
+    {
+        Ammo,
+        Cells,
+        AmmoAndCells
+    }
+
     internal sealed class AutopilotUnloadReport
     {
+        public AutopilotUnloadScope Scope;
         public bool Executed;
         public bool Blocked;
         public string BlockReason;
@@ -33,8 +41,26 @@ namespace QudAutopilot
         public bool PostconditionSatisfied;
         public string ActionFailure;
         public int RuleFiltered;
+        public int LiquidBearingSkipped;
+        public int StackMergeRiskSkipped;
         public readonly List<string> Items = new List<string>();
         public readonly List<string> Skips = new List<string>();
+
+        private string OperationName
+        {
+            get
+            {
+                switch (Scope)
+                {
+                    case AutopilotUnloadScope.Ammo:
+                        return "ammunition ejection";
+                    case AutopilotUnloadScope.Cells:
+                        return "power-cell ejection";
+                    default:
+                        return "combined unload";
+                }
+            }
+        }
 
         public string Summary
         {
@@ -53,17 +79,66 @@ namespace QudAutopilot
                 }
                 if (!Executed)
                 {
-                    return WeaponsWithAmmo + " weapon(s) with ammo and " + ItemsWithCells
-                        + " item(s) with cells.";
+                    switch (Scope)
+                    {
+                        case AutopilotUnloadScope.Ammo:
+                            return CandidatesPlanned + " eligible ammunition stack(s) planned; "
+                                + LiquidBearingSkipped + " liquid-bearing target(s) skipped.";
+                        case AutopilotUnloadScope.Cells:
+                            return CandidatesPlanned + " eligible power cell(s) planned; "
+                                + LiquidBearingSkipped + " liquid-bearing target(s) skipped.";
+                        default:
+                            return WeaponsWithAmmo + " weapon(s) with ammo and " + ItemsWithCells
+                                + " item(s) with cells.";
+                    }
+                }
+                if (Scope == AutopilotUnloadScope.Ammo)
+                {
+                    return "ejected " + AmmoUnloaded + " ammunition stack(s); skipped "
+                        + CandidatesSkipped + " stale candidate(s).";
+                }
+                if (Scope == AutopilotUnloadScope.Cells)
+                {
+                    return "ejected " + CellsEjected + " power cell(s); skipped "
+                        + CandidatesSkipped + " stale candidate(s).";
                 }
                 return "unloaded " + AmmoUnloaded + " ammo stack(s) and ejected "
                     + CellsEjected + " cell(s); skipped " + CandidatesSkipped + " stale candidate(s).";
             }
         }
 
+        public string BuildConfirmationText()
+        {
+            StringBuilder builder = new StringBuilder();
+            builder.Append("Qud Autopilot planned ").Append(CandidatesPlanned).Append(' ')
+                .Append(OperationName).Append(" action(s).");
+            builder.AppendLine().AppendLine();
+            builder.AppendLine("This action never pours, drains, transfers, or otherwise unloads liquid.");
+            builder.AppendLine("Any target or contained payload holding liquid is skipped, including neutron flux and modded liquids.");
+            builder.AppendLine("Items at risk of becoming an invalid merged stack are also skipped.");
+            builder.AppendLine();
+            builder.AppendLine("Each accepted target uses one original game action. Earlier results remain committed if a later action fails.");
+            if (Items.Count > 0)
+            {
+                builder.AppendLine().AppendLine("Planned candidates:");
+                int shown = Math.Min(8, Items.Count);
+                for (int i = 0; i < shown; i++)
+                {
+                    builder.Append("- ").AppendLine(Items[i]);
+                }
+                if (Items.Count > shown)
+                {
+                    builder.Append("- ... and ").Append(Items.Count - shown).AppendLine(" more (full preview is in the log)");
+                }
+            }
+            builder.AppendLine().Append("Proceed?");
+            return builder.ToString();
+        }
+
         public string ToLogText()
         {
             StringBuilder builder = new StringBuilder();
+            builder.AppendLine("Unload scope: " + OperationName);
             builder.AppendLine("Unload " + (Executed ? "run" : "preview"));
             builder.AppendLine("Rules loaded: " + RulesLoaded);
             builder.AppendLine("Ammo rules loaded: " + AmmoRulesLoaded);
@@ -90,6 +165,9 @@ namespace QudAutopilot
                 builder.AppendLine("Action failure: " + ActionFailure);
             }
             builder.AppendLine("Filtered by rule: " + RuleFiltered);
+            builder.AppendLine("Liquid-bearing targets skipped: " + LiquidBearingSkipped);
+            builder.AppendLine("Potential stack-merge targets skipped: " + StackMergeRiskSkipped);
+            builder.AppendLine("Liquid boundary: this operation never drains or transfers liquid; any target or payload containing liquid is skipped before an original action.");
             builder.AppendLine("Risk model: each planned candidate gets at most one vanilla ammo action or cell-removal subtransaction; completed earlier items are retained, and the mod does not rewrite payloads, counts, or container shapes.");
             if (Blocked)
             {
@@ -148,7 +226,8 @@ namespace QudAutopilot
                 AutopilotSafetyContext.Capture(
                     actor,
                     AutopilotFeature.GameplayCommand,
-                    execute: false));
+                    execute: false),
+                AutopilotUnloadScope.AmmoAndCells);
         }
 
         public static AutopilotUnloadReport Run(GameObject actor)
@@ -157,20 +236,64 @@ namespace QudAutopilot
                 AutopilotSafetyContext.Capture(
                     actor,
                     AutopilotFeature.GameplayCommand,
-                    execute: true));
+                    execute: true),
+                AutopilotUnloadScope.AmmoAndCells);
         }
 
-        private static AutopilotUnloadReport BuildReportNoThrow(AutopilotSafetyContext context)
+        public static AutopilotUnloadReport PreviewAmmo(GameObject actor)
+        {
+            return BuildReportNoThrow(
+                AutopilotSafetyContext.Capture(
+                    actor,
+                    AutopilotFeature.GameplayCommand,
+                    execute: false),
+                AutopilotUnloadScope.Ammo);
+        }
+
+        public static AutopilotUnloadReport RunAmmo(GameObject actor)
+        {
+            return BuildReportNoThrow(
+                AutopilotSafetyContext.Capture(
+                    actor,
+                    AutopilotFeature.GameplayCommand,
+                    execute: true),
+                AutopilotUnloadScope.Ammo);
+        }
+
+        public static AutopilotUnloadReport PreviewCells(GameObject actor)
+        {
+            return BuildReportNoThrow(
+                AutopilotSafetyContext.Capture(
+                    actor,
+                    AutopilotFeature.GameplayCommand,
+                    execute: false),
+                AutopilotUnloadScope.Cells);
+        }
+
+        public static AutopilotUnloadReport RunCells(GameObject actor)
+        {
+            return BuildReportNoThrow(
+                AutopilotSafetyContext.Capture(
+                    actor,
+                    AutopilotFeature.GameplayCommand,
+                    execute: true),
+                AutopilotUnloadScope.Cells);
+        }
+
+        private static AutopilotUnloadReport BuildReportNoThrow(
+            AutopilotSafetyContext context,
+            AutopilotUnloadScope scope)
         {
             try
             {
-                return BuildReport(context);
+                return BuildReport(context, scope);
             }
             catch (Exception exception)
             {
                 AutopilotLog.Error("Unload inspection failed closed before an original action was submitted", exception);
                 return new AutopilotUnloadReport
                 {
+                    Scope = scope,
                     Executed = context != null && context.Execute,
                     Blocked = true,
                     BlockReason = "unload inspection failed closed: " + exception.Message
@@ -178,12 +301,15 @@ namespace QudAutopilot
             }
         }
 
-        private static AutopilotUnloadReport BuildReport(AutopilotSafetyContext context)
+        private static AutopilotUnloadReport BuildReport(
+            AutopilotSafetyContext context,
+            AutopilotUnloadScope scope)
         {
             bool execute = context != null && context.Execute;
             GameObject actor = context == null ? null : context.Actor;
             AutopilotUnloadReport report = new AutopilotUnloadReport
             {
+                Scope = scope,
                 Executed = execute
             };
 
@@ -208,8 +334,8 @@ namespace QudAutopilot
                 report.BlockReason = "unload rules safe-paused: " + rulesError;
                 return report;
             }
-            report.AmmoRulesLoaded = CountEnabled(rules.Ammo);
-            report.CellRulesLoaded = CountEnabled(rules.Cells);
+            report.AmmoRulesLoaded = IncludesAmmo(scope) ? CountEnabled(rules.Ammo) : 0;
+            report.CellRulesLoaded = IncludesCells(scope) ? CountEnabled(rules.Cells) : 0;
             report.EquippedContainerRulesLoaded = CountEnabled(rules.EquippedContainers);
             report.RulesLoaded = report.AmmoRulesLoaded + report.CellRulesLoaded
                 + report.EquippedContainerRulesLoaded;
@@ -223,13 +349,25 @@ namespace QudAutopilot
 
             List<GameObject> items = GetUniqueInventoryAndEquipment(actor);
             report.ItemsScanned = items.Count;
-            List<UnloadCandidate> candidates = PlanCandidates(actor, items, report, rules);
+            List<UnloadCandidate> candidates = PlanCandidates(actor, items, report, rules, scope);
             report.CandidatesPlanned = candidates.Count;
             if (execute)
             {
                 RunCandidates(context, candidates, report, rules);
             }
             return report;
+        }
+
+        private static bool IncludesAmmo(AutopilotUnloadScope scope)
+        {
+            return scope == AutopilotUnloadScope.Ammo
+                || scope == AutopilotUnloadScope.AmmoAndCells;
+        }
+
+        private static bool IncludesCells(AutopilotUnloadScope scope)
+        {
+            return scope == AutopilotUnloadScope.Cells
+                || scope == AutopilotUnloadScope.AmmoAndCells;
         }
 
         private static bool TryLoadUnloadRules(out UnloadRules rules, out string error)
@@ -269,7 +407,8 @@ namespace QudAutopilot
             GameObject actor,
             List<GameObject> items,
             AutopilotUnloadReport report,
-            UnloadRules rules)
+            UnloadRules rules,
+            AutopilotUnloadScope scope)
         {
             List<UnloadCandidate> candidates = new List<UnloadCandidate>();
             for (int i = 0; i < items.Count; i++)
@@ -278,13 +417,25 @@ namespace QudAutopilot
                 try
                 {
                     string skipReason;
+                    if (!TryVerifyNoLiquidContents(item, out skipReason))
+                    {
+                        report.LiquidBearingSkipped++;
+                        AddSkip(report, item, "liquid safety boundary: " + skipReason);
+                        continue;
+                    }
                     if (!IsSafeInventoryItem(actor, item, rules, out skipReason))
                     {
                         AddSkip(report, item, skipReason);
                         continue;
                     }
-                    PlanAmmoCandidate(actor, item, report, rules, candidates);
-                    PlanCellCandidate(actor, item, report, rules, candidates);
+                    if (IncludesAmmo(scope))
+                    {
+                        PlanAmmoCandidate(actor, item, report, rules, candidates);
+                    }
+                    if (IncludesCells(scope))
+                    {
+                        PlanCellCandidate(actor, item, report, rules, candidates);
+                    }
                 }
                 catch (Exception exception)
                 {
@@ -314,9 +465,21 @@ namespace QudAutopilot
             }
 
             string reason;
+            if (!TryVerifyNoLiquidContents(ammo, out reason))
+            {
+                report.LiquidBearingSkipped++;
+                AddSkip(report, item, "loaded ammo carries liquid and is never unloaded: " + reason);
+                return;
+            }
             if (!IsSafeContainedPayload(actor, item, ammo, out reason))
             {
                 AddSkip(report, item, "loaded ammo is not safe: " + reason);
+                return;
+            }
+            if (HasPotentialEmptyMergePeer(actor, item, UnloadCandidateKind.Ammo, out reason))
+            {
+                report.StackMergeRiskSkipped++;
+                AddSkip(report, item, "ammo ejection could invalidate a merged container: " + reason);
                 return;
             }
             if (!MatchesOptionalFilter(ammo, rules.Ammo, out reason))
@@ -357,9 +520,21 @@ namespace QudAutopilot
             }
 
             string reason;
+            if (!TryVerifyNoLiquidContents(cell, out reason))
+            {
+                report.LiquidBearingSkipped++;
+                AddSkip(report, item, "slotted cell carries liquid and is never ejected: " + reason);
+                return;
+            }
             if (!IsSafeContainedPayload(actor, item, cell, out reason))
             {
                 AddSkip(report, item, "slotted cell is not safe: " + reason);
+                return;
+            }
+            if (HasPotentialEmptyMergePeer(actor, item, UnloadCandidateKind.Cell, out reason))
+            {
+                report.StackMergeRiskSkipped++;
+                AddSkip(report, item, "cell ejection could invalidate a merged container: " + reason);
                 return;
             }
             if (!MatchesOptionalFilter(cell, rules.Cells, out reason))
@@ -696,6 +871,11 @@ namespace QudAutopilot
             {
                 return false;
             }
+            if (!TryVerifyNoLiquidContents(ammo, out reason))
+            {
+                reason = "loaded ammo gained or revealed liquid before execution: " + reason;
+                return false;
+            }
             if (item.GetPart<MagazineAmmoLoader>() != candidate.Loader
                 || candidate.Loader.Ammo != ammo)
             {
@@ -709,6 +889,11 @@ namespace QudAutopilot
             if (!MatchesOptionalFilter(ammo, rules.Ammo, out reason))
             {
                 reason = "ammo no longer matches the unload rule snapshot: " + reason;
+                return false;
+            }
+            if (HasPotentialEmptyMergePeer(actor, item, UnloadCandidateKind.Ammo, out reason))
+            {
+                reason = "ammo ejection could invalidate a merged container: " + reason;
                 return false;
             }
             return true;
@@ -726,6 +911,11 @@ namespace QudAutopilot
             {
                 return false;
             }
+            if (!TryVerifyNoLiquidContents(cell, out reason))
+            {
+                reason = "slotted cell gained or revealed liquid before execution: " + reason;
+                return false;
+            }
             if (item.GetPart<EnergyCellSocket>() != candidate.Socket
                 || candidate.Socket.Cell != cell)
             {
@@ -739,6 +929,11 @@ namespace QudAutopilot
             if (!MatchesOptionalFilter(cell, rules.Cells, out reason))
             {
                 reason = "cell no longer matches the unload rule snapshot: " + reason;
+                return false;
+            }
+            if (HasPotentialEmptyMergePeer(actor, item, UnloadCandidateKind.Cell, out reason))
+            {
+                reason = "cell ejection could invalidate a merged container: " + reason;
                 return false;
             }
             return true;
@@ -844,6 +1039,154 @@ namespace QudAutopilot
             return true;
         }
 
+        private static bool TryVerifyNoLiquidContents(GameObject root, out string reason)
+        {
+            reason = string.Empty;
+            if (root == null)
+            {
+                reason = "missing object; liquid state cannot be verified";
+                return false;
+            }
+
+            try
+            {
+                List<GameObject> pending = new List<GameObject> { root };
+                List<GameObject> visited = new List<GameObject>();
+                for (int index = 0; index < pending.Count; index++)
+                {
+                    if (pending.Count > 64)
+                    {
+                        reason = "more than 64 contained objects; liquid state is too complex to verify safely";
+                        return false;
+                    }
+
+                    GameObject current = pending[index];
+                    if (!GameObject.Validate(ref current))
+                    {
+                        reason = "a contained object became invalid during liquid inspection";
+                        return false;
+                    }
+
+                    bool alreadyVisited = false;
+                    for (int i = 0; i < visited.Count; i++)
+                    {
+                        if (ReferenceEquals(visited[i], current))
+                        {
+                            alreadyVisited = true;
+                            break;
+                        }
+                    }
+                    if (alreadyVisited)
+                    {
+                        continue;
+                    }
+                    visited.Add(current);
+
+                    LiquidVolume liquid = current.LiquidVolume;
+                    if (liquid != null)
+                    {
+                        if (!ReferenceEquals(liquid.ParentObject, current))
+                        {
+                            reason = DescribeNoThrow(current)
+                                + " has an unexpected LiquidVolume owner; liquid state failed closed";
+                            return false;
+                        }
+                        if (liquid.Volume != 0)
+                        {
+                            reason = DescribeNoThrow(current) + " contains " + liquid.Volume
+                                + " dram(s) of liquid";
+                            return false;
+                        }
+                    }
+
+                    IList<GameObject> contents = current.GetContents();
+                    if (contents == null)
+                    {
+                        continue;
+                    }
+                    for (int i = 0; i < contents.Count; i++)
+                    {
+                        GameObject contained = contents[i];
+                        if (contained != null)
+                        {
+                            pending.Add(contained);
+                        }
+                    }
+                }
+            }
+            catch (Exception exception)
+            {
+                reason = "liquid inspection failed closed: " + exception.Message;
+                return false;
+            }
+
+            reason = "no non-empty liquid volume was found";
+            return true;
+        }
+
+        private static bool HasPotentialEmptyMergePeer(
+            GameObject actor,
+            GameObject item,
+            UnloadCandidateKind kind,
+            out string reason)
+        {
+            reason = string.Empty;
+            if (item == null || item.InInventory != actor)
+            {
+                return false;
+            }
+
+            string blueprint = item.Blueprint;
+            if (string.IsNullOrEmpty(blueprint))
+            {
+                reason = "the target has no stable Blueprint for a stack-merge check";
+                return true;
+            }
+
+            List<GameObject> peers = GetUniqueInventoryAndEquipment(actor);
+            for (int i = 0; i < peers.Count; i++)
+            {
+                GameObject peer = peers[i];
+                if (ReferenceEquals(peer, item)
+                    || !GameObject.Validate(ref peer)
+                    || peer.InInventory != actor
+                    || !string.Equals(peer.Blueprint, blueprint, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                bool empty;
+                if (kind == UnloadCandidateKind.Ammo)
+                {
+                    MagazineAmmoLoader loader = peer.GetPart<MagazineAmmoLoader>();
+                    if (loader == null)
+                    {
+                        continue;
+                    }
+                    GameObject ammo = loader.Ammo;
+                    empty = !GameObject.Validate(ref ammo);
+                }
+                else
+                {
+                    EnergyCellSocket socket = peer.GetPart<EnergyCellSocket>();
+                    if (socket == null)
+                    {
+                        continue;
+                    }
+                    GameObject cell = socket.Cell;
+                    empty = !GameObject.Validate(ref cell);
+                }
+
+                if (empty)
+                {
+                    reason = "an empty directly carried peer with the same Blueprint already exists: "
+                        + DescribeNoThrow(peer);
+                    return true;
+                }
+            }
+            return false;
+        }
+
         private static bool MatchesOptionalFilter(
             GameObject item,
             List<AutopilotItemRule> rules,
@@ -924,6 +1267,12 @@ namespace QudAutopilot
             if (item.IsInStasis())
             {
                 reason = "item in stasis";
+                return false;
+            }
+            string liquidReason;
+            if (!TryVerifyNoLiquidContents(item, out liquidReason))
+            {
+                reason = "liquid-bearing target is never unloaded: " + liquidReason;
                 return false;
             }
             if (!item.PhaseMatches(actor))

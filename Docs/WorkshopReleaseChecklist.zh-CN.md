@@ -1,10 +1,10 @@
 # Qud Autopilot Workshop 发布清单
 
-更新日期：2026-07-15
+更新日期：2026-07-16
 
 目标版本：`0.1.0 Beta`
 
-当前提交：`main / 1c0cc48`
+当前提交：`main / f418e3c`；另有尚未提交的独立弹药/电池弹出候选改动
 
 ## 1. 当前已有证据
 
@@ -15,16 +15,16 @@
 - [x] 最新会话多次保存成功。
 - [x] 玩家菜单已删除 test matrix、debug dump、inventory facts、clear-log 和独立 footprint-audit。
 - [x] `Prepare uninstall` 已移至 `Notes / safety`，并增加 Yes/No 确认。
-- [x] 0.1.0 玩家菜单已隐藏实验性 Unload。
+- [x] 旧的混合 `Run unload all` 已删除；当前工作区改为两个独立确认入口，并加入不可被规则绕过的液体硬跳过。
 - [x] Debug log 与 Player.log mirror 开关保留，并在 Beta 阶段默认开启。
 - [x] Repair all / Recharge all commands 不再占用默认键位。
 - [x] Fresh-install 行为型自动化源码默认值已改为关闭。
 
-证据边界：19:47 的编译发生在提交 `1c0cc48` 前，且该会话同时启用了 QudTweaker。以上证明当前 63-script 内容能够编译、加载和保存，但不是严格的单 Mod、提交后发布证据，也不证明各功能行为正确。
+证据边界：19:47 的游戏编译发生在提交 `1c0cc48` 前，且该会话同时启用了 QudTweaker。2026-07-16 当前工作区的 63 scripts warnings-as-errors 与 Safe Stack/Unload 45/45 只属于静态证据；新菜单、液体跳过和合堆保护尚未加载进真实游戏。
 
 ## 2. 冻结发布候选
 
-- [ ] 确认发布候选仍为唯一提交 `1c0cc48`，或记录新的最终 commit。
+- [ ] 完成当前工作区改动并记录新的唯一最终 commit。
 - [ ] 在最终 commit 之后完整退出并重新启动游戏。
 - [ ] 只启用 Qud Autopilot，暂时关闭 QudTweaker 和其他 Mod。
 - [ ] 确认 build log 中 63 scripts compile、Harmony 和 Commands 均成功。
@@ -69,7 +69,8 @@
 - [ ] 现代 TradeScreen 没有 `Debug Dump`。
 - [ ] Status/config 没有 `Clear log`。
 - [ ] 没有独立 footprint-audit 入口。
-- [ ] Equipment maintenance 没有 `Run unload all`。
+- [ ] Equipment maintenance 没有 `Run unload all`，而是分别显示 `Eject ammunition...` 与 `Eject power cells...`。
+- [ ] Equipment maintenance 说明明确写出不会清空、倾倒或转移物品内液体，两个入口均在动作前显示预览并确认。
 - [ ] Tidy Pack 恰好只有 `Auto tidy after rest`、`Run tidy pack`、`Back`。
 - [ ] `Notes / safety -> Prepare uninstall` 可用。
 - [ ] Prepare uninstall 选择 No 时不清理、不写完成报告。
@@ -162,16 +163,19 @@
 - [ ] Watervine 和 blocked-path 消息过滤单独/共存通过。
 - [ ] 兼容表中列出的 Workshop Mod 分别完成单独、共存、关闭和卸载测试。
 
-## 11. Unload 延后门
+## 11. 弹药 / 电池弹出发布门
 
-0.1.0 保持隐藏，以下项目通过前不得恢复普通菜单入口：
+当前工作区已恢复两个独立确认入口，但以下项目通过前不得推进 Public：
 
-- [ ] 准备多个同 Blueprint、不同 cell/空槽且可能卸载后合堆的对象。
-- [ ] 记录原版返回值、container 最终状态、cell holder、对象 ID 和能量。
-- [ ] 复现或排除 container invalid/graveyard 合堆边缘。
-- [ ] 复现或排除现代 inventory drag/end-drag 越界。
-- [ ] 确认 UI 不保留陈旧行或提供安全刷新方案。
-- [ ] 决定最终策略：修改事务、只刷新 UI、继续隐藏或正式开放。
+- [ ] `Eject ammunition...` preview/run 只规划 ammo；`Eject power cells...` preview/run 只规划 cell；No 不提交任何原版动作。
+- [ ] 非空 Magnetic Bottle + neutron flux 在弹出电池 preview/run 中硬跳过，液体体积、组成和 holder 不变。
+- [ ] 普通、危险、mixed、unknown 与 Mod 液体目标/payload 均硬跳过；空 `LiquidVolume` 不会仅因“可装液体”而误判为非空。
+- [ ] 外部 `unload.json` 的 ammo/cell/equipped 规则均不能绕过液体 hard-skip。
+- [ ] 准备多个同 Blueprint、不同 ammo/cell/空槽且可能弹出后合堆的对象；已有空 peer 时在原版动作前跳过。
+- [ ] 记录原版返回值、container 最终状态、payload holder、对象 ID、能量和事件。
+- [ ] 复现或排除预期保护之外的 container invalid/graveyard 合堆边缘。
+- [ ] 复现或排除现代 inventory drag/end-drag 越界，并确认 UI 不保留陈旧行。
+- [ ] 原版 false/veto/异常与最低后置观察失败均首错停批、保留此前完成项并报告 possible-partial。
 
 ## 12. 保存与物理卸载
 

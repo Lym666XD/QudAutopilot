@@ -10,14 +10,15 @@
 
 ```text
 ~/Library/Application Support/com.FreeholdGames.CavesOfQud/Mods/QudAutopilot
+C:\Users\User\AppData\LocalLow\Freehold Games\CavesOfQud\Mods\QudAutopilot
 ```
 
 交接时的仓库状态：
 
 - 分支：`main`
-- HEAD：`861c755bd0cd9be7edd0a8a763d4eda84b32043d`
+- HEAD：`f418e3c123381ba3cd8b092ed769b4e7327278d0`
 - `origin/main`：同一提交
-- 工作区：干净
+- 工作区：有尚未提交的独立弹药/电池弹出、液体 hard-skip、文档与 targeted harness 改动
 - Manifest：`Lym_QudAutopilot`，版本 `0.1.0`，Beta
 - 生产源码：`Scripts/*.cs` 共 63 个
 
@@ -61,7 +62,7 @@
 
 - 拆解和液体旧基线曾达到 66 scripts warnings-as-errors、645/645，但属于较早提交，不能证明当前 63-script HEAD。
 - 2026-07-14 19:47 的游戏会话编译、加载了当时的 63 个脚本，Harmony 成功，Qud Autopilot Warn/Error 为 0，并能保存；但发生在 `1c0cc48` 正式提交前且同时启用了 QudTweaker，不是严格的当前 HEAD、单 Mod 发布证明。
-- 当前 `861c755` 仍需要最终提交后的完整重启、单 Mod compile/load 和目标实机 smoke。不要把最后一次旧日志当作新代码已经加载。
+- 当前 `f418e3c` 工作区的 63 scripts 已在 2026-07-16 本机当前 DLL 下 warnings-as-errors 编译通过，Safe Stack/Unload harness 为 45/45；这仍只是 static pass。最终提交后的完整重启、单 Mod compile/load 和目标实机 smoke 仍未完成，不要把最后一次旧日志当作新代码已经加载。
 - 上次调查时运行日志报告的游戏版本为 `2.0.211.50`。新电脑或新会话必须从当前 `Player.log` 和 DLL 重新确认，不能把这个版本写死为当前事实。
 
 ## 已确定的产品语义，不要无意改回
@@ -90,11 +91,18 @@
 - 后续性能优化只有在新日志仍证明存在可测成本时才做，不做无证据的全局优化。
 - 原版 Replace Cell 存在先卸下旧 cell、安装失败后仍可能报告成功的上游边缘；本 Mod 按最终 socket 观察并停止，不伪造回滚。详见 `Docs/UpstreamEnergyCellReplacementBugReport.md`。
 
+### 弹出弹药 / 弹出电池
+
+- Equipment Maintenance 提供 `Eject ammunition...` 与 `Eject power cells...` 两个独立入口；均先 preview，再由玩家 Yes/No 确认。旧的混合 `Run unload all` 不恢复。
+- 两个路径绝不清空、倾倒或转移物品内液体。目标、ammo、cell 或其可见嵌套内容只要有任意非空 `LiquidVolume` 就硬跳过；neutron flux、lava、acid、unknown 与 Mod 液体一视同仁，外部 JSON 不能绕过。
+- 玩家直接背包已有同 Blueprint 空 loader/socket peer 时，候选因潜在原版 CheckStack 合堆/对象失效而跳过。未预见的 container invalid、原版 false/异常或最低后置观察失败仍首错停批，不手写回滚。
+- 以上只有当前 DLL compile + targeted harness static pass；Magnetic Bottle/neutron flux、holder、能量/事件和现代 inventory refresh/drag 仍需实机。
+
 ### 菜单和发布范围
 
 - 已删除玩家可见的 test matrix、debug dump、inventory facts、clear-log 和独立 footprint-audit 等迷惑入口。
 - `Prepare uninstall` 位于 `Notes / safety`，并必须确认。
-- 实验性 Unload 底层代码仍存在，但 `0.1.0` 普通菜单隐藏；在 invalid-container、合堆和现代背包 drag/refresh 边缘解决前不要恢复入口。
+- 旧的混合 `Run unload all` 保持删除；独立弹药/电池入口已进入 0.1.0 工作区候选，但在 liquid/invalid-container/合堆和现代背包 drag/refresh 定向 smoke 前不得称为 verified 或推进 Public。
 - 派系声望快捷入口已删除，因为原版已有派系声望界面；不要重复实现。
 - 外观、图标和角色显示属于单独的 `QudTweaker`，不要塞进 Qud Autopilot。
 - Fresh install 的行为型自动化默认关闭。
@@ -109,7 +117,7 @@
 2. 完成 Autoget/Pickup 与 Trade 的真实矩阵；在证据充分前保留 Beta 日志开关。
 3. 检查日志大小上限或轮转，避免默认日志长期无限增长，但不能吞掉 Warn/Error/exception。
 4. 建立干净 Workshop staging，先发布 Private，订阅自己的 Workshop artifact，移开本地开发副本后回测，再考虑 Public。
-5. Unload 只做定向复现，不作为 0.1.0 玩家功能。
+5. 对独立弹药/电池入口完成 liquid hard-skip、空 peer、失效容器与现代背包 UI 的定向 smoke；结果充分前不推进 Public。
 6. 下一项产品候选是只读 `Explain this item`：解释 pickup/buy/sell/disassembly/unload 的命中规则与最终 skip reason。实现前仍需和用户确认 UX 与范围。
 7. Auto Charge 只在 fresh cache 日志仍显示热点时继续优化。
 
@@ -135,6 +143,15 @@ macOS 常见程序集位置：
 ```text
 ~/Library/Application Support/Steam/steamapps/common/Caves of Qud/CoQ.app/Contents/Resources/Data/Managed/Assembly-CSharp.dll
 ```
+
+2026-07-16 当前 Windows 电脑只读核实的位置：
+
+```text
+C:\SteamLibrary\steamapps\common\Caves of Qud\CoQ_Data\Managed\Assembly-CSharp.dll
+C:\SteamLibrary\steamapps\common\Caves of Qud\CoQ_Data\StreamingAssets\Base
+```
+
+Steam app manifest 当时记录 build ID `24054858`；这只是安装快照，不替代新会话 `Player.log` 中的游戏 build 记录。
 
 本体 Blueprint/XML 常见位置：
 

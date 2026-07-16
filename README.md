@@ -4,10 +4,10 @@ Local Caves of Qud automation and quality-of-life mod. Current version: `0.1.0`.
 
 ## Current status
 
-- Current committed baseline: `main` / `f474fea`.
-- At 18:33 on 2026-07-14, the game compiled and loaded all 66 production scripts from `9acda73`, including the three-button/rest-only Tidy implementation and Auto Charge cache. No actual Tidy run was observed; the cache has only preliminary runtime evidence. The session recorded zero Qud Autopilot Warn/Error lines and saved successfully.
-- `f474fea` removes the redundant vanilla faction-screen shortcut. The current release-candidate work also removes player-facing developer tools, adopts conservative fresh-install automation defaults, and withholds experimental Unload from the 0.1.0 menu.
-- Everything after `9acda73` still requires a full restart compile/load and targeted gameplay smoke. The older **645/645** automated result remains static evidence, not a release verdict.
+- Current committed baseline: `main` / `f418e3c`; the working tree contains the pending split ammunition/power-cell ejection release-candidate changes.
+- At 19:47 on 2026-07-14, the game compiled and loaded the then-current 63 production scripts, applied Harmony, recorded zero Qud Autopilot Warn/Error lines, and saved successfully. That session occurred before commit `1c0cc48` and also enabled QudTweaker, so it is not current single-Mod release proof.
+- The current working tree exposes separate confirmed ammunition and power-cell ejection actions. Both hard-skip any target or contained payload holding liquid and conservatively skip the known empty-peer stack-merge edge. The retained Safe Stack/Unload harness passes 45/45 and all 63 production scripts compile warnings-as-errors against the 2026-07-16 local game DLL; gameplay behavior is not yet smoke-tested.
+- Historical automated results remain static evidence, not a release verdict. The current working tree still requires a full restart, single-Mod compile/load and targeted gameplay smoke.
 
 `implemented`, `smoke pass`, and `verified` are deliberately different states. See `Docs/Validation.zh-CN.md` for the current split, active matrices, and evidence.
 
@@ -16,7 +16,7 @@ Local Caves of Qud automation and quality-of-life mod. Current version: `0.1.0`.
 - Rule-driven autoget, Nearby/Zone Pickup, buying, and selling.
 - Standard Scrap follows the vanilla automatic-disassembly switch and trigger chain. Other items require an exact runtime Blueprint selected from eligible direct-inventory objects.
 - Trade helpers select candidates but never confirm the offer; optional empty-trade filtering and vendor repair/recharge are default-off.
-- Reactive/manual reload and cell replacement. Ammo/cell Unload remains experimental and is not exposed in the 0.1.0 player menu.
+- Reactive/manual reload and cell replacement. Equipment Maintenance offers separate, confirmed ammunition and power-cell ejection; neither action drains liquid, and liquid-bearing targets or payloads are always skipped.
 - Tidy Pack consolidates 18 classified ordinary vanilla pure liquids and then delegates same-item stacking to vanilla. Its menu contains only `Auto tidy after rest`, `Run tidy pack`, and `Back`; zone changes do not trigger Tidy.
 - Local blueprint/XML information, importance markers, optional vanilla journal notes, Mass Psychometry confirmation, message filters, autoexplore assistance, and two-bump vanilla Auto-dig.
 
@@ -37,7 +37,7 @@ Bind `QudAutopilot_OpenMenu`. `QudAutopilot_RunSell` is an optional Trade UI sho
 1. Compile and load one frozen release commit after a full game restart.
 2. Smoke the cleaned menu, conservative fresh-install defaults, three-button Tidy, and Auto Charge cache behavior.
 3. Complete the retained Autoget, trade, Autoexplore, disassembly, coexistence, and physical-uninstall matrices. Beta logging and optional `Player.log` mirroring remain enabled by default until Autoget and trade have finished gameplay validation.
-4. Reproduce the experimental Unload invalid-container/modern-inventory edge before exposing that action in a later release.
+4. Smoke the split ammunition/power-cell ejection actions, including non-empty liquid targets, empty same-Blueprint peers, original false/veto, final holders and modern-inventory refresh/drag behavior.
 5. Build a clean Workshop staging folder, publish it privately, subscribe to that artifact, and smoke the subscribed copy before any public release.
 
 ## Later candidates

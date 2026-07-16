@@ -1,6 +1,6 @@
 # Qud Autopilot 使用说明
 
-更新日期：2026-07-14
+更新日期：2026-07-16
 
 ## 快速开始
 
@@ -27,13 +27,13 @@ Options 只保留总开关、安全、日志/诊断、两个原版消息过滤�
 - `Pickup / zone loot`：附近拾取、区域拾取、区域战利品浏览、拾取规则。
 - `Disassembly`：原版自动拆 Scrap 开关、exact blueprint allowlist、preview/run。
 - `Trade / buy / sell`：出售/购买候选、Zone Trade、交易规则。
-- `Equipment maintenance`：装弹、换 cell，以及从 ability list 激活时的 Mass Psychometry prompt。
+- `Equipment maintenance`：装弹、换 cell、分别弹出弹药或电池，以及从 ability list 激活时的 Mass Psychometry prompt。菜单会明确提示：弹出动作不会清空、倾倒或转移物品内液体。
 - `Tidy pack`：液体集中 + Safe Stack。
 - `Information / wiki`：本地 XML 面板、物品 action、importance markers。
 - `Explore`：autoexplore prep、远处 hostile 忽略、手动 bump Auto-dig assistance 开关。
 - `Notes / safety`：journal note、安全报告、带确认的 `Prepare uninstall`。
 
-0.1.0 不向普通玩家显示 test matrix、debug dump、inventory facts、独立 footprint audit、clear-log 或 Unload 入口。验证矩阵保留在文档中人工执行，不再占用游戏菜单。
+0.1.0 不向普通玩家显示 test matrix、debug dump、inventory facts、独立 footprint audit、clear-log 或旧的混合 `Run unload all`。弹药和电池改为两个独立、执行前确认的玩家入口；验证矩阵保留在文档中人工执行，不再占用游戏菜单。
 
 ## 配置和日志
 
@@ -193,8 +193,11 @@ Trade / buy / sell 菜单另有三个 v3 开关：
 - `Run charge maintenance once` 会按一次规划逐项提交；后台 Auto Charge 仍每回合最多一个原版 Replace Cell action。mod 不预拆 cell stack、不直接写 socket，也不额外消耗能量；最终 socket 必须装入有效、兼容且不是旧 cell 的 replacement 才计为完成。
 - 原版本体的 replacement 不是强原子事务：极端 veto/异常可能已经拆下旧 cell 却没有装入新 cell。遇到这种情况，Qud Autopilot 会停止并写明最终状态，不自动重试或手写复原。
 - 低电量阈值和“更换后至少增加多少百分点”可在 Equipment maintenance 菜单设置，范围 0–100%。
-
-Unload 的底层事务和旧配置仅为后续复现保留。由于 cell 取出后原对象可能被原版合堆销毁，并曾在稍后的现代背包拖动中观察到未归因异常，0.1.0 不显示 `Run unload all`；不要把内部代码存在理解为玩家功能已经发布。
+- `Eject ammunition...` 与 `Eject power cells...` 是两个独立入口；每次先建立候选预览并要求 Yes/No 确认，不再提供会同时处理两类内容的 `Run unload all`。
+- **这两个动作绝不清空物品内液体。** 目标物本身、弹药、电池或其可见嵌套内容只要带有任意非空 `LiquidVolume`，整件目标就硬跳过；包括 neutron flux、lava、acid、未知或 Mod 液体。外部 `unload.json` 不能绕过该边界。
+- 装备中的目标默认跳过，只有 `unload_equipped_container` 规则明确允许才处理。每个接受的候选最多提交一次对应原版动作：弹药走 `UnloadMagazineAmmo`，电池走 `EnergyCellSocket.AttemptRemoveCell`；不会调用液体倾倒/转移动作。
+- 若直接背包已有同 Blueprint 的空同类物品，目标会因潜在原版合堆/对象失效而保守跳过。每次动作前会重新核对液体、holder、规则和空同类对象；原版 false、异常或最低后置状态不成立时立即停止，已完成结果不回滚并报告可能部分完成。
+- 当前上述行为已有当前 DLL warnings-as-errors 编译与针对性 harness 静态证据；Magnetic Bottle/neutron flux、重复容器、现代背包刷新/drag 和事件/能量仍需真实游戏 smoke，不能称为 `verified`。
 
 ### Tidy Pack
 

@@ -138,7 +138,7 @@ v3 交易字段默认为 `hideEmptyTradeConversationOption=false`、`bulkVendorS
 | 空交易入口过滤 | 玩家与非队友商人的对话交易能力 | settings v3 toggle | 只把原版 `CanTrade=true` 且商人没有任何逐项 `ValidForTrade` 物品的结果收紧为 false；异常 fail-open。 |
 | 商人批量服务 | 现代 TradeScreen；玩家可见持有树 | settings v3 toggles + 原版能力/价格 | 先 preview/总价确认，再逐项提交原版维修或充能；可部分完成。 |
 | Charge | 玩家直接背包和装备中的单件 socket 目标；replacement 来自直接背包 | `charge` | 手动 Run 逐项处理规划候选；Auto Charge 每回合最多一个原版 Replace Cell action。stack `Count` 只作为候选容量，最终按最小 socket 结果结算。 |
-| Unload（0.1.0 内部/未发布） | 玩家直接背包和规则明确允许的装备 | `unload` | 底层事务仅为定向复现保留，普通菜单不显示。固定候选快照后逐项执行；ammo 走原版 inventory action，cell 走原版 `AttemptRemoveCell` 子事务。 |
+| 弹出弹药 / 弹出电池 | 玩家直接背包和规则明确允许的装备 | `unload_ammo` / `unload_cell` / `unload_equipped_container` | 两个独立菜单入口，各自 preview + Yes/No 确认。任意目标或内部 payload 含非空液体即硬跳过；ammo 走原版 inventory action，cell 走原版 `AttemptRemoveCell` 子事务。 |
 | 液体整理 | 玩家直接背包和装备 | 固定 18-ID policy + `liquids.json` exclude/reserve | 只为已分类普通原版纯液体建立 transfer；每笔一次原版 `MixWith`，失败报告 possible-partial 并首错停批，无字段回滚或进程锁。 |
 | Safe Stack | 玩家直接背包 | 无 | 每个重新验证的 source 最多一次原版 `CheckStack`；逐次核对总单位和 stack reduction。 |
 | Tidy Pack | 玩家直接背包和装备 | liquids + safe stack | 子菜单只有 rest-only toggle、Run 和 Back。手动入口始终可用；有效 `r`/`r+`/`z` 休息可在下一空闲 PlayerTurn 排队一次。Zone change 和 pickup 不触发。先执行 known-safe liquid，再独立运行排除液体对象的原版 restacking。 |
@@ -249,11 +249,12 @@ Liquid snapshot/rollback/process-lock 已由单次原版 `MixWith` + `possible-p
 - Charge 在 action 前重验 understood、important、损坏/锈蚀/EMP、危险 cell、上下文、规则、兼容性和 `CanBeSlottedEvent`。不额外拆 stack、移动 cell 或收费；原版 false、异常或最终 socket 不符时不重试。
 - Charge 的 materialized rule snapshot 按 path、schema kind、content SHA、profile 和 settings generation 缓存，空规则同样缓存；规则/profile/settings/显式 reload 会失效。缓存只减少重复解析、物化、分配和日志，不能改变选择顺序、动作数、能量、veto 或 partial。
 - 原版 Replace Cell 可能在新 cell 安装失败时已经拆下旧 cell；Qud Autopilot 不尝试手写逆事务。详细上游报告见 `UpstreamEnergyCellReplacementBugReport.md`。
-- Ammo unload 使用完整 `InventoryActionEvent.Check(..., "UnloadMagazineAmmo")`。
-- Cell unload 的无 UI API 只有原版 `EnergyCellSocket.AttemptRemoveCell` 子事务。它保留 `BeforeRemoveCell`、`CommandTakeObject`、原版能量和 cell stack 链，但不发送 Replace Cell 外层的 `BeforeReplaceCell`、`CellChangedEvent`、`AfterInventoryActionEvent`/owner-after 事件。依赖这些外层事件的 mod 需要纳入兼容测试。
-- 手动 Unload 一次遍历规划快照；候选在 action 前重新验证。普通 stale 只跳过，原版 false/异常或 action 后 loader/socket 未清空会停止后续候选。此前完成的原版结果不回滚，报告标明可能半提交。
-- 原版 cell removal 允许空壳随后与同类对象合堆，使原 candidate 进入 graveyard。当前实现会因无法观察原容器而保守停止；不得简单把“原版 true + container invalid”视为成功，也不得未经实机确认关闭原版 CheckStack。复现矩阵见 `Validation.zh-CN.md`。
-- 因上述边缘尚未归因，0.1.0 普通菜单不暴露 Unload。配置和底层代码存在只表示复现能力，不表示发布承诺。
+- 玩家菜单将弹药和电池拆成两个独立、执行前确认的动作；不再暴露混合 `Run unload all`。Preview 与 Run 只规划所选 payload 类型，并在 Run 中重新建立候选与逐项重验。
+- 液体是不可被规则放宽的硬边界。规划和每次 action 前都会递归检查目标、弹药、电池及其可见内容；任意对象的 `LiquidVolume.Volume != 0`、LiquidVolume owner 异常、对象失效、遍历异常或过深/过大的内容树都会 fail closed。该路径从不调用液体倾倒、`MixWith` 或字段改写，因此不会清空 Magnetic Bottle、Leyline Puppeteers 或其他物品内的 neutron flux/任意液体。
+- Ammo ejection 使用完整 `InventoryActionEvent.Check(..., "UnloadMagazineAmmo")`。
+- Cell ejection 的无 UI API 只有原版 `EnergyCellSocket.AttemptRemoveCell` 子事务。它保留 `BeforeRemoveCell`、`CommandTakeObject`、原版能量和 cell stack 链，但不发送 Replace Cell 外层的 `BeforeReplaceCell`、`CellChangedEvent`、`AfterInventoryActionEvent`/owner-after 事件。依赖这些外层事件的 mod 需要纳入兼容测试。
+- 每个手动动作一次遍历规划快照；普通 stale 只跳过，原版 false/异常或 action 后 loader/socket 未清空会停止后续候选。此前完成的原版结果不回滚，报告标明可能半提交。
+- 原版 removal 允许空壳随后与同类对象合堆，使原 candidate 进入 graveyard。当前实现会在规划与 action 前跳过“直接背包已有同 Blueprint 空 loader/socket peer”的目标；未预见的 container invalid 仍保守停止，不把“原版 true + container invalid”视为成功，也不关闭原版 CheckStack。复现矩阵见 `Validation.zh-CN.md`。
 
 ## 兼容性摘要
 

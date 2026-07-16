@@ -4,7 +4,7 @@ namespace Batch4B2StackUnloadHarness
 {
     internal static class Program
     {
-        private const int ExpectedAssertions = 34;
+        private const int ExpectedAssertions = 45;
         private static int assertions;
 
         private static int Main(string[] args)
@@ -17,9 +17,11 @@ namespace Batch4B2StackUnloadHarness
                 string scripts = Path.Combine(root, "Scripts");
                 string safeStack = File.ReadAllText(Path.Combine(scripts, "AutopilotSafeStack.cs"));
                 string unload = File.ReadAllText(Path.Combine(scripts, "AutopilotUnload.cs"));
+                string menu = File.ReadAllText(Path.Combine(scripts, "QudAutopilot.cs"));
 
                 TestSafeStack(safeStack);
                 TestUnload(unload);
+                TestUnloadMenu(menu);
                 Require(assertions == ExpectedAssertions,
                     "assertion manifest must stay explicit (expected " + ExpectedAssertions
                     + ", observed " + assertions + ")");
@@ -123,6 +125,44 @@ namespace Batch4B2StackUnloadHarness
                 "Unload must report retained earlier work and uncertain current actions as possible-partial");
             Check(!source.Contains("if (execute && attempted)"),
                 "Unload must not return after the first attempted candidate");
+            Check(source.Contains("PreviewAmmo(GameObject actor)")
+                && source.Contains("RunAmmo(GameObject actor)")
+                && source.Contains("PreviewCells(GameObject actor)")
+                && source.Contains("RunCells(GameObject actor)"),
+                "ammo and power-cell ejection must have separate preview/run entry points");
+            Check(source.Contains("IncludesAmmo(scope)")
+                && source.Contains("IncludesCells(scope)"),
+                "each ejection scope must plan only its selected payload type");
+            Check(source.Contains("TryVerifyNoLiquidContents")
+                && source.Contains("liquid.Volume != 0")
+                && source.Contains("IList<GameObject> contents = current.GetContents()"),
+                "Unload must recursively fail closed on every non-empty liquid volume");
+            Check(source.Contains("report.LiquidBearingSkipped++")
+                && source.Contains("liquid safety boundary"),
+                "planning must report liquid-bearing targets as hard skips");
+            Check(source.Contains("liquid-bearing target is never unloaded")
+                && source.Contains("gained or revealed liquid before execution"),
+                "liquid state must be revalidated immediately before original actions");
+            Check(source.Contains("HasPotentialEmptyMergePeer")
+                && source.Contains("an empty directly carried peer with the same Blueprint already exists"),
+                "Unload must skip the known empty-peer stack invalidation edge");
+        }
+
+        private static void TestUnloadMenu(string source)
+        {
+            Check(source.Contains("\"Eject ammunition...\"")
+                && source.Contains("\"Eject power cells...\""),
+                "Equipment Maintenance must expose separate ammunition and cell actions");
+            Check(source.Contains("They never empty, pour, or transfer liquid inside an item")
+                && source.Contains("every target or payload containing liquid is skipped"),
+                "Equipment Maintenance must state the liquid non-interference boundary");
+            Check(source.Contains("ConfirmAndRunUnloadAmmo")
+                && source.Contains("ConfirmAndRunUnloadCells"),
+                "both menu actions must use distinct confirmed runners");
+            Check(source.Contains("Popup.ShowYesNo(preview.BuildConfirmationText())"),
+                "ejection actions must preview and confirm before execution");
+            Check(!source.Contains("\"Run unload all\""),
+                "the old combined player-facing unload action must remain absent");
         }
 
         private static int Count(string source, string value)

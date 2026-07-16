@@ -268,7 +268,7 @@ namespace QudAutopilot
                 "{",
                 "  \"version\": 1,",
                 "  \"enabled\": true,",
-                "  \"notes\": \"Unload All uses enabled rules with action=unload_ammo, unload_cell, or unload_equipped_container. If no ammo/cell rules are enabled, that type is not filtered. Equipped items are skipped unless the container matches unload_equipped_container. Match supports contains and fuzzy fields such as nameFuzzy, blueprintFuzzy, and textFuzzy.\",",
+                "  \"notes\": \"Ammunition ejection and power-cell ejection are separate confirmed actions. Rules use action=unload_ammo, unload_cell, or unload_equipped_container. If no ammo/cell rules are enabled, that type is not filtered. Equipped items are skipped unless the container matches unload_equipped_container. Targets or payloads containing any liquid are always skipped and rules cannot override that boundary. Match supports contains and fuzzy fields such as nameFuzzy, blueprintFuzzy, and textFuzzy.\",",
                 "  \"rules\": [",
                 "    {",
                 "      \"id\": \"example_unload_lead_slugs_only\",",
