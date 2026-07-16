@@ -95,6 +95,7 @@ namespace QudAutopilot
             public CandidateMode Mode;
             public string KnownPublishedSha256;
             public string Sha256;
+            public string NormalizedTextSha256;
             public long Length;
             public DateTime LastWriteTimeUtc;
             public string Classification;
@@ -528,6 +529,7 @@ namespace QudAutopilot
                     item.Length = info.Length;
                     item.LastWriteTimeUtc = info.LastWriteTimeUtc;
                     item.Sha256 = AutopilotConfigRepository.ComputeFileSha256(item.Source);
+                    item.NormalizedTextSha256 = ComputeNormalizedTextSha256(item.Source);
                     item.BackupPath = ResolveBackupPath(item);
                     item.PreparedContent = PrepareContent(item);
                     item.Valid = ValidatePrepared(item, out item.Detail);
@@ -540,8 +542,7 @@ namespace QudAutopilot
                         continue;
                     }
 
-                    bool exactPublished = (!string.IsNullOrEmpty(item.KnownPublishedSha256)
-                        && item.Sha256.Equals(item.KnownPublishedSha256, StringComparison.OrdinalIgnoreCase))
+                    bool exactPublished = MatchesContentSha256(item, item.KnownPublishedSha256)
                         || IsCurrentSafePackagedTemplate(item);
                     switch (item.Mode)
                     {
@@ -1421,42 +1422,87 @@ namespace QudAutopilot
 
         private static bool IsCurrentSafePackagedRule(Candidate item)
         {
-            if (item == null || item.Kind != AutopilotConfigKind.Rule || string.IsNullOrEmpty(item.Sha256))
+            if (item == null || item.Kind != AutopilotConfigKind.Rule)
             {
                 return false;
             }
             string file = Path.GetFileName(item.Source);
             if (file.Equals("autoget.json", StringComparison.OrdinalIgnoreCase))
             {
-                return item.Sha256.Equals("be9590db7a96388ed719187a75264e3bb10d617a27731adcf52a64adbf536ff9", StringComparison.OrdinalIgnoreCase);
+                return MatchesContentSha256(
+                    item,
+                    "be9590db7a96388ed719187a75264e3bb10d617a27731adcf52a64adbf536ff9");
             }
             if (file.Equals("disassemble.json", StringComparison.OrdinalIgnoreCase))
             {
-                return item.Sha256.Equals("2644f9bc7ec2ab0beea606bb8bde2f9d5c6b9d0e418ce60192b1a05d1b0ed60d", StringComparison.OrdinalIgnoreCase)
-                    || item.Sha256.Equals("c169f50240624832326aacb83b51abb4c5818beed5af529c0acdce84d7fbe47a", StringComparison.OrdinalIgnoreCase);
+                return MatchesContentSha256(
+                        item,
+                        "2644f9bc7ec2ab0beea606bb8bde2f9d5c6b9d0e418ce60192b1a05d1b0ed60d")
+                    || MatchesContentSha256(
+                        item,
+                        "c169f50240624832326aacb83b51abb4c5818beed5af529c0acdce84d7fbe47a");
             }
             if (file.Equals("sell.json", StringComparison.OrdinalIgnoreCase))
             {
-                return item.Sha256.Equals("c5d9956e623326e7805823f36639c8949b8046df4eee511ff263c09d151be690", StringComparison.OrdinalIgnoreCase);
+                return MatchesContentSha256(
+                        item,
+                        "c5d9956e623326e7805823f36639c8949b8046df4eee511ff263c09d151be690")
+                    || MatchesContentSha256(
+                        item,
+                        "494bbddbceaa45a0f72f2e26d4f37f428190e2a1022f3517a4beb413c74d6b98");
             }
             return false;
         }
 
         private static bool IsCurrentSafePackagedTemplate(Candidate item)
         {
-            if (item == null
-                || item.Kind != AutopilotConfigKind.Liquids
-                || string.IsNullOrEmpty(item.Sha256)
-                || !Path.GetFileName(item.Source).Equals("liquids.json", StringComparison.OrdinalIgnoreCase))
+            if (item == null)
             {
                 return false;
             }
 
-            // Keep both the previous six-ID template and the new
-            // closed 18-ID template recognizable without discarding the older
-            // published migration fingerprint stored on the candidate.
-            return item.Sha256.Equals("ed4b9f9a9ca9e0579a4248f9c2a50866d99df377df1c601ea31322a3a3ae2929", StringComparison.OrdinalIgnoreCase)
-                || item.Sha256.Equals("e3ec71a734de9c01b1c0a48cd42aff04efe91cd41c4a0795efb408d698cdf120", StringComparison.OrdinalIgnoreCase);
+            string file = Path.GetFileName(item.Source);
+            if (item.Kind == AutopilotConfigKind.Rule
+                && file.Equals("unload.json", StringComparison.OrdinalIgnoreCase))
+            {
+                return MatchesContentSha256(
+                    item,
+                    "26d15f070398a2f84f6c09d57d3ba1eac8486f90d73910600de0718ea6beddd2");
+            }
+
+            if (item.Kind == AutopilotConfigKind.Liquids
+                && file.Equals("liquids.json", StringComparison.OrdinalIgnoreCase))
+            {
+                // Keep both the previous six-ID template and the current closed
+                // 18-ID template recognizable across LF and CRLF checkouts.
+                return MatchesContentSha256(
+                        item,
+                        "ed4b9f9a9ca9e0579a4248f9c2a50866d99df377df1c601ea31322a3a3ae2929")
+                    || MatchesContentSha256(
+                        item,
+                        "e3ec71a734de9c01b1c0a48cd42aff04efe91cd41c4a0795efb408d698cdf120");
+            }
+            return false;
+        }
+
+        private static bool MatchesContentSha256(Candidate item, string expectedSha256)
+        {
+            return item != null
+                && !string.IsNullOrEmpty(expectedSha256)
+                && ((!string.IsNullOrEmpty(item.Sha256)
+                        && item.Sha256.Equals(expectedSha256, StringComparison.OrdinalIgnoreCase))
+                    || (!string.IsNullOrEmpty(item.NormalizedTextSha256)
+                        && item.NormalizedTextSha256.Equals(
+                            expectedSha256,
+                            StringComparison.OrdinalIgnoreCase)));
+        }
+
+        private static string ComputeNormalizedTextSha256(string path)
+        {
+            string content = File.ReadAllText(path)
+                .Replace("\r\n", "\n")
+                .Replace("\r", "\n");
+            return AutopilotConfigRepository.ComputeSha256(content);
         }
 
         private static JProperty FindProperty(JObject root, string name)

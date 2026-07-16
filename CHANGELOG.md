@@ -10,6 +10,7 @@
 - Added Tidy Pack for classified ordinary vanilla liquids and vanilla Safe Stack delegation.
 - Added local item information, importance markers, journal helpers, Mass Psychometry confirmation, message filters, autoexplore preparation, and conservative Auto-dig assistance.
 - Added strict external configuration validation, per-save Local data separation, migration backups, diagnostics, and a guided uninstall audit.
+- Fixed Windows CRLF checkouts being misclassified as modified legacy rule templates, which could withhold all fresh Local defaults and block Tidy Pack.
 - Fresh-install behavior automation is disabled by default. Beta diagnostic logging remains enabled by default.
 
 This Beta intentionally does not include automatic trade confirmation, automatic combat, ammo recovery, mixed-liquid merging, high-value-cell policy, or global faction/hostility changes.
