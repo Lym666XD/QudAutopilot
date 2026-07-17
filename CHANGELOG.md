@@ -22,6 +22,8 @@
 - Added a display-only current parasang marker to the modern status bar. It hides while the player is lost and does not alter stored zone, quest, or journal text.
 - Added a menu-driven, base-game-only character appearance editor with pending previews, strict original-body and asset validation, atomic external first-appearance baselines, exact five-field Render restoration, and uninstall restore-or-keep handling.
 - Rewrote the Workshop description and all published player documentation in English and aligned the feature list with the in-game menu order.
+- Added an MIT license for the original source code and documentation, with development and audit assistance credited in the README.
+- Applied the base game's bright-magenta color to the Qud Autopilot prefix in popup titles without overriding item names or semantic status colors.
 - Fresh-install behavior automation is disabled by default. Beta diagnostic logging remains enabled by default.
 
 This Beta intentionally does not include automatic trade confirmation, automatic combat, ammo recovery, mixed-liquid merging, high-value-cell policy, or global faction/hostility changes.

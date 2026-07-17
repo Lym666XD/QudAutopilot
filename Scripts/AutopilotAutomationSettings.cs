@@ -306,7 +306,7 @@ namespace QudAutopilot
         public static void EditPickupWhitelist()
         {
             AutopilotAutomationSettingsFile settings = CreateEditableCopy();
-            if (EditWhitelist("Qud Autopilot Pickup Rules", settings.Pickup.Whitelist))
+            if (EditWhitelist("Pickup Rules", settings.Pickup.Whitelist))
             {
                 Save(settings);
             }
@@ -1300,7 +1300,7 @@ namespace QudAutopilot
                 options.Add("Done");
 
                 int choice = Popup.PickOption(
-                    Title: AutopilotUiText.BrandTitle(title),
+                    Title: AutopilotUiText.Title(title),
                     Intro: "These are simple whitelist rules. Existing advanced JSON rules are preserved.",
                     Options: options.ToArray());
 

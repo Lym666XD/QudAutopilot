@@ -22,7 +22,7 @@ Qud Autopilot places conservative inventory, trade, equipment, appearance, explo
 [*]Create a rule from an inventory item or show configuration and log paths.
 [/list]
 
-Configuration is stored outside the save and Workshop directory. Invalid state pauses only the affected feature and preserves the source file for diagnosis.
+Files live outside the save and Workshop directory. Invalid state pauses only the affected feature and preserves the source for diagnosis.
 
 [h3]2. Pickup / zone loot[/h3]
 
@@ -33,7 +33,7 @@ Configuration is stored outside the save and Workshop directory. Invalid state p
 [*]Browse and sort zone loot or create a rule from an inventory item.
 [/list]
 
-Ownership, importance, liquid, container, carry, and live-context protections always apply.
+Hard ownership, importance, liquid, container, carry, and live-context protections always apply.
 
 [h3]3. Disassembly[/h3]
 
@@ -44,25 +44,25 @@ Ownership, importance, liquid, container, carry, and live-context protections al
 [*]Preview or run eligible carried items.
 [/list]
 
-Standard Scrap and live vanilla [i]Treat as Scrap[/i] need no Qud Autopilot rule. Treat as Scrap is read at action time and never copied into the permanent list. Important, quest, special, owned, unidentified, equipped, filled, crafted, or confirmation-required items remain protected.
+Standard Scrap and live vanilla [i]Treat as Scrap[/i] need no permanent rule. Treat as Scrap is read at action time and never copied into the exact list. Important, quest, special, owned, unidentified, equipped, filled, crafted, or confirmation-required items are skipped.
 
 [h3]4. Trade / buy / sell[/h3]
 
 [list]
-[*]Manage exact buy and sell blueprint lists created only from eligible selected items.
+[*]Manage exact buy and sell blueprint lists created from eligible selected items.
 [*]Use [i]Trade Lists[/i] in the modern Trade UI to add a buy blueprint from the current merchant or a sell blueprint from direct inventory. Existing entries are hidden.
 [*]Bind the preserved [i]QudAutopilot_RunSell[/i] Trade command. One press marks exact buy matches on the merchant side and exact sell matches plus live [i]Treat as Scrap[/i] on the player side.
 [*]Browse zone trade and structured previews.
-[*]Optionally hide an empty trade conversation entry or add [i]Repair all[/i] and [i]Recharge all[/i] with an estimated-total confirmation.
+[*]Optionally hide an empty trade entry or add [i]Repair all[/i] and [i]Recharge all[/i] with a total confirmation.
 [/list]
 
-Auto-marking preserves manual selections, ignores water reserves and carry planning, and never presses [b]Offer[/b]. Special, unique, quest, important, unidentified, equipped, implanted, trade-protected, and liquid-filled sell items remain protected. Standard Scrap is sold only when its type is explicitly marked by the player.
+Auto-marking preserves manual selections, ignores water and carry planning, and never presses [b]Offer[/b]. Special, unique, quest, important, unidentified, equipped, implanted, trade-protected, or liquid-filled sell items are skipped. Standard Scrap is sold only when its type is explicitly marked by the player.
 
 [h3]5. Equipment maintenance[/h3]
 
 [list]
 [*]Toggle automatic reloading or run reload once.
-[*]Toggle charge maintenance, set its low-charge threshold and minimum replacement gain, or run it once.
+[*]Toggle charge maintenance, set its thresholds, or run it once.
 [*]Toggle reactive cell replacement or replace missing and empty cells once.
 [*]Use separate preview-and-confirm actions for [i]Eject ammunition...[/i] and [i]Eject power cells...[/i].
 [*]Optionally prompt for Mass Psychometry when the ability is activated.
@@ -77,31 +77,31 @@ Auto-marking preserves manual selections, ignores water reserves and carry plann
 [*]Run Tidy Pack manually.
 [/list]
 
-Tidy Pack consolidates only 18 classified ordinary vanilla pure liquids without mixing IDs, then delegates normal item restacking to vanilla Safe Stack. Dangerous, rare, special, mixed, unknown, replaced, and mod-provided liquids are ignored. Socketed liquid cells are never changed.
+Tidy Pack consolidates only 18 classified ordinary vanilla pure liquids without mixing IDs, then uses vanilla Safe Stack. Dangerous, rare, special, mixed, unknown, replaced, and mod-provided liquids are ignored. Socketed liquid cells are never changed.
 
 [h3]7. Information / wiki[/h3]
 
 [list]
-[*]Toggle local wiki/XML access and choose whether unidentified items may reveal full local information.
+[*]Toggle local wiki/XML access and unidentified-item disclosure.
 [*]Toggle unread-book, unlearned-data-disk, low-cell, and important-NPC markers.
 [*]Toggle cooking ingredient hints.
 [*]Show the current parasang region as NW, N, NE, W, C, E, SW, S, or SE in the modern status bar; it is hidden while lost.
 [*]Open the blueprint/local XML panel or structured preview browser and manage important-target notes.
 [/list]
 
-Information tools are read-only unless an explicit note-management action is chosen. Markers do not rename objects or add custom parts.
+Information tools are read-only unless note management is explicitly chosen. Markers do not rename objects or add custom parts.
 
 [h3]8. Appearance editor[/h3]
 
 [list]
-[*]Choose from validated base-game Caste/Calling, original pregen, and proven humanoid appearance catalogs.
+[*]Choose from validated base-game Caste/Calling, pregen, and proven humanoid catalogs.
 [*]Search validated names, groups, IDs, and base XML sources.
 [*]Set foreground and detail colors from fixed base-game solid colors.
 [*]Preview the pending icon, then confirm Apply.
 [*]Reset to the current Caste/Calling or restore the first appearance recorded for the current save.
 [/list]
 
-The editor works only on the original player body with a stable save identity. Before its first change, it records an immutable external baseline. Only validated base-game tiles and vanilla Render fields are written; unknown, missing, or mod-provided resources fail closed. Pregen presets may apply their original background, while other choices preserve the current background.
+The editor works only on the original player body with a stable save identity. Before its first change, it records an immutable external baseline. Only validated base-game tiles and vanilla Render fields are written; unknown or mod-provided resources fail closed. Pregen presets may apply their original background; other choices preserve it.
 
 [h3]9. Explore[/h3]
 
@@ -124,12 +124,12 @@ The editor works only on the original player body with a stable save identity. B
 
 [list]
 [*]Unknown configuration or object state fails closed: the affected action is skipped.
-[*]External JSON cannot bypass hard checks for liquids, quest or important items, identification, ownership, equipment, holders, or action context.
-[*]Object-changing features submit original game actions and stop on uncertain failure. Completed vanilla results are real and are not rewritten by a custom rollback.
-[*]The mod adds no save-required custom objects, parts, effects, abilities, game systems, or blueprints.
-[*]Applied appearances use validated base-game tiles and vanilla Render fields, so they remain readable if the mod is disabled.
-[*]Automatic combat, automatic Offer confirmation, ammo recovery, mixed-liquid merging, and global faction or hostility changes are not included.
+[*]External JSON cannot bypass liquid, importance, ownership, equipment, holder, or action-context checks.
+[*]Object-changing features use original game actions and stop on uncertain failure. Completed vanilla results remain real.
+[*]The mod adds no save-required custom objects, parts, effects, abilities, systems, or blueprints.
 [/list]
+
+Automatic combat, Offer confirmation, ammo recovery, mixed-liquid merging, and global faction or hostility changes are not included.
 
 [b]License:[/b] Qud Autopilot's original source code and documentation are available under the MIT License. This is an unofficial project and is not affiliated with or endorsed by Freehold Games.
 
