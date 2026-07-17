@@ -2,7 +2,7 @@
 
 [b]Safety-first, opt-in automation and quality-of-life tools for Caves of Qud.[/b]
 
-Qud Autopilot puts conservative inventory, trade, equipment, exploration, information, and journal helpers behind one in-game menu. Most behavior-changing automation is disabled on a fresh install. Enable only the features you want.
+Qud Autopilot puts conservative inventory, trade, equipment, appearance, exploration, information, and journal helpers behind one in-game menu. Most behavior-changing automation is disabled on a fresh install. Enable only the features you want.
 
 [h2]Setup[/h2]
 
@@ -101,7 +101,20 @@ Tidy Pack consolidates only 18 classified ordinary vanilla pure liquids without 
 [*]Manage important-target notes.
 [/list]
 
-[h3]8. Explore[/h3]
+[h3]8. Appearance editor[/h3]
+
+[list]
+[*]Choose from the strictly validated base-game Caste/Calling, original pregen, and proven humanoid appearance catalogs.
+[*]Search validated appearance names, groups, IDs, and base XML sources.
+[*]Set foreground and detail colors from fixed base-game solid colors.
+[*]Preview the pending icon without changing the character, then confirm Apply.
+[*]Reset the icon and detail color to the current Caste/Calling.
+[*]Restore the exact first appearance recorded by Qud Autopilot for the current save.
+[/list]
+
+The editor works only on the original player body with a stable save identity. The first Apply records an immutable external baseline before changing vanilla Render fields. Unknown, missing, or mod-provided tiles fail closed. Pregen presets may apply their original background; other choices preserve the current background.
+
+[h3]9. Explore[/h3]
 
 [list]
 [*]Toggle conservative Auto-dig assistance: it equips a suitable tool, then requires another bump.
@@ -111,13 +124,13 @@ Tidy Pack consolidates only 18 classified ordinary vanilla pure liquids without 
 [*]Show autoexplore stop reasons.
 [/list]
 
-[h3]9. Notes / safety[/h3]
+[h3]10. Notes / safety[/h3]
 
 [list]
 [*]Show the safety report.
 [*]Manage important-target journal notes.
 [*]Manage the current-location journal note, including its parasang-region indicator.
-[*]Run [i]Prepare uninstall[/i] before disabling or removing the mod.
+[*]Run [i]Prepare uninstall[/i] before disabling or removing the mod; if an appearance baseline exists, choose whether to restore it or keep the current appearance.
 [/list]
 
 [h2]Safety model[/h2]
@@ -127,6 +140,7 @@ Tidy Pack consolidates only 18 classified ordinary vanilla pure liquids without 
 [*]External JSON rules cannot bypass hard checks for liquids, quest or important items, identification, ownership, equipment, holders, or action context.
 [*]Object-changing features submit original game actions and stop on uncertain failure. Completed vanilla results are real and are not rewritten with a custom rollback.
 [*]The mod does not add save-required custom objects, parts, effects, abilities, game systems, or blueprints.
+[*]Applied appearances use validated base-game tiles and vanilla Render fields, so they remain readable if the mod is disabled.
 [*]Automatic combat, automatic Offer confirmation, ammo recovery, mixed-liquid merging, and global faction or hostility changes are not included.
 [/list]
 

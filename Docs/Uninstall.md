@@ -10,6 +10,7 @@ While outside combat and AutoAct, open `Notes / safety -> Prepare uninstall`, re
 
 It will:
 
+- detect a Qud Autopilot appearance baseline for the current save and ask whether to restore it or keep the current appearance;
 - remove legacy Local Wiki bookkeeping properties from the loaded scope;
 - scan the player, inventory, equipment, current zone, and loaded systems;
 - report suspicious names or properties containing `QudAutopilot`;
@@ -41,6 +42,7 @@ Do not perform the first physical-removal test on your only long-term save.
 | Wiki and structured preview | Read-only; legacy bookkeeping can be cleaned from the loaded scope by `Prepare uninstall`. |
 | Psychometry | Vanilla learned blueprints and known recipes remain. |
 | Display markers and parasang status marker | Display-only; they disappear when the mod is disabled. |
+| Appearance editor | The chosen base-game tile and vanilla Render colors remain readable. `Prepare uninstall` can restore the retained first baseline, or you may deliberately keep the current appearance. |
 | Journal notes | Vanilla map notes remain until explicitly removed by the relevant cleanup action. |
 | Tidy scheduler | Rest-session and pending state exist only in the current process and disappear on exit. |
 | Auto-dig | Vanilla equipment relationships and the tool's original Digging behavior may remain; no Qud Autopilot token or part is added. |
@@ -74,7 +76,7 @@ The following directories are outside game saves:
 - `Local/QudAutopilot/backups/`
 - `Local/QudAutopilot/migration/`
 
-Removing the Workshop mod directory does not remove Local data. After completing the disable, physical-removal, and reinstall test matrix, you may delete `Local/QudAutopilot` if you no longer need it. Doing so does not remove a type required by a save, but it permanently removes your rules, logs, migration backups, note indexes, and other external recovery data.
+Removing the Workshop mod directory does not remove Local data. After completing the disable, physical-removal, and reinstall test matrix, you may delete `Local/QudAutopilot` if you no longer need it. Doing so does not remove a type required by a save, but it permanently removes your rules, logs, migration backups, note indexes, appearance baselines, and other external recovery data. Restore an appearance before deleting Local data if you may want the recorded first appearance again.
 
 ## Older-save caution
 

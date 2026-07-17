@@ -8,7 +8,7 @@ Version: `0.1.0 Beta`
 
 This is an early public test build. Some features have not yet been fully tested. Back up important saves before first use and report unexpected behavior with the relevant log lines.
 
-The mod does not add save-required custom objects, parts, effects, abilities, game systems, or blueprints. Runtime helpers are designed to fail closed instead of guessing. Completed vanilla item, trade, liquid, repair, recharge, recipe, and journal changes remain real.
+The mod does not add save-required custom objects, parts, effects, abilities, game systems, or blueprints. Runtime helpers are designed to fail closed instead of guessing. Completed vanilla item, trade, liquid, repair, recharge, recipe, appearance, and journal changes remain real.
 
 The source compiles against the Caves of Qud Steam build installed on 2026-07-16 (Steam build ID `24054858`). The subscribed Workshop artifact still needs broader gameplay and compatibility testing.
 
@@ -23,6 +23,7 @@ The source compiles against the Caves of Qud Steam build installed on 2026-07-16
 - Tidy Pack for classified ordinary liquids plus vanilla Safe Stack.
 - Local item and blueprint information, importance markers, journal helpers, and cooking hints.
 - A display-only current parasang marker in the modern status bar.
+- A base-game-only character appearance editor with preview, strict validation, and an external first-appearance restore point.
 - Mass Psychometry confirmation, message filters, autoexplore preparation, and conservative Auto-dig assistance.
 
 ## Important safety boundaries
@@ -31,6 +32,7 @@ The source compiles against the Caves of Qud Steam build installed on 2026-07-16
 - Tidy Pack does not move dangerous, special, mixed, unknown, replaced, or modded liquids.
 - External JSON rules cannot bypass hard safety checks for liquids, important or quest items, identification, ownership, equipment, holders, or action context.
 - Object-changing operations submit original game actions and stop on the first uncertain failure. Earlier completed vanilla results are not rewritten or rolled back.
+- The appearance editor writes only validated base-game tiles and vanilla Render fields. Its first safe baseline is stored externally and retained for repeatable restoration.
 - Automatic trade confirmation, automatic combat, ammo recovery, mixed-liquid merging, and global faction or hostility changes are not included.
 
 ## First start
@@ -44,7 +46,7 @@ The source compiles against the Caves of Qud Steam build installed on 2026-07-16
 
 ## Configuration
 
-Packaged JSON files under `Config/rules/` are read-only templates. Mutable rules, settings, logs, migration backups, and per-save indexes are stored under Caves of Qud's Local data directory, not inside the Workshop installation.
+Packaged JSON files under `Config/rules/` are read-only templates. Mutable rules, settings, appearance baselines, logs, migration backups, and per-save indexes are stored under Caves of Qud's Local data directory, not inside the Workshop installation.
 
 Invalid or unknown configuration pauses only the affected feature and preserves the original file for diagnosis.
 
@@ -59,7 +61,7 @@ The external Qud Autopilot log rotates at approximately 4 MiB and retains three 
 
 ## Uninstall
 
-Use `Notes / safety -> Prepare uninstall` before disabling or removing the mod. Test physical removal on a copied save first. Vanilla changes that already occurred are not automatically reversed.
+Use `Notes / safety -> Prepare uninstall` before disabling or removing the mod. If an appearance baseline exists, the helper asks whether to restore it or keep the current vanilla appearance. Test physical removal on a copied save first. Other vanilla changes that already occurred are not automatically reversed.
 
 ## Feedback
 

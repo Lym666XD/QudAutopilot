@@ -423,6 +423,7 @@ namespace QudAutopilot
                 "Equipment maintenance",
                 "Tidy pack",
                 "Information / wiki",
+                "Appearance editor",
                 "Explore",
                 "Notes / safety",
                 "Cancel"
@@ -457,9 +458,12 @@ namespace QudAutopilot
                     ShowInformationMenu(actor);
                     break;
                 case 7:
-                    ShowExploreMenu(actor);
+                    AppearanceCommands.OpenAppearanceEditor();
                     break;
                 case 8:
+                    ShowExploreMenu(actor);
+                    break;
+                case 9:
                     ShowNotesSafetyMenu(actor);
                     break;
             }
@@ -1041,13 +1045,15 @@ namespace QudAutopilot
             const string prompt =
                 "Prepare uninstall scans the player, carried/equipped items, nested inventories, and the current zone. "
                 + "It may remove obsolete Qud Autopilot Local Wiki action footprints from loaded objects. "
-                + "It does not delete external configuration, logs, or backups.\n\nContinue?";
+                + "If this save has an appearance baseline, a separate prompt will let you restore it or keep the current appearance. "
+                + "It does not delete external configuration, logs, baselines, or backups.\n\nContinue?";
             if (Popup.ShowYesNo(prompt) != DialogResult.Yes)
             {
                 return;
             }
 
-            string report = AutopilotUninstall.Prepare(actor);
+            string appearanceStatus = AppearanceCommands.PrepareForUninstall(actor);
+            string report = AutopilotUninstall.Prepare(actor, appearanceStatus);
             AutopilotLog.Info(report);
             AutopilotReportPopup.Show("Qud Autopilot: Prepare Uninstall", report);
             MessageQueue.AddPlayerMessage("Qud Autopilot prepare uninstall complete. Details in popup/log.");
@@ -1087,6 +1093,7 @@ namespace QudAutopilot
             builder.AppendLine("- profile: " + AutopilotPaths.ProfileFile);
             builder.AppendLine("- protected storage: retired; legacy backup only");
             builder.AppendLine("- important targets: " + AutopilotPaths.ImportantTargetsFile);
+            builder.AppendLine("- appearance baselines: " + AutopilotPaths.AppearanceBaselineStateFile);
             return builder.ToString();
         }
 

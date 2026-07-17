@@ -15,6 +15,7 @@ CavesOfQud/Local/QudAutopilot/
 ```
 
 - `state/<GameID>/` isolates external state by the original save ID. Qud Autopilot does not add custom save-required types to the save.
+- `state/appearance-baselines.json` is a strict, atomic, create-once map keyed by GameID. It stores exact vanilla Render recovery fields and is retained after restoration.
 - Valid Local files are authoritative. Invalid files are preserved byte-for-byte and pause only their affected feature.
 - Migration and writing are isolated per file and use strict schemas, source hashes, exact backups, and atomic commits.
 - `automation_settings.json` currently uses schema version 3. Older versions are backed up before upgrade.

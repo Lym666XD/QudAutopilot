@@ -20,6 +20,7 @@ namespace QudAutopilot
         private const int RetainedLogArchives = 3;
         private static readonly object Gate = new object();
         private static readonly List<string> RecentLines = new List<string>();
+        private static readonly HashSet<string> WarningOnceKeys = new HashSet<string>(StringComparer.Ordinal);
         private static bool _sessionStarted;
         [ThreadStatic]
         private static bool _writing;
@@ -64,6 +65,19 @@ namespace QudAutopilot
             Write(AutopilotLogLevel.Warn, message, null, false);
         }
 
+        public static void WarnOnce(string key, string message, Exception exception = null)
+        {
+            lock (Gate)
+            {
+                if (!WarningOnceKeys.Add(key ?? message ?? string.Empty))
+                {
+                    return;
+                }
+            }
+
+            Write(AutopilotLogLevel.Warn, message, exception, false);
+        }
+
         public static void Error(string message, Exception exception = null)
         {
             Write(AutopilotLogLevel.Error, message, exception, true);
@@ -85,6 +99,7 @@ namespace QudAutopilot
                 string logFile = EnsureLogDirectoryLocked(force: true);
                 File.WriteAllText(logFile, string.Empty);
                 RecentLines.Clear();
+                WarningOnceKeys.Clear();
                 _lastSuppressionMessage = null;
                 _suppressedDuplicateCount = 0;
                 _sessionStarted = false;

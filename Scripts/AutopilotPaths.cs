@@ -79,6 +79,7 @@ namespace QudAutopilot
         public static string UnloadRulesFile => Path.Combine(RulesDirectory, "unload.json");
         public static string ChargeRulesFile => Path.Combine(RulesDirectory, "charge.json");
         public static string LiquidRulesFile => Path.Combine(RulesDirectory, "liquids.json");
+        public static string AppearanceBaselineStateFile => Path.Combine(StateDirectory, "appearance-baselines.json");
 
         // Retired/reserved paths remain addressable for cleanup and diagnostics, but bootstrap
         // neither migrates nor creates these as active configuration.

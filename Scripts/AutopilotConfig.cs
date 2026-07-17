@@ -83,6 +83,7 @@ namespace QudAutopilot
             builder.AppendLine("Automation settings: " + Exists(AutopilotPaths.AutomationSettingsFile));
             builder.AppendLine("Profile: " + Exists(AutopilotPaths.ProfileFile));
             builder.AppendLine("Important targets: " + Exists(AutopilotPaths.ImportantTargetsFile));
+            builder.AppendLine("Appearance baselines: " + Exists(AutopilotPaths.AppearanceBaselineStateFile));
             builder.AppendLine("Retired combat/protected-storage files: inactive (legacy copies are backup-only)");
             return builder.ToString();
         }

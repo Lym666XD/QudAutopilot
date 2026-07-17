@@ -20,6 +20,7 @@
 - Added item-only exact trade-list editors. Current-list entries are hidden from pickers, and saved buy/sell blueprints are sorted case-insensitively in descending order.
 - Restored live vanilla `Treat as Scrap` participation in automatic disassembly without copying the toggle into Qud Autopilot's permanent allowlist.
 - Added a display-only current parasang marker to the modern status bar. It hides while the player is lost and does not alter stored zone, quest, or journal text.
+- Added a menu-driven, base-game-only character appearance editor with pending previews, strict original-body and asset validation, atomic external first-appearance baselines, exact five-field Render restoration, and uninstall restore-or-keep handling.
 - Rewrote the Workshop description and all published player documentation in English and aligned the feature list with the in-game menu order.
 - Fresh-install behavior automation is disabled by default. Beta diagnostic logging remains enabled by default.
 

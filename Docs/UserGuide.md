@@ -171,7 +171,28 @@ The parasang marker is display-only. It is hidden on the world map and while the
 
 Display markers do not rename objects or add custom parts. They disappear when the mod is disabled.
 
-## 8. Explore
+## 8. Appearance editor
+
+Menu order:
+
+1. `Choose Caste / Calling icon` opens the strictly validated 12-Caste and 12-Calling catalog.
+2. `Choose original pregen appearance` opens the nine validated base-game pregens.
+3. `Choose proven base humanoid icon` opens unique fixed icons derived from the base `ObjectBlueprints` inheritance graph.
+4. `Search the validated catalog` searches names, groups, IDs, and base XML sources.
+5. `Set foreground color` accepts only a fixed base-game solid color.
+6. `Set detail color` accepts only a fixed base-game solid color.
+7. `Apply pending appearance` records the first safe baseline if needed, then applies the pending preview after confirmation.
+8. `Restore first recorded appearance` restores the exact baseline retained for this save.
+9. `Reset to current Caste / Calling icon` resets only the icon and detail color; it does not change the actual Subtype or foreground/background.
+10. `Close without applying` discards the pending preview.
+
+Nothing is written while browsing or previewing. Applying or resetting requires the Qud Autopilot master switch; restoration remains available while it is disabled. Caste/Calling and humanoid choices preserve the current background. A pregen preset may apply its original foreground, detail, and background colors.
+
+Editing and restoration require the original player body, a stable GameID and Subtype, a Render part, and a non-Phased state. The first Apply accepts only a current appearance that can be proven to use a base-game tile or safe text glyph. Pending and restored tiles must remain present in the validated base catalog and packed texture table. Unknown or mod-provided tiles fail closed.
+
+Before its first successful change for a save, Qud Autopilot atomically records `Tile`, `ColorString`, `TileColor`, `DetailColor`, and `RenderString` in `Local/QudAutopilot/state/appearance-baselines.json`. The record is never overwritten and is retained after restoration so Restore remains repeatable. Apply changes only the selected tile, foreground, detail, and optional pregen background. These are vanilla Render fields and remain readable without Qud Autopilot.
+
+## 9. Explore
 
 Menu order:
 
@@ -188,14 +209,14 @@ Auto-dig equips an appropriate original-game digging tool when one is available,
 
 The distant-hostile option does not ignore nearby enemies or enemies targeting the player. Other danger and autoexplore checks remain in force.
 
-## 9. Notes / safety
+## 10. Notes / safety
 
 Menu order:
 
 1. `Safety report` shows current readiness, configuration, and risk information.
 2. `Manage important target notes` manages optional important-target journal notes.
 3. `Manage current-location note` manages one optional current-location journal note. Its note text can include the parasang region independently of the status-bar option.
-4. `Prepare uninstall` performs loaded-scope cleanup and a save-footprint audit.
+4. `Prepare uninstall` optionally restores the first recorded appearance or keeps the current vanilla Render, then performs loaded-scope cleanup and a save-footprint audit.
 
 Journal notes are ordinary vanilla map notes. Turn off their automatic setting before clearing them, or the next supported update may recreate them.
 
@@ -208,6 +229,7 @@ Run `Prepare uninstall` before disabling or removing the mod, then follow `Unins
 - Object-changing operations use original game actions and stop at the first uncertain failure.
 - Earlier completed vanilla changes are not rewritten with a custom rollback.
 - The mod does not add save-required custom objects, parts, effects, abilities, game systems, or blueprints.
+- Applied appearances use validated base-game resources and vanilla Render fields. The external first-appearance baseline is recovery data, not a save-required type.
 - Automatic combat, automatic Offer confirmation, ammo recovery, mixed-liquid merging, high-value-cell policy, and global faction or hostility changes are outside the 0.1.0 scope.
 
 ## Logging and bug reports

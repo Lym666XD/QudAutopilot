@@ -1,7 +1,7 @@
 {
   "id": "Lym_QudAutopilot",
   "title": "Qud Autopilot",
-  "description": "A safety-first, opt-in automation and quality-of-life toolkit for Caves of Qud. Beta.",
+  "description": "A safety-first, opt-in automation and quality-of-life toolkit with a base-game-only appearance editor. Beta.",
   "version": "0.1.0",
   "author": "lym666",
   "tags": "Automation,QoL,Script,UX,Beta",

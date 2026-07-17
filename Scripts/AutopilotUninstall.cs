@@ -7,7 +7,7 @@ namespace QudAutopilot
 {
     internal static class AutopilotUninstall
     {
-        public static string Prepare(GameObject actor)
+        public static string Prepare(GameObject actor, string appearanceStatus)
         {
             int legacyWikiFootprintsCleaned = CleanupLoadedLegacyWikiFootprints(actor);
             AutopilotFootprintReport audit = AutopilotFootprintAudit.Run(actor);
@@ -20,6 +20,12 @@ namespace QudAutopilot
             builder.AppendLine("- Objects scanned: " + audit.ObjectsScanned);
             builder.AppendLine("- Findings: " + audit.Findings);
             builder.AppendLine("- Legacy Local Wiki action footprints cleaned: " + legacyWikiFootprintsCleaned);
+            builder.AppendLine();
+            builder.AppendLine("Appearance:");
+            builder.AppendLine("- " + (string.IsNullOrWhiteSpace(appearanceStatus)
+                ? "Appearance baseline status was unavailable."
+                : appearanceStatus));
+            builder.AppendLine("- Completed appearance changes use vanilla Render fields and do not require Qud Autopilot to load.");
             builder.AppendLine();
 
             if (audit.Findings == 0)
