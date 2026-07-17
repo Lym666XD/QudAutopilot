@@ -142,6 +142,8 @@ Nearby 与 Zone Pickup 都是逐回合动作：每个调度回调最多拿一堆
 - `Preview disassembly`
 - `Run disassembly`
 
+新增菜单不会再显示已存在于 allowlist 的 Blueprint。每次保存设置时，拆解 Blueprint 清单都会按不区分大小写的降序排列，因此游戏内管理页与 `automation_settings.json` 保持相同、稳定且便于阅读的顺序。
+
 自动触发仍走原版 `TookEvent/Autoexplore -> WantToDisassemble -> ConsiderScrap -> DisassembleAll`。原版开关是自动路径的唯一总开关：所有带标准 Scrap tag/property 的物品无需设置；其他物品只有 runtime `Blueprint` 与 external `automation_settings.json` allowlist 精确匹配时才允许。旧 bits/tier/`MaxHighestBitTier`、高级 `disassemble.json` 和原版 `Treat as Scrap` 标记都不会扩大这个范围。
 
 游戏内菜单不再接受任意 Blueprint 文本。新条目只能从玩家直接背包中的当前合格物品加入；important、任务、特殊、owned、未鉴定、装备、含内容物或其他硬保护对象不能借此建立规则。管理页只负责逐项移除或清空已有条目。外部 JSON 即使被手工写入受保护 Blueprint，运行时硬保护仍优先并拒绝拆解。

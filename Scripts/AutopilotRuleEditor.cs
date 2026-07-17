@@ -74,11 +74,31 @@ namespace QudAutopilot
                 return;
             }
 
+            AutopilotAutomationSettingsFile settings;
+            string settingsError;
+            if (!AutopilotAutomationSettings.TryGetValidated(out settings, out settingsError))
+            {
+                Popup.Show("Cannot add an exact disassembly blueprint while automation settings are invalid: "
+                    + (settingsError ?? "restore or repair automation_settings.json first."));
+                return;
+            }
+
+            HashSet<string> allowlistedBlueprints = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            List<string> allowlist = settings.Disassemble.Whitelist.Blueprint;
+            for (int i = 0; i < allowlist.Count; i++)
+            {
+                if (!string.IsNullOrWhiteSpace(allowlist[i]))
+                {
+                    allowlistedBlueprints.Add(allowlist[i].Trim());
+                }
+            }
+
             Inventory inventory = actor.GetPart<Inventory>();
             List<GameObject> carried = inventory == null
                 ? new List<GameObject>()
                 : inventory.GetObjectsDirect();
             List<GameObject> objects = new List<GameObject>();
+            int alreadyAllowlisted = 0;
             if (carried != null)
             {
                 for (int i = 0; i < carried.Count; i++)
@@ -89,13 +109,23 @@ namespace QudAutopilot
                         carried[i],
                         out ignored))
                     {
-                        objects.Add(carried[i]);
+                        string blueprint = carried[i].Blueprint.Trim();
+                        if (allowlistedBlueprints.Contains(blueprint))
+                        {
+                            alreadyAllowlisted++;
+                        }
+                        else
+                        {
+                            objects.Add(carried[i]);
+                        }
                     }
                 }
             }
             if (objects.Count == 0)
             {
-                Popup.Show("Your direct inventory has no eligible non-Scrap item that can create an exact disassembly rule.");
+                Popup.Show(alreadyAllowlisted > 0
+                    ? "Every eligible non-Scrap blueprint in your direct inventory is already in the exact disassembly allowlist."
+                    : "Your direct inventory has no eligible non-Scrap item that can create an exact disassembly rule.");
                 return;
             }
 

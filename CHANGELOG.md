@@ -13,6 +13,7 @@
 - Fixed Windows CRLF checkouts being misclassified as modified legacy rule templates, which could withhold all fresh Local defaults and block Tidy Pack.
 - Fixed bulk power-cell ejection hiding loaded artifacts whenever an empty artifact with the same Blueprint existed; the original game's optional stack check applies to the ejected cell, not its container.
 - Limited ammunition/power-cell preview skip details to objects that actually contain the selected payload type.
+- Exact-disassembly inventory choices now omit blueprints already present in the allowlist, and saved blueprint entries are kept in case-insensitive descending order for readable JSON.
 - Fresh-install behavior automation is disabled by default. Beta diagnostic logging remains enabled by default.
 
 This Beta intentionally does not include automatic trade confirmation, automatic combat, ammo recovery, mixed-liquid merging, high-value-cell policy, or global faction/hostility changes.

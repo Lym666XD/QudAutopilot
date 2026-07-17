@@ -1110,6 +1110,7 @@ namespace QudAutopilot
                 settings.Disassemble.Whitelist = new AutopilotSimpleWhitelist();
             }
             NormalizeWhitelist(settings.Disassemble.Whitelist);
+            SortBlueprintsDescending(settings.Disassemble.Whitelist.Blueprint);
 
             if (settings.Trade == null)
             {
@@ -1447,6 +1448,21 @@ namespace QudAutopilot
                 }
             }
             return result;
+        }
+
+        private static void SortBlueprintsDescending(List<string> blueprints)
+        {
+            if (blueprints == null || blueprints.Count < 2)
+            {
+                return;
+            }
+            blueprints.Sort(CompareBlueprintsDescending);
+        }
+
+        private static int CompareBlueprintsDescending(string left, string right)
+        {
+            int result = StringComparer.OrdinalIgnoreCase.Compare(right, left);
+            return result != 0 ? result : StringComparer.Ordinal.Compare(right, left);
         }
 
         private static string FormatWhitelist(AutopilotSimpleWhitelist whitelist)
