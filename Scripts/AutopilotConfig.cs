@@ -75,8 +75,8 @@ namespace QudAutopilot
             builder.AppendLine("State directory: " + AutopilotPaths.StateDirectory);
             builder.AppendLine("Autoget rules: " + Exists(AutopilotPaths.AutogetRulesFile));
             builder.AppendLine("Disassemble rules: " + Exists(AutopilotPaths.DisassembleRulesFile));
-            builder.AppendLine("Sell rules: " + Exists(AutopilotPaths.SellRulesFile));
-            builder.AppendLine("Buy rules: " + Exists(AutopilotPaths.BuyRulesFile));
+            builder.AppendLine("Sell compatibility file (runtime ignored): " + Exists(AutopilotPaths.SellRulesFile));
+            builder.AppendLine("Buy compatibility file (runtime ignored): " + Exists(AutopilotPaths.BuyRulesFile));
             builder.AppendLine("Unload rules: " + Exists(AutopilotPaths.UnloadRulesFile));
             builder.AppendLine("Charge rules: " + Exists(AutopilotPaths.ChargeRulesFile));
             builder.AppendLine("Liquid rules: " + Exists(AutopilotPaths.LiquidRulesFile));
@@ -210,26 +210,8 @@ namespace QudAutopilot
                 "{",
                 "  \"version\": 1,",
                 "  \"enabled\": true,",
-                "  \"notes\": \"Vendor junk preview uses enabled rules with action=sell. Execution selects trade UI entries only; it does not confirm trades by default. Match supports contains and fuzzy fields such as nameFuzzy, blueprintFuzzy, and textFuzzy.\",",
-                "  \"rules\": [",
-                "    {",
-                "      \"id\": \"example_vendor_trash_names\",",
-                "      \"enabled\": false,",
-                "      \"match\": {",
-                "        \"nameContains\": [\"ashes\", \"bones\", \"broken\"]",
-                "      },",
-                "      \"action\": \"sell\"",
-                "    },",
-                "    {",
-                "      \"id\": \"example_low_tier_weapons\",",
-                "      \"enabled\": false,",
-                "      \"match\": {",
-                "        \"partsAny\": [\"MeleeWeapon\", \"MissileWeapon\"],",
-                "        \"maxTier\": 1",
-                "      },",
-                "      \"action\": \"sell\"",
-                "    }",
-                "  ]",
+                "  \"notes\": \"Compatibility file retained for existing installations. Automatic trade ignores this file; exact sell blueprints are selected from inventory items and stored in automation_settings.json. Live vanilla Treat as Scrap is also honored without being copied into the list.\",",
+                "  \"rules\": []",
                 "}");
         }
 
@@ -239,26 +221,8 @@ namespace QudAutopilot
                 "{",
                 "  \"version\": 1,",
                 "  \"enabled\": true,",
-                "  \"notes\": \"Trade UI buy selection uses enabled rules with action=buy. It selects matching merchant-side entries only; it does not confirm trades. Simple buy rules can also be configured from the in-game Qud Autopilot trade menu.\",",
-                "  \"rules\": [",
-                "    {",
-                "      \"id\": \"example_buy_data_disks\",",
-                "      \"enabled\": false,",
-                "      \"match\": {",
-                "        \"partsAny\": [\"DataDisk\"]",
-                "      },",
-                "      \"action\": \"buy\"",
-                "    },",
-                "    {",
-                "      \"id\": \"example_buy_bits\",",
-                "      \"enabled\": false,",
-                "      \"match\": {",
-                "        \"partsAny\": [\"TinkerItem\"],",
-                "        \"bitsAny\": [\"ABCD\"]",
-                "      },",
-                "      \"action\": \"buy\"",
-                "    }",
-                "  ]",
+                "  \"notes\": \"Compatibility file retained for existing installations. Automatic trade ignores this file; exact buy blueprints are selected from current merchant items and stored in automation_settings.json.\",",
+                "  \"rules\": []",
                 "}");
         }
 

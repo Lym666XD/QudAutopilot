@@ -80,30 +80,33 @@ Menu order:
 4. `Preview eligible carried items` shows the exact planned set.
 5. `Run eligible carried items now` submits the original disassembly action chain.
 
-Standard Scrap needs no custom rule. Every other item requires an exact runtime blueprint on the allowlist. Saved blueprint entries are sorted case-insensitively in descending order so the JSON remains easy to inspect.
+Standard Scrap and the live vanilla `Treat as Scrap` toggle need no Qud Autopilot rule. Every other item requires an exact runtime blueprint on the allowlist. `Treat as Scrap` is queried from the game each time and is never copied into the Qud Autopilot list. Saved blueprint entries are sorted case-insensitively in descending order so the JSON remains easy to inspect.
 
-Disassembly never automates important, quest, special, owned, unidentified, equipped, filled, player-crafted, or confirmation-required items. Vanilla `Treat as Scrap` toggles are ignored while Qud Autopilot is enabled so they cannot silently widen the exact allowlist.
+Disassembly never automates important, quest, special, owned, unidentified, equipped, filled, player-crafted, or confirmation-required items. These safety checks still apply to items matched by vanilla `Treat as Scrap`.
 
 ## 4. Trade / buy / sell
 
 Menu order:
 
-1. `Edit buy whitelist` manages buy criteria.
-2. `Edit sell whitelist` manages sell criteria.
-3. `Set buy overweight allowance` sets the permitted capacity margin.
-4. `Set reserve water drams` protects a minimum amount of water from planned purchases.
-5. `Preview buy candidates in Trade UI` reports entries that would be selected.
-6. `Run buy selection in Trade UI` selects eligible original Trade UI entries.
-7. `Preview vendor junk` reports carried entries eligible for sale.
-8. `Run vendor junk in Trade UI` selects eligible original Trade UI entries.
-9. `Browse zone trade` reports available trade targets in the zone.
-10. `Structured preview browser` opens the shared read-only browser.
-11. `Create rule from item` creates a buy or sell rule from an inventory item.
-12. `Hide trade option when final trader has no entries` hides only a confirmed empty final-trader conversation option.
-13. `Bulk vendor Repair all / Recharge all` adds optional buttons to the modern Trade UI.
-14. `Confirm bulk vendor estimated total` controls the price confirmation before bulk services.
+1. `Manage/remove exact buy blueprint list` reviews and removes permanent buy entries.
+2. `Manage/remove exact sell blueprint list` reviews and removes permanent sell entries.
+3. `Add exact sell blueprint from inventory item` shows eligible directly carried items. Blueprints already on the list are omitted.
+4. `Browse zone trade` reports available trade targets in the zone.
+5. `Structured preview browser` opens the shared read-only browser.
+6. `Hide trade option when final trader has no entries` hides only a confirmed empty final-trader conversation option.
+7. `Bulk vendor Repair all / Recharge all` adds optional buttons to the modern Trade UI.
+8. `Confirm bulk vendor estimated total` controls the price confirmation before bulk services.
 
-Buy and sell helpers only select entries. They never press the final `Offer` button. You remain responsible for inspecting and confirming the transaction.
+The modern Trade UI also has a `Trade Lists` action. It can add an exact buy blueprint by selecting one of the current merchant's eligible items, add an exact sell blueprint from direct inventory, or manage either list. Blueprints already on the corresponding list are omitted. Buy and sell lists accept exact runtime blueprints only; legacy name, part, bit, tier, fuzzy, and advanced JSON trade rules are ignored.
+
+Bind the Trade-layer command `QudAutopilot_RunSell` to one key. Its legacy command ID is preserved for existing bindings. One press marks full stacks on both sides:
+
+- Merchant side: exact buy-blueprint matches.
+- Player side: exact sell-blueprint matches plus items currently enabled through vanilla `Treat as Scrap`.
+
+Vanilla `Treat as Scrap` is read live and is never copied into the permanent sell list. Built-in standard Scrap is not automatically sold unless the player explicitly marks its type with `Treat as Scrap`.
+
+The command does not calculate water, reserve funds, or carry allowance. It never clears manual selections, rebuilds the Trade list, or presses the final `Offer` button. The original Trade UI continues to display totals and enforce the final transaction. Important, quest, special, unique, unidentified, equipped, implanted, trade-protected, and liquid-filled sell items are rejected by hard checks.
 
 Bulk repair and recharge use original game pricing and commit one item at a time. A later failure does not invent a rollback for earlier completed vanilla changes.
 

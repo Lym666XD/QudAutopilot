@@ -14,9 +14,9 @@ The source compiles against the Caves of Qud Steam build installed on 2026-07-16
 
 ## Main features
 
-- Rule-driven autoget, Nearby Pickup, Zone Pickup, buying, and selling.
+- Rule-driven autoget, Nearby Pickup, and Zone Pickup.
 - Exact-blueprint disassembly allowlist with readable descending JSON ordering.
-- Trade helpers that select candidates but never confirm the final Offer.
+- One-key Trade auto-marking with exact buy/sell blueprints and live vanilla `Treat as Scrap`; it never confirms the final Offer.
 - Optional vendor repair and recharge helpers.
 - Reload and power-cell maintenance.
 - Separate confirmed `Eject ammunition...` and `Eject power cells...` actions.
@@ -40,7 +40,7 @@ The source compiles against the Caves of Qud Steam build installed on 2026-07-16
 3. Open the Qud Autopilot menu and enable only the features you want.
 4. Keep the Beta logging options enabled when reproducing a problem.
 
-`QudAutopilot_RunSell` is an optional Trade-layer shortcut. Most actions are available through the Qud Autopilot menu.
+`QudAutopilot_RunSell` is the preserved ID of the optional Trade-layer shortcut. Despite the legacy ID, one press now marks both exact buy matches on the merchant side and exact sell matches plus live vanilla `Treat as Scrap` on the player side.
 
 ## Configuration
 

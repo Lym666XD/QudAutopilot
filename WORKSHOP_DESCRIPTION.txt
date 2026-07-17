@@ -46,24 +46,25 @@ Qud Autopilot puts conservative inventory, trade, equipment, exploration, inform
 [*]Toggle the original [i]Automatically disassemble scrap[/i] option.
 [*]Manage or remove exact-blueprint allowlist entries.
 [*]Add an exact blueprint from inventory; entries already on the list are hidden.
-[*]Preview or run eligible carried items. Non-scrap items require an exact blueprint match.
+[*]Preview or run eligible carried items. Standard Scrap and the live vanilla [i]Treat as Scrap[/i] toggle need no Qud Autopilot rule; other items require an exact blueprint match.
 [/list]
+
+Vanilla [i]Treat as Scrap[/i] is read live and is never copied into Qud Autopilot's permanent disassembly list. All disassembly safety checks still apply.
 
 [h3]4. Trade / buy / sell[/h3]
 
 [list]
-[*]Edit buy and sell whitelists.
-[*]Set the buy overweight allowance and reserved water.
-[*]Preview or select buy candidates in the original Trade UI.
-[*]Preview or select vendor junk in the original Trade UI.
+[*]Manage exact buy and sell blueprint lists created only by selecting eligible items.
+[*]Use [i]Trade Lists[/i] in the modern Trade UI to add a buy blueprint from the current merchant or a sell blueprint from direct inventory. Existing entries are hidden from the picker.
+[*]Bind the preserved [i]QudAutopilot_RunSell[/i] Trade command and press it once to mark both sides: exact buy matches on the merchant side, and exact sell matches plus live vanilla [i]Treat as Scrap[/i] on your side.
+[*]Read [i]Treat as Scrap[/i] live without copying it into the permanent sell list. Built-in standard Scrap is not sold unless its type is explicitly marked by the player.
 [*]Browse zone trade and structured previews.
-[*]Create a rule from an inventory item.
 [*]Optionally hide an empty trade conversation option.
 [*]Optionally add [i]Repair all[/i] and [i]Recharge all[/i] to the modern Trade UI.
 [*]Optionally confirm the estimated total for bulk vendor services.
 [/list]
 
-Trade helpers select original Trade UI entries only. They never press the final [b]Offer[/b] button for you.
+Trade auto-marking ignores water reserves and carry planning, preserves manual selections, and never presses the final [b]Offer[/b] button for you. Special, unique, quest, important, unidentified, equipped, implanted, trade-protected, and liquid-filled sell items remain protected.
 
 [h3]5. Equipment maintenance[/h3]
 

@@ -285,15 +285,15 @@ namespace QudAutopilot
             AutopilotLocalWikiAccessSnapshot disclosure)
         {
             List<AutopilotStructuredPreviewEntry> entries = new List<AutopilotStructuredPreviewEntry>();
-            AutopilotSellReport report = AutopilotSell.Preview(actor);
+            AutopilotTradeReport report = AutopilotTrade.PreviewSell(actor);
             for (int i = 0; i < report.Candidates.Count; i++)
             {
-                AutopilotSellCandidate candidate = report.Candidates[i];
+                AutopilotTradeCandidate candidate = report.Candidates[i];
                 entries.Add(BuildEntry(
-                    "vendor junk",
+                    "auto sell",
                     "sell",
                     candidate.Item,
-                    candidate.Rule == null ? string.Empty : candidate.Rule.Id,
+                    candidate.RuleId,
                     candidate.Reason,
                     disclosure));
             }
@@ -391,7 +391,7 @@ namespace QudAutopilot
                 case SourceMode.Disassemble:
                     return "disassembly";
                 case SourceMode.Sell:
-                    return "vendor junk";
+                    return "auto sell";
                 case SourceMode.AdvisorRecommendations:
                 case SourceMode.AdvisorHeaviest:
                 case SourceMode.AdvisorValueWeight:
@@ -699,7 +699,7 @@ namespace QudAutopilot
                 case SourceMode.Disassemble:
                     return "disassembly candidates";
                 case SourceMode.Sell:
-                    return "vendor junk candidates";
+                    return "auto-sell candidates";
                 case SourceMode.AdvisorRecommendations:
                     return "inventory advisor recommendations";
                 case SourceMode.AdvisorHeaviest:

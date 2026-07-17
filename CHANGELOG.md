@@ -3,7 +3,7 @@
 ## 0.1.0 Beta - 2026-07-17
 
 - Added one consolidated Qud Autopilot menu with opt-in automation settings.
-- Added rule-driven autoget, Nearby/Zone Pickup, buy, sell, and conservative trade helpers.
+- Added rule-driven autoget and Nearby/Zone Pickup plus conservative exact-blueprint trade helpers.
 - Added reload, charge maintenance, reactive cell replacement, vendor repair, and vendor recharge helpers.
 - Added separate confirmed ammunition and power-cell ejection actions.
 - Added a non-overridable liquid boundary: ejection skips any target or payload holding liquid, including neutron flux and modded liquids.
@@ -14,6 +14,11 @@
 - Fixed bulk power-cell ejection hiding loaded artifacts whenever an empty artifact with the same Blueprint existed; the original game's optional stack check applies to the ejected cell, not its container.
 - Limited ammunition/power-cell preview skip details to objects that actually contain the selected payload type.
 - Exact-disassembly inventory choices now omit blueprints already present in the allowlist, and saved blueprint entries are kept in case-insensitive descending order for readable JSON.
+- Replaced duplicated buy and sell execution with one Trade-layer command that marks exact buy matches on the merchant side and exact sell matches plus live vanilla `Treat as Scrap` on the player side.
+- Removed automatic-trade water, reserve, carry-weight, tier, bit, fuzzy, and advanced JSON planning. The original Trade UI remains responsible for totals and final confirmation.
+- Stopped rebuilding the modern Trade list during automatic selection; existing row models and totals are updated in place to avoid the Unity UI crash path.
+- Added item-only exact trade-list editors. Current-list entries are hidden from pickers, and saved buy/sell blueprints are sorted case-insensitively in descending order.
+- Restored live vanilla `Treat as Scrap` participation in automatic disassembly without copying the toggle into Qud Autopilot's permanent allowlist.
 - Added a display-only current parasang marker to the modern status bar. It hides while the player is lost and does not alter stored zone, quest, or journal text.
 - Rewrote the Workshop description and all published player documentation in English and aligned the feature list with the in-game menu order.
 - Fresh-install behavior automation is disabled by default. Beta diagnostic logging remains enabled by default.

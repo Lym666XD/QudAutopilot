@@ -67,6 +67,9 @@ namespace QudAutopilot
     {
         public AutopilotSimpleWhitelist BuyWhitelist { get; set; } = new AutopilotSimpleWhitelist();
         public AutopilotSimpleWhitelist SellWhitelist { get; set; } = new AutopilotSimpleWhitelist();
+
+        // Legacy JSON fields retained so existing automation_settings.json files remain valid.
+        // Automatic trade no longer reads either value.
         public double BuyOverweightAllowance { get; set; } = 0.0;
         public int ReserveWaterDrams { get; set; } = 64;
         public bool HideEmptyTradeConversationOption { get; set; } = false;
@@ -268,16 +271,16 @@ namespace QudAutopilot
                 + ", liquid containers=" + settings.Pickup.PickupLiquidContainers
                 + ", player dropped=" + settings.Pickup.PickupPlayerDropped
                 + ", overweight=" + settings.Pickup.OverweightAllowance.ToString("0.###", CultureInfo.InvariantCulture)
-                + "\nDisassemble: standard Scrap + exact blueprint="
-                + FormatList(settings.Disassemble.Whitelist.Blueprint)
+                + "\nDisassemble: standard Scrap + live Treat as Scrap + exact blueprint="
+                + FormatExactBlueprintList(settings.Disassemble.Whitelist.Blueprint)
                 + " (legacy bits/tier rules ignored)"
-                + "\nTrade buy: " + FormatWhitelist(settings.Trade.BuyWhitelist)
-                + ", buy overweight=" + settings.Trade.BuyOverweightAllowance.ToString("0.###", CultureInfo.InvariantCulture)
-                + ", reserve water=" + settings.Trade.ReserveWaterDrams
+                + "\nTrade buy exact blueprints: " + FormatExactBlueprintList(settings.Trade.BuyWhitelist.Blueprint)
+                + " (legacy bits/tier and advanced JSON rules ignored)"
                 + ", hide empty trade option=" + settings.Trade.HideEmptyTradeConversationOption
                 + ", bulk vendor services=" + settings.Trade.BulkVendorServices
                 + ", confirm bulk price=" + settings.Trade.ConfirmBulkVendorServicesPrice
-                + "\nTrade sell: " + FormatWhitelist(settings.Trade.SellWhitelist)
+                + "\nTrade sell exact blueprints: " + FormatExactBlueprintList(settings.Trade.SellWhitelist.Blueprint)
+                + " + live vanilla Treat as Scrap"
                 + "\nEquipment: auto reload=" + settings.Equipment.AutoReloadEmptyWeapons
                 + ", auto charge maintenance=" + settings.Equipment.AutoChargeMaintenance
                 + ", reactive cell replacement=" + settings.Equipment.ReactiveCellReplacement
@@ -411,6 +414,11 @@ namespace QudAutopilot
                 message = "Standard Scrap is already automatically eligible and needs no blueprint rule.";
                 return false;
             }
+            if (AutopilotVanillaScrap.IsTreatAsScrap(item))
+            {
+                message = "Vanilla Treat as Scrap is already honored live and needs no blueprint rule.";
+                return false;
+            }
 
             string protectionReason;
             if (!AutopilotDisassemble.IsSafeDisassembleCandidate(actor, item, out protectionReason))
@@ -427,22 +435,103 @@ namespace QudAutopilot
             return true;
         }
 
-        public static void EditBuyWhitelist()
+        public static void ManageBuyWhitelist()
         {
-            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
-            if (EditWhitelist("Qud Autopilot Buy Rules", settings.Trade.BuyWhitelist))
-            {
-                Save(settings);
-            }
+            ManageTradeWhitelist(buy: true);
         }
 
-        public static void EditSellWhitelist()
+        public static void ManageSellWhitelist()
         {
-            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
-            if (EditWhitelist("Qud Autopilot Sell Rules", settings.Trade.SellWhitelist))
+            ManageTradeWhitelist(buy: false);
+        }
+
+        public static bool AddTradeBlueprint(
+            GameObject actor,
+            GameObject item,
+            bool buy,
+            out string message)
+        {
+            if (!IsTradeBlueprintAddCandidate(actor, item, buy, out message))
             {
-                Save(settings);
+                return false;
             }
+
+            string blueprint = item.Blueprint.Trim();
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
+            List<string> allowlist = buy
+                ? settings.Trade.BuyWhitelist.Blueprint
+                : settings.Trade.SellWhitelist.Blueprint;
+            for (int i = 0; i < allowlist.Count; i++)
+            {
+                if (string.Equals(allowlist[i], blueprint, StringComparison.OrdinalIgnoreCase))
+                {
+                    message = blueprint + " is already in the exact "
+                        + (buy ? "buy" : "sell") + " blueprint list.";
+                    return false;
+                }
+            }
+
+            allowlist.Add(blueprint);
+            if (!Save(settings))
+            {
+                message = "The exact " + (buy ? "buy" : "sell")
+                    + " blueprint list was not changed.";
+                return false;
+            }
+            message = "Added exact " + (buy ? "buy" : "sell")
+                + " blueprint: " + blueprint + ".";
+            return true;
+        }
+
+        internal static bool IsTradeBlueprintAddCandidate(
+            GameObject actor,
+            GameObject item,
+            bool buy,
+            out string message)
+        {
+            message = null;
+            if (buy)
+            {
+                List<GameObject> merchantItems;
+                string tradeError;
+                if (!AutopilotTrade.TryGetCurrentMerchantItems(actor, out merchantItems, out tradeError))
+                {
+                    message = "Open an active Trade screen first: " + tradeError + ".";
+                    return false;
+                }
+
+                bool found = false;
+                for (int i = 0; i < merchantItems.Count; i++)
+                {
+                    if (ReferenceEquals(merchantItems[i], item))
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found)
+                {
+                    message = "Choose an eligible item from the current merchant's Trade list.";
+                    return false;
+                }
+            }
+            else
+            {
+                string protectionReason;
+                if (!AutopilotTrade.IsSafeSellCandidate(actor, item, out protectionReason))
+                {
+                    message = "This sell blueprint cannot be added from the selected protected item: "
+                        + protectionReason + ".";
+                    return false;
+                }
+            }
+
+            if (item == null || string.IsNullOrWhiteSpace(item.Blueprint))
+            {
+                message = "The selected item has no stable runtime blueprint ID.";
+                return false;
+            }
+            return true;
         }
 
         public static void TogglePickupPlayerDropped()
@@ -471,44 +560,6 @@ namespace QudAutopilot
                 settings.Pickup.OverweightAllowance = ClampAllowance(value);
                 Save(settings);
             }
-        }
-
-        public static void SetBuyOverweightAllowance()
-        {
-            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
-            double value;
-            if (AskDouble(
-                "Buy overweight allowance. 0 means no overweight; 0.2 allows 20%.",
-                settings.Trade.BuyOverweightAllowance,
-                out value))
-            {
-                settings.Trade.BuyOverweightAllowance = ClampAllowance(value);
-                Save(settings);
-            }
-        }
-
-        public static void SetReserveWaterDrams()
-        {
-            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
-            string input = Popup.AskString(
-                "Reserve water drams for trade planning. This is kept outside the save.",
-                Default: settings.Trade.ReserveWaterDrams.ToString(CultureInfo.InvariantCulture),
-                MaxLength: 8,
-                ReturnNullForEscape: true);
-            if (input == null)
-            {
-                return;
-            }
-
-            int value;
-            if (!int.TryParse(input.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out value))
-            {
-                Popup.Show("Invalid water reserve. Use an integer such as 64.");
-                return;
-            }
-
-            settings.Trade.ReserveWaterDrams = Math.Max(0, value);
-            Save(settings);
         }
 
         public static void ToggleHideEmptyTradeConversationOption()
@@ -779,16 +830,6 @@ namespace QudAutopilot
                 liquid.PartsAny.Add("LiquidVolume");
                 rules.Add(liquid);
             }
-        }
-
-        public static void AppendSellRules(List<AutopilotItemRule> rules, AutopilotTradeAutomationSettings settings)
-        {
-            AppendSimpleRules(rules, "simple_sell", settings.SellWhitelist);
-        }
-
-        public static void AppendBuyRules(List<AutopilotItemRule> rules, AutopilotTradeAutomationSettings settings)
-        {
-            AppendSimpleRules(rules, "simple_buy", settings.BuyWhitelist);
         }
 
         private static SettingsCacheEntry LoadEntry()
@@ -1124,8 +1165,8 @@ namespace QudAutopilot
             {
                 settings.Trade.SellWhitelist = new AutopilotSimpleWhitelist();
             }
-            NormalizeWhitelist(settings.Trade.BuyWhitelist);
-            NormalizeWhitelist(settings.Trade.SellWhitelist);
+            NormalizeExactTradeWhitelist(settings.Trade.BuyWhitelist);
+            NormalizeExactTradeWhitelist(settings.Trade.SellWhitelist);
             settings.Trade.BuyOverweightAllowance = ClampAllowance(settings.Trade.BuyOverweightAllowance);
             settings.Trade.ReserveWaterDrams = Math.Max(0, settings.Trade.ReserveWaterDrams);
 
@@ -1170,6 +1211,76 @@ namespace QudAutopilot
             }
             whitelist.Blueprint = CleanList(whitelist.Blueprint);
             whitelist.Bits = CleanList(whitelist.Bits);
+        }
+
+        private static void NormalizeExactTradeWhitelist(AutopilotSimpleWhitelist whitelist)
+        {
+            NormalizeWhitelist(whitelist);
+            whitelist.Bits.Clear();
+            whitelist.MinTier = -1;
+            whitelist.MaxTier = -1;
+            SortBlueprintsDescending(whitelist.Blueprint);
+        }
+
+        private static void ManageTradeWhitelist(bool buy)
+        {
+            while (true)
+            {
+                AutopilotAutomationSettingsFile settings = CreateEditableCopy();
+                List<string> allowlist = buy
+                    ? settings.Trade.BuyWhitelist.Blueprint
+                    : settings.Trade.SellWhitelist.Blueprint;
+                List<string> options = new List<string>();
+                for (int i = 0; i < allowlist.Count; i++)
+                {
+                    options.Add("Remove: " + allowlist[i]);
+                }
+
+                int clearIndex = -1;
+                if (allowlist.Count > 0)
+                {
+                    clearIndex = options.Count;
+                    options.Add("Clear all exact blueprint entries");
+                }
+                options.Add("Back");
+
+                int choice = Popup.PickOption(
+                    Title: "Qud Autopilot: Exact " + (buy ? "Buy" : "Sell") + " Blueprints",
+                    Intro: allowlist.Count == 0
+                        ? "No exact " + (buy ? "buy" : "sell") + " blueprints are configured. "
+                            + (buy
+                                ? "Add one from the current merchant through the Trade UI's Trade Lists action."
+                                : "Add one by selecting an eligible item carried directly in your inventory.")
+                        : "Select an entry to remove it. New entries can only be added by selecting an eligible item; protected items cannot create rules.",
+                    Options: options.ToArray());
+
+                if (choice < 0 || choice == options.Count - 1)
+                {
+                    return;
+                }
+                if (choice == clearIndex)
+                {
+                    if (Popup.ShowYesNo("Remove all exact " + (buy ? "buy" : "sell")
+                        + " blueprint entries?") == DialogResult.Yes)
+                    {
+                        allowlist.Clear();
+                        Save(settings);
+                    }
+                    continue;
+                }
+                if (choice >= allowlist.Count)
+                {
+                    return;
+                }
+
+                string blueprint = allowlist[choice];
+                if (Popup.ShowYesNo("Remove exact " + (buy ? "buy" : "sell")
+                    + " blueprint " + blueprint + "?") == DialogResult.Yes)
+                {
+                    allowlist.RemoveAt(choice);
+                    Save(settings);
+                }
+            }
         }
 
         private static bool EditWhitelist(string title, AutopilotSimpleWhitelist whitelist)
@@ -1484,6 +1595,11 @@ namespace QudAutopilot
                 return "<any>";
             }
             return JoinList(values);
+        }
+
+        private static string FormatExactBlueprintList(List<string> values)
+        {
+            return values == null || values.Count == 0 ? "<empty>" : JoinList(values);
         }
 
         private static string JoinList(List<string> values)

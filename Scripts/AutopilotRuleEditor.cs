@@ -24,8 +24,6 @@ namespace QudAutopilot
                 "Allow pickup/autoget by blueprint",
                 "Deny pickup/autoget by blueprint",
                 "Disassemble by blueprint",
-                "Sell by blueprint",
-                "Buy by blueprint",
                 "Cancel"
             };
 
@@ -34,7 +32,7 @@ namespace QudAutopilot
                 Intro: "Create an external JSON rule for " + AutopilotItemFacts.GetCleanDisplayName(target) + ".",
                 Options: actions);
 
-            if (choice < 0 || choice >= 5)
+            if (choice < 0 || choice >= 3)
             {
                 return;
             }
@@ -142,6 +140,193 @@ namespace QudAutopilot
             }
         }
 
+        public static void ShowTradeLists(GameObject actor)
+        {
+            while (true)
+            {
+                int choice = Popup.PickOption(
+                    Title: "Qud Autopilot: Exact Trade Lists",
+                    Intro: "Buy entries come only from a selected item in the current merchant's Trade list. Sell entries come only from a selected item in your direct inventory. Special, unique, quest, important, and other protected items cannot create rules.",
+                    Options: new string[]
+                    {
+                        "Add exact buy blueprint from current merchant item",
+                        "Add exact sell blueprint from inventory item",
+                        "Manage/remove exact buy blueprint list",
+                        "Manage/remove exact sell blueprint list",
+                        "Back"
+                    });
+
+                switch (choice)
+                {
+                    case 0:
+                        AddBuyBlueprintFromCurrentTrader(actor);
+                        continue;
+                    case 1:
+                        AddSellBlueprintFromInventory(actor);
+                        continue;
+                    case 2:
+                        AutopilotAutomationSettings.ManageBuyWhitelist();
+                        continue;
+                    case 3:
+                        AutopilotAutomationSettings.ManageSellWhitelist();
+                        continue;
+                    default:
+                        return;
+                }
+            }
+        }
+
+        public static void AddBuyBlueprintFromCurrentTrader(GameObject actor)
+        {
+            AutopilotAutomationSettingsFile settings;
+            string settingsError;
+            if (!AutopilotAutomationSettings.TryGetValidated(out settings, out settingsError))
+            {
+                Popup.Show("Cannot add an exact buy blueprint while automation settings are invalid: "
+                    + (settingsError ?? "restore or repair automation_settings.json first."));
+                return;
+            }
+
+            List<GameObject> merchantItems;
+            string tradeError;
+            if (!AutopilotTrade.TryGetCurrentMerchantItems(actor, out merchantItems, out tradeError))
+            {
+                Popup.Show("Cannot add an exact buy blueprint: " + tradeError + ".");
+                return;
+            }
+
+            List<GameObject> choices = ExcludeListedBlueprints(
+                merchantItems,
+                settings.Trade.BuyWhitelist.Blueprint);
+            if (choices.Count == 0)
+            {
+                Popup.Show(merchantItems.Count == 0
+                    ? "The current merchant has no eligible understood item that can create an exact buy blueprint."
+                    : "Every eligible merchant blueprint currently shown in Trade is already in the exact buy list.");
+                return;
+            }
+
+            GameObject target = Popup.PickGameObject(
+                Title: "Add Exact Buy Blueprint",
+                Objects: choices,
+                AllowEscape: true,
+                ShowContext: true,
+                UseYourself: false,
+                ShortDisplayNames: true);
+            if (target != null)
+            {
+                AddTradeBlueprint(actor, target, buy: true);
+            }
+        }
+
+        public static void AddSellBlueprintFromInventory(GameObject actor)
+        {
+            if (actor == null)
+            {
+                Popup.Show("No player inventory is available.");
+                return;
+            }
+
+            AutopilotAutomationSettingsFile settings;
+            string settingsError;
+            if (!AutopilotAutomationSettings.TryGetValidated(out settings, out settingsError))
+            {
+                Popup.Show("Cannot add an exact sell blueprint while automation settings are invalid: "
+                    + (settingsError ?? "restore or repair automation_settings.json first."));
+                return;
+            }
+
+            Inventory inventory = actor.GetPart<Inventory>();
+            List<GameObject> carried = inventory == null
+                ? new List<GameObject>()
+                : inventory.GetObjectsDirect();
+            List<GameObject> eligible = new List<GameObject>();
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < carried.Count; i++)
+            {
+                GameObject item = carried[i];
+                string reason;
+                if (AutopilotTrade.IsSafeSellCandidate(actor, item, out reason)
+                    && !string.IsNullOrWhiteSpace(item.Blueprint)
+                    && seen.Add(item.Blueprint.Trim()))
+                {
+                    eligible.Add(item);
+                }
+            }
+
+            List<GameObject> choices = ExcludeListedBlueprints(
+                eligible,
+                settings.Trade.SellWhitelist.Blueprint);
+            if (choices.Count == 0)
+            {
+                Popup.Show(eligible.Count == 0
+                    ? "Your direct inventory has no eligible understood item that can create an exact sell blueprint."
+                    : "Every eligible blueprint in your direct inventory is already in the exact sell list.");
+                return;
+            }
+
+            GameObject target = Popup.PickGameObject(
+                Title: "Add Exact Sell Blueprint",
+                Objects: choices,
+                AllowEscape: true,
+                ShowContext: true,
+                UseYourself: false,
+                ShortDisplayNames: true);
+            if (target != null)
+            {
+                AddTradeBlueprint(actor, target, buy: false);
+            }
+        }
+
+        private static List<GameObject> ExcludeListedBlueprints(
+            List<GameObject> items,
+            List<string> listedBlueprints)
+        {
+            HashSet<string> listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (listedBlueprints != null)
+            {
+                for (int i = 0; i < listedBlueprints.Count; i++)
+                {
+                    if (!string.IsNullOrWhiteSpace(listedBlueprints[i]))
+                    {
+                        listed.Add(listedBlueprints[i].Trim());
+                    }
+                }
+            }
+
+            List<GameObject> result = new List<GameObject>();
+            for (int i = 0; i < items.Count; i++)
+            {
+                GameObject item = items[i];
+                if (item != null
+                    && !string.IsNullOrWhiteSpace(item.Blueprint)
+                    && !listed.Contains(item.Blueprint.Trim()))
+                {
+                    result.Add(item);
+                }
+            }
+            return result;
+        }
+
+        private static void AddTradeBlueprint(GameObject actor, GameObject target, bool buy)
+        {
+            string message;
+            bool added = AutopilotAutomationSettings.AddTradeBlueprint(
+                actor,
+                target,
+                buy,
+                out message);
+            if (added)
+            {
+                AutopilotLog.Info(message);
+                MessageQueue.AddPlayerMessage(message);
+            }
+            else
+            {
+                Popup.Show(message ?? "The exact trade blueprint was not added.");
+            }
+        }
+
         private static void AddDisassembleBlueprint(GameObject actor, GameObject target)
         {
             string message;
@@ -170,10 +355,6 @@ namespace QudAutopilot
                     return new RuleTarget(AutopilotPaths.AutogetRulesFile, "deny", "pickup");
                 case 2:
                     return new RuleTarget(AutopilotPaths.DisassembleRulesFile, "rules", "disassemble");
-                case 3:
-                    return new RuleTarget(AutopilotPaths.SellRulesFile, "rules", "sell");
-                case 4:
-                    return new RuleTarget(AutopilotPaths.BuyRulesFile, "rules", "buy");
                 default:
                     return new RuleTarget(AutopilotPaths.AutogetRulesFile, "rules", "pickup");
             }

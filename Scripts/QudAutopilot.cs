@@ -52,6 +52,7 @@ namespace QudAutopilot
         public const string BlueprintPanel = "QudAutopilot_BlueprintPanel";
         public const string BulkVendorRepair = "QudAutopilot_BulkVendorRepair";
         public const string BulkVendorRecharge = "QudAutopilot_BulkVendorRecharge";
+        public const string ManageTradeLists = "QudAutopilot_ManageTradeLists";
     }
 
     public static class AutopilotOption
@@ -294,10 +295,10 @@ namespace QudAutopilot
                     ExecuteFeature(command, actor, AutopilotOption.IsUnloadModule, "unload", RunUnload);
                     return true;
                 case AutopilotCommands.PreviewSell:
-                    ExecuteFeature(command, actor, AutopilotOption.IsSellModule, "vendor junk", PreviewSell);
+                    ExecuteFeature(command, actor, AutopilotOption.IsSellModule, "auto sell", PreviewSell);
                     return true;
                 case AutopilotCommands.RunSell:
-                    ExecuteFeature(command, actor, AutopilotOption.IsSellModule, "vendor junk", RunSell);
+                    ExecuteFeature(command, actor, AutopilotOption.IsSellModule, "trade auto-mark", RunSell);
                     return true;
                 case AutopilotCommands.PreviewBuy:
                     ExecuteFeature(command, actor, AutopilotOption.IsBuyModule, "buy candidates", PreviewBuy);
@@ -573,7 +574,7 @@ namespace QudAutopilot
             {
                 int choice = Popup.PickOption(
                     Title: "Qud Autopilot: Disassembly",
-                    Intro: "Uses the original Automatically disassemble scrap option and original action chain. Standard Scrap needs no rule; every other item requires an exact runtime blueprint. Important, quest, special, owned, unidentified, equipped, filled, crafted, or confirmation-required items are never automated. Vanilla Treat as Scrap toggles are ignored while Qud Autopilot is enabled.",
+                    Intro: "Uses the original Automatically disassemble scrap option and original action chain. Standard Scrap and the live vanilla Treat as Scrap toggle need no Qud Autopilot rule; every other item requires an exact runtime blueprint. Treat as Scrap is never copied into the exact list. Important, quest, special, owned, unidentified, equipped, filled, crafted, or confirmation-required items are never automated.",
                     Options: new string[]
                     {
                         CheckBox(Options.AutoDisassembleScrap) + "Original Automatically disassemble scrap",
@@ -612,20 +613,14 @@ namespace QudAutopilot
             AutopilotTradeAutomationSettings settings = AutopilotAutomationSettings.Current.Trade;
             int choice = Popup.PickOption(
                 Title: "Qud Autopilot: Trade / Buy / Sell",
-                Intro: "Buy/sell actions only select original Trade UI entries. Optional vendor services use original pricing and commit one item at a time.",
+                Intro: "The Trade-layer QudAutopilot_RunSell key (your existing binding is preserved) marks both sides at once: exact buy blueprints on the merchant side, exact sell blueprints plus live vanilla Treat as Scrap on your side. It never confirms Offer and does not plan water or carry weight. Add merchant buy blueprints through the Trade UI's Trade Lists action.",
                 Options: new string[]
                 {
-                    "Edit buy whitelist",
-                    "Edit sell whitelist",
-                    "Set buy overweight allowance: " + settings.BuyOverweightAllowance.ToString("0.###"),
-                    "Set reserve water drams: " + settings.ReserveWaterDrams,
-                    "Preview buy candidates in Trade UI",
-                    "Run buy selection in Trade UI",
-                    "Preview vendor junk",
-                    "Run vendor junk in Trade UI",
+                    "Manage/remove exact buy blueprint list",
+                    "Manage/remove exact sell blueprint list",
+                    "Add exact sell blueprint from inventory item",
                     "Browse zone trade",
                     "Structured preview browser",
-                    "Create rule from item",
                     CheckBox(settings.HideEmptyTradeConversationOption) + "Hide trade option when final trader has no entries",
                     CheckBox(settings.BulkVendorServices) + "Bulk vendor Repair all / Recharge all (modern Trade UI)",
                     CheckBox(settings.ConfirmBulkVendorServicesPrice) + "Confirm bulk vendor estimated total",
@@ -635,45 +630,27 @@ namespace QudAutopilot
             switch (choice)
             {
                 case 0:
-                    AutopilotAutomationSettings.EditBuyWhitelist();
+                    AutopilotAutomationSettings.ManageBuyWhitelist();
                     break;
                 case 1:
-                    AutopilotAutomationSettings.EditSellWhitelist();
+                    AutopilotAutomationSettings.ManageSellWhitelist();
                     break;
                 case 2:
-                    AutopilotAutomationSettings.SetBuyOverweightAllowance();
+                    AutopilotRuleEditor.AddSellBlueprintFromInventory(actor);
                     break;
                 case 3:
-                    AutopilotAutomationSettings.SetReserveWaterDrams();
-                    break;
-                case 4:
-                    RunFeatureAction(actor, AutopilotOption.IsBuyModule, "buy candidates", PreviewBuy);
-                    break;
-                case 5:
-                    RunFeatureAction(actor, AutopilotOption.IsBuyModule, "buy candidates", RunBuy);
-                    break;
-                case 6:
-                    RunFeatureAction(actor, AutopilotOption.IsSellModule, "vendor junk", PreviewSell);
-                    break;
-                case 7:
-                    RunFeatureAction(actor, AutopilotOption.IsSellModule, "vendor junk", RunSell);
-                    break;
-                case 8:
                     RunFeatureAction(actor, AutopilotOption.IsZoneTradeModule, "zone trade", BrowseZoneTrade);
                     break;
-                case 9:
+                case 4:
                     RunFeatureAction(actor, AutopilotOption.IsStructuredPreviewModule, "structured preview", BrowseStructuredPreview);
                     break;
-                case 10:
-                    RunFeatureAction(actor, AutopilotOption.IsRuleEditorModule, "rule editor", RuleEditor);
-                    break;
-                case 11:
+                case 5:
                     AutopilotAutomationSettings.ToggleHideEmptyTradeConversationOption();
                     break;
-                case 12:
+                case 6:
                     AutopilotAutomationSettings.ToggleBulkVendorServices();
                     break;
-                case 13:
+                case 7:
                     AutopilotAutomationSettings.ToggleConfirmBulkVendorServicesPrice();
                     break;
             }
@@ -1100,8 +1077,8 @@ namespace QudAutopilot
             builder.AppendLine("Rule files:");
             builder.AppendLine("- autoget: " + AutopilotPaths.AutogetRulesFile);
             builder.AppendLine("- disassemble: " + AutopilotPaths.DisassembleRulesFile);
-            builder.AppendLine("- sell: " + AutopilotPaths.SellRulesFile);
-            builder.AppendLine("- buy: " + AutopilotPaths.BuyRulesFile);
+            builder.AppendLine("- sell compatibility file (runtime ignored): " + AutopilotPaths.SellRulesFile);
+            builder.AppendLine("- buy compatibility file (runtime ignored): " + AutopilotPaths.BuyRulesFile);
             builder.AppendLine("- unload: " + AutopilotPaths.UnloadRulesFile);
             builder.AppendLine("- charge: " + AutopilotPaths.ChargeRulesFile);
             builder.AppendLine("- liquids: " + AutopilotPaths.LiquidRulesFile);
@@ -1279,34 +1256,34 @@ namespace QudAutopilot
 
         private static void PreviewSell(GameObject actor)
         {
-            AutopilotSellReport report = AutopilotSell.Preview(actor);
+            AutopilotTradeReport report = AutopilotTrade.PreviewSell(actor);
             string logText = report.ToLogText();
             AutopilotLog.Info(logText);
-            AutopilotReportPopup.Show("Qud Autopilot: Vendor Junk Preview", logText);
-            MessageQueue.AddPlayerMessage("Qud Autopilot vendor junk preview: " + report.Summary + " Details in log.");
+            AutopilotReportPopup.Show("Qud Autopilot: Sell Preview", logText);
+            MessageQueue.AddPlayerMessage("Qud Autopilot sell preview: " + report.Summary + " Details in log.");
         }
 
         private static void RunSell(GameObject actor)
         {
-            AutopilotSellReport report = AutopilotSell.Run(actor);
+            AutopilotTradeReport report = AutopilotTrade.Run(actor);
             AutopilotLog.Info(report.ToLogText());
-            MessageQueue.AddPlayerMessage("Qud Autopilot vendor junk trade selection: " + report.Summary + " Details in log.");
+            MessageQueue.AddPlayerMessage("Qud Autopilot trade auto-mark: " + report.Summary + " Details in log.");
         }
 
         private static void PreviewBuy(GameObject actor)
         {
-            AutopilotBuyReport report = AutopilotBuy.Preview(actor);
+            AutopilotTradeReport report = AutopilotTrade.Preview(actor);
             string logText = report.ToLogText();
             AutopilotLog.Info(logText);
-            AutopilotReportPopup.Show("Qud Autopilot: Buy Preview", logText);
-            MessageQueue.AddPlayerMessage("Qud Autopilot buy preview: " + report.Summary + " Details in log.");
+            AutopilotReportPopup.Show("Qud Autopilot: Trade Auto-Mark Preview", logText);
+            MessageQueue.AddPlayerMessage("Qud Autopilot trade auto-mark preview: " + report.Summary + " Details in log.");
         }
 
         private static void RunBuy(GameObject actor)
         {
-            AutopilotBuyReport report = AutopilotBuy.Run(actor);
+            AutopilotTradeReport report = AutopilotTrade.Run(actor);
             AutopilotLog.Info(report.ToLogText());
-            MessageQueue.AddPlayerMessage("Qud Autopilot buy trade selection: " + report.Summary + " Details in log.");
+            MessageQueue.AddPlayerMessage("Qud Autopilot trade auto-mark: " + report.Summary + " Details in log.");
         }
 
         private static void BrowseZoneTrade(GameObject actor)
@@ -1495,14 +1472,16 @@ namespace QudAutopilot
         {
             // Modern TradeScreen sends clicks on its screen-wide hotkey bar directly to
             // HandleMenuOption rather than through navigationContext.commandHandlers.
-            // Consume only our two unique actions; all vanilla and other-mod elements continue.
-            return !AutopilotTradeScreenBridge.TryHandleBulkVendorMenuOption(__instance, element);
+            // Consume only Qud Autopilot's screen-wide actions; all vanilla and
+            // other-mod elements continue through the original method.
+            return !AutopilotTradeScreenBridge.TryHandleAutopilotMenuOption(__instance, element);
         }
     }
 
     internal static class AutopilotTradeScreenBridge
     {
-        private const string VendorJunkMenuOptionId = "QUD_AUTOPILOT_VENDOR_JUNK";
+        private const string TradeAutoMarkMenuOptionId = "QUD_AUTOPILOT_TRADE_AUTO_MARK";
+        private const string TradeListsMenuOptionId = "QUD_AUTOPILOT_TRADE_LISTS";
         private const string BulkVendorRepairMenuOptionId = "QUD_AUTOPILOT_BULK_VENDOR_REPAIR";
         private const string BulkVendorRechargeMenuOptionId = "QUD_AUTOPILOT_BULK_VENDOR_RECHARGE";
 
@@ -1535,6 +1514,7 @@ namespace QudAutopilot
                 if (!AutopilotFeatureGate.CanRun(AutopilotFeature.TradeScreenActions, The.Player))
                 {
                     RemoveMenuOption(context, AutopilotCommands.RunSell);
+                    RemoveTradeListRegistration(handlers);
                     RemoveBulkVendorRegistration(handlers);
                     if (handlers != null)
                     {
@@ -1544,15 +1524,17 @@ namespace QudAutopilot
                 }
                 if (handlers != null)
                 {
-                    handlers[AutopilotCommands.RunSell] = RunVendorJunkSelection;
+                    handlers[AutopilotCommands.RunSell] = RunTradeAutoMark;
+                    handlers[AutopilotCommands.ManageTradeLists] = OpenTradeLists;
                 }
 
-                AddVendorJunkMenuOption(context);
+                AddTradeAutoMarkMenuOption(context);
+                AddTradeListsMenuOption();
                 RegisterBulkVendorServices(tradeScreen, handlers);
             }
             catch (Exception exception)
             {
-                AutopilotLog.Debug("Failed to register TradeScreen vendor junk bridge: " + exception.Message);
+                AutopilotLog.Debug("Failed to register TradeScreen auto-mark bridge: " + exception.Message);
             }
         }
 
@@ -1572,7 +1554,7 @@ namespace QudAutopilot
             }
         }
 
-        private static void AddVendorJunkMenuOption(NavigationContext context)
+        private static void AddTradeAutoMarkMenuOption(NavigationContext context)
         {
             List<MenuOption> options = context.menuOptionDescriptions;
             if (options == null)
@@ -1591,14 +1573,25 @@ namespace QudAutopilot
 
             options.Add(new MenuOption
             {
-                Id = VendorJunkMenuOptionId,
-                Description = "vendor junk",
+                Id = TradeAutoMarkMenuOptionId,
+                Description = "auto mark",
                 InputCommand = AutopilotCommands.RunSell,
-                KeyDescription = "Vendor Junk"
+                KeyDescription = "Auto Mark"
             });
         }
 
-        private static void RunVendorJunkSelection()
+        private static void AddTradeListsMenuOption()
+        {
+            AddTradeScreenMenuOption(new MenuOption
+            {
+                Id = TradeListsMenuOptionId,
+                Description = "trade lists",
+                InputCommand = AutopilotCommands.ManageTradeLists,
+                KeyDescription = "Trade Lists"
+            });
+        }
+
+        private static void RunTradeAutoMark()
         {
             GameObject player = The.Player;
             if (!AutopilotFeatureGate.CanRun(AutopilotFeature.TradeScreenActions, player))
@@ -1607,6 +1600,16 @@ namespace QudAutopilot
             }
 
             AutopilotCommandRouter.Handle(player, AutopilotCommands.RunSell);
+        }
+
+        private static void OpenTradeLists()
+        {
+            GameObject player = The.Player;
+            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.TradeScreenActions, player))
+            {
+                return;
+            }
+            AutopilotRuleEditor.ShowTradeLists(player);
         }
 
         private static void RegisterBulkVendorServices(object tradeScreen, Dictionary<string, Action> handlers)
@@ -1668,10 +1671,16 @@ namespace QudAutopilot
             }
         }
 
-        internal static bool TryHandleBulkVendorMenuOption(object tradeScreen, FrameworkDataElement element)
+        internal static bool TryHandleAutopilotMenuOption(object tradeScreen, FrameworkDataElement element)
         {
             MenuOption option = element as MenuOption;
             string command = option == null ? null : option.InputCommand;
+            if ((element != null && element.Id == TradeListsMenuOptionId)
+                || command == AutopilotCommands.ManageTradeLists)
+            {
+                OpenTradeLists();
+                return true;
+            }
             if ((element != null && element.Id == BulkVendorRepairMenuOptionId)
                 || command == AutopilotCommands.BulkVendorRepair)
             {
@@ -1685,6 +1694,15 @@ namespace QudAutopilot
                 return true;
             }
             return false;
+        }
+
+        private static void RemoveTradeListRegistration(Dictionary<string, Action> handlers)
+        {
+            if (handlers != null)
+            {
+                handlers.Remove(AutopilotCommands.ManageTradeLists);
+            }
+            RemoveTradeScreenMenuOption(AutopilotCommands.ManageTradeLists);
         }
 
         private static void RemoveBulkVendorRegistration(Dictionary<string, Action> handlers)

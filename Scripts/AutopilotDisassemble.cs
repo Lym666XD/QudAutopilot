@@ -122,6 +122,11 @@ namespace QudAutopilot
             Id = "exact_blueprint_allowlist"
         };
 
+        private static readonly AutopilotItemRule VanillaTreatAsScrapRule = new AutopilotItemRule
+        {
+            Id = "vanilla_treat_as_scrap"
+        };
+
         public static AutopilotDisassembleReport Preview(GameObject actor)
         {
             return BuildReport(
@@ -168,7 +173,7 @@ namespace QudAutopilot
             List<GameObject> items = actor.GetInventoryDirectAndEquipment();
             report.ItemsScanned = items.Count;
             AutopilotDisassembleAutomationSettings settings = validatedSettings.Disassemble;
-            report.RulesLoaded = 1 + CountExactBlueprints(settings);
+            report.RulesLoaded = 2 + CountExactBlueprints(settings);
 
             for (int i = 0; i < items.Count; i++)
             {
@@ -253,10 +258,10 @@ namespace QudAutopilot
 
         /// <summary>
         /// Applies the complete Qud Autopilot automatic-disassembly policy.
-        /// Standard Scrap-tagged objects need no configuration. Every other
-        /// object must match its exact runtime Blueprint in the simple external
-        /// allowlist. Legacy advanced rules, bits/tier filters, and vanilla
-        /// ScrapToggle game state deliberately do not participate.
+        /// Standard Scrap-tagged objects and the live vanilla Treat as Scrap
+        /// toggle need no Qud Autopilot configuration. Every other object must
+        /// match its exact runtime Blueprint in the simple external allowlist.
+        /// Legacy advanced rules and bits/tier filters do not participate.
         /// </summary>
         internal static bool TrySelect(
             GameObject actor,
@@ -278,6 +283,13 @@ namespace QudAutopilot
                 return true;
             }
 
+            if (AutopilotVanillaScrap.IsTreatAsScrap(item))
+            {
+                matchedRule = VanillaTreatAsScrapRule;
+                reason = "live vanilla Treat as Scrap";
+                return true;
+            }
+
             string blueprint = item.Blueprint;
             if (IsExactBlueprintAllowed(settings, blueprint))
             {
@@ -288,7 +300,7 @@ namespace QudAutopilot
 
             reason = string.IsNullOrEmpty(blueprint)
                 ? "missing blueprint"
-                : "not standard scrap and blueprint is not allowlisted";
+                : "not standard scrap, not Treat as Scrap, and blueprint is not allowlisted";
             return false;
         }
 
@@ -639,8 +651,9 @@ namespace QudAutopilot
 
     /// <summary>
     /// Keep the original TookEvent/Autoexplore/WantToDisassemble action chain
-    /// and replace only vanilla's ScrapToggle-based membership decision while
-    /// Qud Autopilot is enabled. Options.AutoDisassembleScrap remains the sole
+    /// and replace only vanilla's membership decision while Qud Autopilot is
+    /// enabled. Standard Scrap, live Treat as Scrap, and the exact blueprint
+    /// list are accepted. Options.AutoDisassembleScrap remains the sole
     /// master switch because vanilla WantToDisassemble owns that check.
     /// </summary>
     [HarmonyPatch(typeof(Tinkering_Disassemble), nameof(Tinkering_Disassemble.ConsiderScrap))]

@@ -172,29 +172,15 @@ namespace QudAutopilot
             List<GameObject> items = new List<GameObject>(inventory.GetObjectsDirect());
             report.ItemsScanned = items.Count;
 
-            string profileName;
-            string profileError;
-            if (!AutopilotProfile.TryGetActiveName(out profileName, out profileError))
+            HashSet<string> sellBlueprints = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            List<string> configuredSellBlueprints = settings.Trade.SellWhitelist.Blueprint;
+            for (int i = 0; i < configuredSellBlueprints.Count; i++)
             {
-                report.Blocked = true;
-                report.BlockReason = "profile configuration invalid: " + profileError;
-                return report;
+                if (!string.IsNullOrWhiteSpace(configuredSellBlueprints[i]))
+                {
+                    sellBlueprints.Add(configuredSellBlueprints[i].Trim());
+                }
             }
-
-            AutopilotLoadedRuleFile sellLoaded;
-            string sellError;
-            if (!AutopilotRuleLoader.TryLoadFile(
-                    AutopilotPaths.SellRulesFile,
-                    profileName,
-                    out sellLoaded,
-                    out sellError))
-            {
-                report.Blocked = true;
-                report.BlockReason = "sell rules safe-paused: " + sellError;
-                return report;
-            }
-            List<AutopilotItemRule> sellRules = sellLoaded.GetRules("sell", false);
-            AutopilotAutomationSettings.AppendSellRules(sellRules, settings.Trade);
 
             List<AutopilotInventoryAdvisorItem> candidates = new List<AutopilotInventoryAdvisorItem>();
             Dictionary<string, List<AutopilotInventoryAdvisorItem>> byBlueprint = new Dictionary<string, List<AutopilotInventoryAdvisorItem>>(StringComparer.OrdinalIgnoreCase);
@@ -227,7 +213,7 @@ namespace QudAutopilot
             }
 
             MarkDuplicates(byBlueprint, report);
-            AddRecommendations(actor, candidates, sellRules, settings.Disassemble, report);
+            AddRecommendations(actor, candidates, sellBlueprints, settings.Disassemble, report);
 
             candidates.Sort((a, b) => b.Weight.CompareTo(a.Weight));
             AddTop(report.Heaviest, candidates, 10);
@@ -275,7 +261,7 @@ namespace QudAutopilot
         private static void AddRecommendations(
             GameObject actor,
             List<AutopilotInventoryAdvisorItem> candidates,
-            List<AutopilotItemRule> sellRules,
+            HashSet<string> sellBlueprints,
             AutopilotDisassembleAutomationSettings disassembleSettings,
             AutopilotInventoryAdvisorReport report)
         {
@@ -283,10 +269,22 @@ namespace QudAutopilot
             {
                 AutopilotInventoryAdvisorItem entry = candidates[i];
                 string reason;
-                if (TryMatch(entry.Item, sellRules, out reason))
+                string sellSafetyReason;
+                bool safeToSell = AutopilotTrade.IsSafeSellCandidate(
+                    actor,
+                    entry.Item,
+                    out sellSafetyReason);
+                bool exactSell = safeToSell
+                    && !string.IsNullOrWhiteSpace(entry.Item.Blueprint)
+                    && sellBlueprints.Contains(entry.Item.Blueprint.Trim());
+                bool treatAsScrap = safeToSell
+                    && AutopilotVanillaScrap.IsTreatAsScrap(entry.Item);
+                if (exactSell || treatAsScrap)
                 {
                     entry.RecommendedAction = "sell";
-                    entry.RecommendationReason = reason;
+                    entry.RecommendationReason = exactSell
+                        ? "exact sell blueprint: " + entry.Item.Blueprint
+                        : "live vanilla Treat as Scrap";
                     entry.RecommendationPriority = 0;
                     report.SellRuleMatches++;
                     continue;
@@ -335,29 +333,6 @@ namespace QudAutopilot
                 entry.RecommendationReason = "no rule matched";
                 entry.RecommendationPriority = 9;
             }
-        }
-
-        private static bool TryMatch(GameObject item, List<AutopilotItemRule> rules, out string reason)
-        {
-            if (rules != null)
-            {
-                for (int i = 0; i < rules.Count; i++)
-                {
-                    AutopilotItemRule rule = rules[i];
-                    if (rule == null || !rule.Enabled)
-                    {
-                        continue;
-                    }
-                    if (rule.Matches(item, out reason))
-                    {
-                        reason = "via " + rule.Id + ": " + reason;
-                        return true;
-                    }
-                }
-            }
-
-            reason = "no enabled rule matched";
-            return false;
         }
 
         private static int CompareValuePerWeightAscending(AutopilotInventoryAdvisorItem a, AutopilotInventoryAdvisorItem b)

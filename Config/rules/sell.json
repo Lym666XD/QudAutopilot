@@ -1,31 +1,6 @@
 {
   "version": 1,
   "enabled": true,
-  "notes": "Vendor junk preview and execution use enabled rules with action=sell. Run Sell selects matching trade UI entries only; it never confirms the trade.",
-  "rules": [
-    {
-      "id": "example_vendor_trash_names",
-      "enabled": false,
-      "match": {
-        "nameContains": [
-          "ashes",
-          "bones",
-          "broken"
-        ]
-      },
-      "action": "sell"
-    },
-    {
-      "id": "example_low_tier_weapons",
-      "enabled": false,
-      "match": {
-        "partsAny": [
-          "MeleeWeapon",
-          "MissileWeapon"
-        ],
-        "maxTier": 1
-      },
-      "action": "sell"
-    }
-  ]
+  "notes": "Compatibility file retained for existing installations. Automatic trade ignores this file; exact sell blueprints are selected from inventory items and stored in automation_settings.json. Live vanilla Treat as Scrap is also honored without being copied into the list.",
+  "rules": []
 }
