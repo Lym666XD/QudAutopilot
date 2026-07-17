@@ -430,7 +430,7 @@ namespace QudAutopilot
             };
 
             int choice = Popup.PickOption(
-                Title: "Qud Autopilot",
+                Title: AutopilotUiText.Title(),
                 Intro: "Choose an action.",
                 Options: options);
 
@@ -472,7 +472,7 @@ namespace QudAutopilot
         private static void ShowStatusMenu(GameObject actor)
         {
             int choice = Popup.PickOption(
-                Title: "Qud Autopilot: Status / Config",
+                Title: AutopilotUiText.Title("Status / Config"),
                 Intro: "Configuration lives outside the save.",
                 Options: new string[]
                 {
@@ -516,7 +516,7 @@ namespace QudAutopilot
         {
             AutopilotPickupAutomationSettings settings = AutopilotAutomationSettings.Current.Pickup;
             int choice = Popup.PickOption(
-                Title: "Qud Autopilot: Pickup / Zone Loot",
+                Title: AutopilotUiText.Title("Pickup / Zone Loot"),
                 Intro: "Pickup behavior comes from the validated external automation settings.",
                 Options: new string[]
                 {
@@ -577,7 +577,7 @@ namespace QudAutopilot
             while (true)
             {
                 int choice = Popup.PickOption(
-                    Title: "Qud Autopilot: Disassembly",
+                    Title: AutopilotUiText.Title("Disassembly"),
                     Intro: "Uses the original Automatically disassemble scrap option and original action chain. Standard Scrap and the live vanilla Treat as Scrap toggle need no Qud Autopilot rule; every other item requires an exact runtime blueprint. Treat as Scrap is never copied into the exact list. Important, quest, special, owned, unidentified, equipped, filled, crafted, or confirmation-required items are never automated.",
                     Options: new string[]
                     {
@@ -616,7 +616,7 @@ namespace QudAutopilot
         {
             AutopilotTradeAutomationSettings settings = AutopilotAutomationSettings.Current.Trade;
             int choice = Popup.PickOption(
-                Title: "Qud Autopilot: Trade / Buy / Sell",
+                Title: AutopilotUiText.Title("Trade / Buy / Sell"),
                 Intro: "The Trade-layer QudAutopilot_RunSell key (your existing binding is preserved) marks both sides at once: exact buy blueprints on the merchant side, exact sell blueprints plus live vanilla Treat as Scrap on your side. It never confirms Offer and does not plan water or carry weight. Add merchant buy blueprints through the Trade UI's Trade Lists action.",
                 Options: new string[]
                 {
@@ -666,7 +666,7 @@ namespace QudAutopilot
             {
                 AutopilotEquipmentAutomationSettings settings = AutopilotAutomationSettings.Current.Equipment;
                 int choice = Popup.PickOption(
-                    Title: "Qud Autopilot: Equipment Maintenance",
+                    Title: AutopilotUiText.Title("Equipment Maintenance"),
                     Intro: "Reloads, power cells, and Psychometry ability behavior. Ammunition and power-cell ejection are separate confirmed actions. They never empty, pour, or transfer liquid inside an item; every target or payload containing liquid is skipped. Mass Psychometry requires Tinkering plus identified, directly carried, currently learnable artifacts. Activate Psychometry from the ability list; an item's Psychometry action remains the original single-item operation.",
                     Options: new string[]
                     {
@@ -731,7 +731,7 @@ namespace QudAutopilot
             {
                 AutopilotTidyAutomationSettings settings = AutopilotAutomationSettings.Current.Tidy;
                 int choice = Popup.PickOption(
-                    Title: "Qud Autopilot: Tidy Pack",
+                    Title: AutopilotUiText.Title("Tidy Pack"),
                     Intro: "Consolidates 18 known-safe ordinary vanilla pure liquids without mixing IDs. Dangerous, rare/special, mixed, unknown, and mod-provided liquids are ignored before planning. Compatible loose liquid cells are target-only; socketed cells are never changed. Full Tidy Pack then runs vanilla same-item restacking.",
                     Options: new string[]
                     {
@@ -760,7 +760,7 @@ namespace QudAutopilot
             {
                 AutopilotInfoAutomationSettings settings = AutopilotAutomationSettings.Current.Info;
                 int choice = Popup.PickOption(
-                    Title: "Qud Autopilot: Info / Wiki / Importance Markers",
+                    Title: AutopilotUiText.Title("Info / Wiki / Importance Markers"),
                     Intro: "Read-only local wiki tools and runtime display markers. These do not rename objects or add parts.",
                     Options: new string[]
                     {
@@ -827,7 +827,7 @@ namespace QudAutopilot
             {
                 AutopilotExploreAutomationSettings settings = AutopilotAutomationSettings.Current.Explore;
                 int choice = Popup.PickOption(
-                    Title: "Qud Autopilot: Explore",
+                    Title: AutopilotUiText.Title("Explore"),
                     Intro: "Autoexplore preparation and movement helpers.",
                     Options: new string[]
                     {
@@ -877,7 +877,7 @@ namespace QudAutopilot
         private static void ShowNotesSafetyMenu(GameObject actor)
         {
             int choice = Popup.PickOption(
-                Title: "Qud Autopilot: Notes / Safety",
+                Title: AutopilotUiText.Title("Notes / Safety"),
                 Intro: "Journal-note management, safety status, and the uninstall cleanup helper. Automatic notes use external automation settings.",
                 Options: new string[]
                 {

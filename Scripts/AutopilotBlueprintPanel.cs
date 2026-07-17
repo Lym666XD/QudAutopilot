@@ -101,7 +101,7 @@ namespace QudAutopilot
             }
 
             return Popup.PickGameObject(
-                Title: "Qud Autopilot Blueprint Panel",
+                Title: AutopilotUiText.Title("Blueprint Panel"),
                 Objects: objects,
                 AllowEscape: true,
                 ShowContext: true,

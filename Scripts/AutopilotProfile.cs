@@ -144,7 +144,7 @@ namespace QudAutopilot
             }
 
             int choice = Popup.PickOption(
-                Title: "Qud Autopilot Rule Profile",
+                Title: AutopilotUiText.Title("Rule Profile"),
                 Intro: "Choose the active rule profile.",
                 Options: options.ToArray());
 

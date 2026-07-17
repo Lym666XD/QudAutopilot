@@ -110,9 +110,10 @@ namespace QudAutopilot
             options[limit + 1] = "Cancel";
 
             int choice = Popup.PickOption(
-                Title: containsSpoiler
-                    ? "Qud Autopilot Structured Preview [SPOILER]"
-                    : "Qud Autopilot Structured Preview",
+                Title: AutopilotUiText.Title(
+                    containsSpoiler
+                        ? "Structured Preview [SPOILER]"
+                        : "Structured Preview"),
                 Intro: containsSpoiler
                     ? "[SPOILER] Unidentified-item details are included. Choose an entry to inspect. This browser is read-only."
                     : "Choose an entry to inspect. This browser is read-only.",
@@ -129,7 +130,7 @@ namespace QudAutopilot
         private static bool PickSource(out SourceMode source)
         {
             int choice = Popup.PickOption(
-                Title: "Qud Autopilot Structured Preview",
+                Title: AutopilotUiText.Title("Structured Preview"),
                 Intro: "Choose a candidate source.",
                 Options: new string[]
                 {
@@ -171,7 +172,7 @@ namespace QudAutopilot
         private static bool PickSort(out SortMode sort)
         {
             int choice = Popup.PickOption(
-                Title: "Qud Autopilot Structured Preview",
+                Title: AutopilotUiText.Title("Structured Preview"),
                 Intro: "Choose a sort order.",
                 Options: new string[]
                 {
@@ -510,9 +511,10 @@ namespace QudAutopilot
 
             string detail = BuildEntryDetail(liveEntry);
             int action = Popup.PickOption(
-                Title: liveEntry.IsSpoiler
-                    ? "Qud Autopilot Structured Preview [SPOILER]"
-                    : "Qud Autopilot Structured Preview",
+                Title: AutopilotUiText.Title(
+                    liveEntry.IsSpoiler
+                        ? "Structured Preview [SPOILER]"
+                        : "Structured Preview"),
                 Intro: detail,
                 Options: new string[]
                 {

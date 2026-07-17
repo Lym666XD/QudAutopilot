@@ -142,7 +142,7 @@ namespace QudAutopilot
                     + "\nNothing is written until Apply is confirmed.";
 
                 int choice = Popup.PickOption(
-                    Title: "Qud Autopilot: Character Appearance",
+                    Title: AutopilotUiText.Title("Character Appearance"),
                     Intro: intro,
                     IntroIcon: BuildIcon(draft.Tile, draft.Foreground, draft.Detail),
                     Options: new string[]
@@ -248,7 +248,7 @@ namespace QudAutopilot
             }
 
             int selected = Popup.PickOption(
-                Title: title,
+                Title: AutopilotUiText.Title(title),
                 Intro: "Choose a validated base-game appearance. Escape returns without changing the pending preview.",
                 Options: options,
                 Icons: icons,
@@ -340,7 +340,7 @@ namespace QudAutopilot
         {
             selected = current;
             string result = Popup.ShowColorPicker(
-                Title: title,
+                Title: AutopilotUiText.Title(title),
                 Intro: "Only fixed base-game solid colors are accepted.",
                 AllowEscape: true,
                 DefaultSelected: current.ToString(),

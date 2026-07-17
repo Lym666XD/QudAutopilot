@@ -200,7 +200,7 @@ namespace QudAutopilot
             if (!AutopilotFeatureGate.CanRun(AutopilotFeature.GameplayCommand, actor))
             {
                 int recoveryChoice = Popup.PickOption(
-                    Title: "Qud Autopilot Location Notes",
+                    Title: AutopilotUiText.Title("Location Notes"),
                     Intro: "The master switch is off. Only preview and cleanup are available.",
                     Options: new string[]
                     {
@@ -240,7 +240,7 @@ namespace QudAutopilot
             };
 
             int choice = Popup.PickOption(
-                Title: "Qud Autopilot Location Notes",
+                Title: AutopilotUiText.Title("Location Notes"),
                 Intro: settingsReady
                     ? "Current-location notes are vanilla map notes. Automatic updates are optional and off by default because journal notes persist in the save until removed."
                     : "Automation settings are unavailable (" + (settingsError ?? "unknown error")
@@ -356,7 +356,7 @@ namespace QudAutopilot
             if (!settings.NotesSafety.LocationNotes)
             {
                 int choice = Popup.PickOption(
-                    Title: "Qud Autopilot Location Notes",
+                    Title: AutopilotUiText.Title("Location Notes"),
                     Intro: "The automatic location-note option is off. Add or replace one vanilla journal map note for your current location?",
                     Options: new string[] { "Cancel", "Update note once" });
                 if (choice != 1)
@@ -452,7 +452,7 @@ namespace QudAutopilot
                     ? " Automatic updates are currently ON; disable them first if you do not want this note recreated on the next zone change."
                     : string.Empty;
                 int choice = Popup.PickOption(
-                    Title: "Qud Autopilot Location Notes",
+                    Title: AutopilotUiText.Title("Location Notes"),
                     Intro: "Delete Qud Autopilot current-location journal notes? This only removes notes with the Qud Autopilot secret ID or text prefix."
                         + automaticWarning,
                     Options: new string[] { "Cancel", "Delete notes" });

@@ -91,7 +91,7 @@ namespace QudAutopilot
             AutopilotReportPopup.Show("Qud Autopilot: Zone Trade", reportText);
 
             int action = Popup.PickOption(
-                Title: "Qud Autopilot Zone Trade",
+                Title: AutopilotUiText.Title("Zone Trade"),
                 Intro: "This is a safe aggregate browser. It opens the original Trade UI for the selected merchant and does not create virtual items.",
                 Options: new string[]
                 {
@@ -210,7 +210,7 @@ namespace QudAutopilot
         private static bool PickSortMode(out SortMode mode)
         {
             int choice = Popup.PickOption(
-                Title: "Qud Autopilot Zone Trade",
+                Title: AutopilotUiText.Title("Zone Trade"),
                 Intro: "Sort current-zone merchant inventory.",
                 Options: new string[]
                 {
@@ -407,7 +407,7 @@ namespace QudAutopilot
             options[limit] = "Cancel";
 
             int choice = Popup.PickOption(
-                Title: "Qud Autopilot Zone Trade",
+                Title: AutopilotUiText.Title("Zone Trade"),
                 Intro: "Choose an item. Qud Autopilot will open the original Trade UI with that item's seller.",
                 Options: options);
 
@@ -438,7 +438,7 @@ namespace QudAutopilot
             }
 
             GameObject selected = Popup.PickGameObject(
-                Title: "Qud Autopilot Zone Trade",
+                Title: AutopilotUiText.Title("Zone Trade"),
                 Objects: merchants,
                 AllowEscape: true,
                 ShowContext: true,

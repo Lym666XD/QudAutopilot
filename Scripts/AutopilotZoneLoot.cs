@@ -35,7 +35,7 @@ namespace QudAutopilot
             AutopilotReportPopup.Show("Qud Autopilot: Zone Loot", sortedReport);
 
             int action = Popup.PickOption(
-                Title: "Qud Autopilot Zone Loot",
+                Title: AutopilotUiText.Title("Zone Loot"),
                 Intro: "Choose what to do with the sorted candidate list.",
                 Options: new string[]
                 {
@@ -73,7 +73,7 @@ namespace QudAutopilot
             };
 
             int choice = Popup.PickOption(
-                Title: "Qud Autopilot Zone Loot",
+                Title: AutopilotUiText.Title("Zone Loot"),
                 Intro: "Sort current-zone pickup candidates.",
                 Options: options);
 
@@ -116,7 +116,7 @@ namespace QudAutopilot
             }
 
             GameObject selected = Popup.PickGameObject(
-                Title: "Qud Autopilot Zone Loot",
+                Title: AutopilotUiText.Title("Zone Loot"),
                 Objects: targets,
                 AllowEscape: true,
                 ShowContext: true,

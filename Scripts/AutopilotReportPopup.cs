@@ -18,7 +18,10 @@ namespace QudAutopilot
 
             try
             {
-                Popup.ShowBlock(Trim(text), Title: title, LogMessage: false);
+                Popup.ShowBlock(
+                    Trim(text),
+                    Title: AutopilotUiText.BrandTitle(title),
+                    LogMessage: false);
             }
             catch (Exception exception)
             {

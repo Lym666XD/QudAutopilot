@@ -143,7 +143,7 @@ namespace QudAutopilot
             if (!AutopilotFeatureGate.CanRun(AutopilotFeature.GameplayCommand, actor))
             {
                 int recoveryChoice = Popup.PickOption(
-                    Title: "Qud Autopilot Important Targets",
+                    Title: AutopilotUiText.Title("Important Targets"),
                     Intro: "The master switch is off. Only diagnostic index and cleanup are available.",
                     Options: new string[]
                     {
@@ -173,7 +173,7 @@ namespace QudAutopilot
             };
 
             int choice = Popup.PickOption(
-                Title: "Qud Autopilot Important Targets",
+                Title: AutopilotUiText.Title("Important Targets"),
                 Intro: "Journal notes are vanilla map notes. Automatic observation is optional and off by default; cleanup remains available even when automation is off.",
                 Options: options);
 
@@ -237,7 +237,7 @@ namespace QudAutopilot
             if (!AutopilotOption.IsImportantTargetJournalNotes)
             {
                 int choice = Popup.PickOption(
-                    Title: "Qud Autopilot Important Targets",
+                    Title: AutopilotUiText.Title("Important Targets"),
                     Intro: "The automatic journal-note option is off. Add vanilla journal map notes for currently visible important targets once?",
                     Options: new string[] { "Cancel", "Add notes once" });
                 if (choice != 1)
@@ -339,7 +339,7 @@ namespace QudAutopilot
                     ? " Automatic notes are currently ON; disable them first if you do not want visible targets to be noted again on the next player turn."
                     : string.Empty;
                 int choice = Popup.PickOption(
-                    Title: "Qud Autopilot Important Targets",
+                    Title: AutopilotUiText.Title("Important Targets"),
                     Intro: "Delete Qud Autopilot important-target journal notes? This only removes notes with Qud Autopilot secret IDs or text prefix."
                         + automaticWarning,
                     Options: new string[] { "Cancel", "Delete notes" });

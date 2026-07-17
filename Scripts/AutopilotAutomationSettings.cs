@@ -333,7 +333,7 @@ namespace QudAutopilot
                 options.Add("Back");
 
                 int choice = Popup.PickOption(
-                    Title: "Qud Autopilot: Exact Disassembly Blueprints",
+                    Title: AutopilotUiText.Title("Exact Disassembly Blueprints"),
                     Intro: allowlist.Count == 0
                         ? "No non-Scrap blueprints are allowed. Add one by selecting an eligible item carried directly in your inventory."
                         : "Select an entry to remove it. New entries can only be added from an eligible item carried directly in your inventory; protected items cannot create rules.",
@@ -1245,7 +1245,8 @@ namespace QudAutopilot
                 options.Add("Back");
 
                 int choice = Popup.PickOption(
-                    Title: "Qud Autopilot: Exact " + (buy ? "Buy" : "Sell") + " Blueprints",
+                    Title: AutopilotUiText.Title(
+                        "Exact " + (buy ? "Buy" : "Sell") + " Blueprints"),
                     Intro: allowlist.Count == 0
                         ? "No exact " + (buy ? "buy" : "sell") + " blueprints are configured. "
                             + (buy
@@ -1299,7 +1300,7 @@ namespace QudAutopilot
                 options.Add("Done");
 
                 int choice = Popup.PickOption(
-                    Title: title,
+                    Title: AutopilotUiText.BrandTitle(title),
                     Intro: "These are simple whitelist rules. Existing advanced JSON rules are preserved.",
                     Options: options.ToArray());
 

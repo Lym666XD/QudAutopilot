@@ -28,7 +28,7 @@ namespace QudAutopilot
             };
 
             int choice = Popup.PickOption(
-                Title: "Qud Autopilot Rule Editor",
+                Title: AutopilotUiText.Title("Rule Editor"),
                 Intro: "Create an external JSON rule for " + AutopilotItemFacts.GetCleanDisplayName(target) + ".",
                 Options: actions);
 
@@ -128,7 +128,7 @@ namespace QudAutopilot
             }
 
             GameObject target = Popup.PickGameObject(
-                Title: "Add Exact Disassembly Blueprint",
+                Title: AutopilotUiText.Title("Add Exact Disassembly Blueprint"),
                 Objects: objects,
                 AllowEscape: true,
                 ShowContext: true,
@@ -145,7 +145,7 @@ namespace QudAutopilot
             while (true)
             {
                 int choice = Popup.PickOption(
-                    Title: "Qud Autopilot: Exact Trade Lists",
+                    Title: AutopilotUiText.Title("Exact Trade Lists"),
                     Intro: "Buy entries come only from a selected item in the current merchant's Trade list. Sell entries come only from a selected item in your direct inventory. Special, unique, quest, important, and other protected items cannot create rules.",
                     Options: new string[]
                     {
@@ -207,7 +207,7 @@ namespace QudAutopilot
             }
 
             GameObject target = Popup.PickGameObject(
-                Title: "Add Exact Buy Blueprint",
+                Title: AutopilotUiText.Title("Add Exact Buy Blueprint"),
                 Objects: choices,
                 AllowEscape: true,
                 ShowContext: true,
@@ -266,7 +266,7 @@ namespace QudAutopilot
             }
 
             GameObject target = Popup.PickGameObject(
-                Title: "Add Exact Sell Blueprint",
+                Title: AutopilotUiText.Title("Add Exact Sell Blueprint"),
                 Objects: choices,
                 AllowEscape: true,
                 ShowContext: true,
@@ -474,7 +474,7 @@ namespace QudAutopilot
             }
 
             return Popup.PickGameObject(
-                Title: "Qud Autopilot Rule Editor",
+                Title: AutopilotUiText.Title("Rule Editor"),
                 Objects: objects,
                 AllowEscape: true,
                 ShowContext: true,
