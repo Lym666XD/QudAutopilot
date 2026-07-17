@@ -1,51 +1,132 @@
-[h1]Qud Autopilot — 0.1.0 Beta[/h1]
+[h1]Qud Autopilot - 0.1.0 Beta[/h1]
 
 [b]Safety-first, opt-in automation and quality-of-life tools for Caves of Qud.[/b]
 
-[h2]English[/h2]
+Qud Autopilot puts conservative inventory, trade, equipment, exploration, information, and journal helpers behind one in-game menu. Most behavior-changing automation is disabled on a fresh install. Enable only the features you want.
 
-Qud Autopilot groups conservative helpers behind one in-game menu. Fresh-install behavior automation is disabled by default: enable only the modules you want.
+[h2]Setup[/h2]
 
-[list]
-[*]Rule-driven autoget, Nearby/Zone Pickup, buying, and selling
-[*]Trade selection without automatic Offer confirmation
-[*]Optional vendor repair/recharge, reload, and power-cell maintenance
-[*]Separate confirmed ammunition and power-cell ejection
-[*]Tidy Pack for classified ordinary liquids plus vanilla Safe Stack
-[*]Local item information, journal helpers, Mass Psychometry confirmation, message filters, autoexplore preparation, and conservative Auto-dig assistance
+[list=1]
+[*]Subscribe and allow scripting mods when Caves of Qud asks.
+[*]Open Key Mapping and bind [code]QudAutopilot_OpenMenu[/code].
+[*]Open the menu and review [b]Status / config[/b] before enabling automation.
 [/list]
 
-[b]Liquid safety:[/b] ammunition and power-cell ejection never pour, drain, or transfer liquid. Any target or contained payload holding liquid is skipped, including neutron flux and modded liquids.
+[h2]Main menu features[/h2]
 
-[b]Beta warning:[/b] back up important saves. This build has current static compilation and targeted regression coverage, but the subscribed Workshop artifact and broad mod coexistence matrix are still being tested.
-
-After installing, allow scripting mods when prompted and bind [code]QudAutopilot_OpenMenu[/code] in Key Mapping.
-
-[h2]中文[/h2]
-
-Qud Autopilot 把保守的自动化与便利功能集中在一个游戏内菜单。全新安装时，行为型自动化默认关闭，请只启用自己需要的模块。
+[h3]1. Status / config[/h3]
 
 [list]
-[*]规则驱动的自动拾取、附近/区域拾取、购买与出售
-[*]交易只选择候选，绝不自动确认 Offer
-[*]可选的商人维修/充能、装弹和电池维护
-[*]独立且需要确认的弹出弹药、弹出电池
-[*]只处理已分类普通液体的 Tidy Pack，以及原版 Safe Stack
-[*]本地物品信息、日志笔记辅助、Mass Psychometry 确认、消息过滤、自动探索准备和保守的 Auto-dig 辅助
+[*]Show current status.
+[*]Show all automation settings.
+[*]Review and approve a pending legacy configuration migration.
+[*]Initialize or validate external configuration.
+[*]Select a rule profile.
+[*]Create a rule from an inventory item.
+[*]Show configuration and log paths.
 [/list]
 
-[b]液体安全边界：[/b]弹出弹药和电池绝不会清空、倾倒或转移物品内液体。目标或内部内容只要含液体就整件跳过，包括 neutron flux 和 Mod 液体。
-
-[b]Beta 提醒：[/b]请先备份重要存档。本版本已有当前程序集静态编译和针对性回归证据，但订阅到的 Workshop 包及广泛 Mod 共存仍在测试。
-
-安装后请在游戏提示时允许脚本 Mod，并在按键设置中绑定 [code]QudAutopilot_OpenMenu[/code]。
-
-[h2]Safety notes / 安全说明[/h2]
+[h3]2. Pickup / zone loot[/h3]
 
 [list]
-[*]Unknown configuration or object state fails closed.
-[*]External JSON rules cannot bypass hard liquid, quest-item, identification, holder, equipment, or context checks.
-[*]Completed original-game transactions are not rewritten with custom rollback.
-[*]Use [code]Notes / safety -> Prepare uninstall[/code] before disabling or removing the mod.
+[*]Edit the pickup whitelist.
+[*]Toggle the vanilla autoget rule hook.
+[*]Choose whether player-dropped items may be picked up.
+[*]Choose whether liquid containers may be picked up.
+[*]Set a pickup overweight allowance.
+[*]Preview or run Nearby Pickup.
+[*]Preview or run Zone Pickup.
+[*]Browse and sort zone loot.
+[*]Create a rule from an inventory item.
 [/list]
 
+[h3]3. Disassembly[/h3]
+
+[list]
+[*]Toggle the original [i]Automatically disassemble scrap[/i] option.
+[*]Manage or remove exact-blueprint allowlist entries.
+[*]Add an exact blueprint from inventory; entries already on the list are hidden.
+[*]Preview or run eligible carried items. Non-scrap items require an exact blueprint match.
+[/list]
+
+[h3]4. Trade / buy / sell[/h3]
+
+[list]
+[*]Edit buy and sell whitelists.
+[*]Set the buy overweight allowance and reserved water.
+[*]Preview or select buy candidates in the original Trade UI.
+[*]Preview or select vendor junk in the original Trade UI.
+[*]Browse zone trade and structured previews.
+[*]Create a rule from an inventory item.
+[*]Optionally hide an empty trade conversation option.
+[*]Optionally add [i]Repair all[/i] and [i]Recharge all[/i] to the modern Trade UI.
+[*]Optionally confirm the estimated total for bulk vendor services.
+[/list]
+
+Trade helpers select original Trade UI entries only. They never press the final [b]Offer[/b] button for you.
+
+[h3]5. Equipment maintenance[/h3]
+
+[list]
+[*]Toggle automatic reloading and run reload once.
+[*]Toggle charge maintenance, set the low-charge threshold and minimum replacement gain, and run it once.
+[*]Toggle reactive cell replacement and run missing or empty cell replacement once.
+[*]Eject ammunition with a separate preview and confirmation.
+[*]Eject power cells with a separate preview and confirmation.
+[*]Optionally prompt for Mass Psychometry when the ability is activated.
+[/list]
+
+[b]Liquid safety:[/b] ammunition and power-cell ejection never empty, pour, drain, or transfer liquid inside an item. Any target or payload containing liquid is skipped, including neutron flux and modded liquids.
+
+[h3]6. Tidy Pack[/h3]
+
+[list]
+[*]Toggle automatic tidying after rest.
+[*]Run Tidy Pack manually.
+[/list]
+
+Tidy Pack consolidates only 18 classified ordinary vanilla pure liquids without mixing liquid IDs, then delegates ordinary item restacking to vanilla Safe Stack. Dangerous, rare, special, mixed, unknown, replaced, and mod-provided liquids are ignored.
+
+[h3]7. Information / wiki[/h3]
+
+[list]
+[*]Toggle local wiki/XML access and the item action.
+[*]Choose whether unidentified items may reveal full local XML information.
+[*]Toggle unread-book, unlearned-data-disk, low-cell, and important-NPC markers.
+[*]Toggle cooking ingredient hints.
+[*]Show the current parasang region as NW, N, NE, W, C, E, SW, S, or SE in the modern status bar. It is hidden while lost and never changes stored zone, quest, or journal text.
+[*]Open the blueprint/local XML panel.
+[*]Open the structured preview browser.
+[*]Manage important-target notes.
+[/list]
+
+[h3]8. Explore[/h3]
+
+[list]
+[*]Toggle conservative Auto-dig assistance: it equips a suitable tool, then requires another bump.
+[*]Prepare before autoexplore.
+[*]Choose whether preparation reloads, picks up allowlisted items, or shows an inventory hint.
+[*]Optionally ignore distant hostiles that are not targeting the player, with a configurable range.
+[*]Show autoexplore stop reasons.
+[/list]
+
+[h3]9. Notes / safety[/h3]
+
+[list]
+[*]Show the safety report.
+[*]Manage important-target journal notes.
+[*]Manage the current-location journal note, including its parasang-region indicator.
+[*]Run [i]Prepare uninstall[/i] before disabling or removing the mod.
+[/list]
+
+[h2]Safety model[/h2]
+
+[list]
+[*]Unknown configuration or object state fails closed: the affected action is skipped.
+[*]External JSON rules cannot bypass hard checks for liquids, quest or important items, identification, ownership, equipment, holders, or action context.
+[*]Object-changing features submit original game actions and stop on uncertain failure. Completed vanilla results are real and are not rewritten with a custom rollback.
+[*]The mod does not add save-required custom objects, parts, effects, abilities, game systems, or blueprints.
+[*]Automatic combat, automatic Offer confirmation, ammo recovery, mixed-liquid merging, and global faction or hostility changes are not included.
+[/list]
+
+[b]Beta notice:[/b] Some features have not yet been fully tested. They are designed not to corrupt saves or make saves depend on the mod, but completed vanilla gameplay changes remain real. Please back up important saves before testing. Bug reports and feedback are very welcome.
