@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using HarmonyLib;
 using Qud.API;
@@ -41,6 +42,24 @@ namespace QudAutopilot
 
             string displayName = SafeDisplayName(zone);
             return displayName + " " + GetIndicator(zone) + " [" + (zone.ZoneID ?? "<no zone id>") + "]";
+        }
+
+        public static string AppendIndicatorToStatusBar(string displayName, Zone zone, GameObject player)
+        {
+            if (string.IsNullOrEmpty(displayName)
+                || zone == null
+                || player == null
+                || !AutopilotOption.IsShowParasangRegion
+                || player.HasEffect("Lost")
+                || player.OnWorldMap())
+            {
+                return displayName;
+            }
+
+            string suffix = " " + GetIndicator(zone);
+            return displayName.EndsWith(suffix, StringComparison.Ordinal)
+                ? displayName
+                : displayName + suffix;
         }
 
         private static string SafeDisplayName(Zone zone)
@@ -86,6 +105,61 @@ namespace QudAutopilot
                     return "S";
                 default:
                     return y.ToString();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Adds the current parasang region only to the modern status-bar string. Patching
+    /// Zone.DisplayName itself would also alter quest, journal, and other persisted text.
+    /// </summary>
+    [HarmonyPatch]
+    internal static class AutopilotParasangStatusBarPatch
+    {
+        private static string _lastFailure;
+
+        [HarmonyTargetMethod]
+        public static MethodBase TargetMethod()
+        {
+            Type statusBarType = AccessTools.TypeByName("Qud.UI.PlayerStatusBar");
+            Type dataType = statusBarType == null
+                ? null
+                : statusBarType.GetNestedType("StringDataType", BindingFlags.NonPublic);
+            return statusBarType == null || dataType == null
+                ? null
+                : AccessTools.Method(
+                    statusBarType,
+                    "UpdateString",
+                    new[] { dataType, typeof(string), typeof(bool) });
+        }
+
+        [HarmonyPrefix]
+        public static void Prefix(object __0, ref string __1)
+        {
+            string original = __1;
+            try
+            {
+                string dataType = __0 == null ? string.Empty : __0.ToString();
+                if (!string.Equals(dataType, "Zone", StringComparison.Ordinal)
+                    && !string.Equals(dataType, "ZoneOnly", StringComparison.Ordinal))
+                {
+                    return;
+                }
+
+                GameObject player = The.Player;
+                __1 = AutopilotParasangRegion.AppendIndicatorToStatusBar(
+                    __1,
+                    player == null ? null : player.CurrentZone,
+                    player);
+                _lastFailure = null;
+            }
+            catch (Exception exception)
+            {
+                __1 = original;
+                AutopilotRuntimeFailureBoundary.ReportOnce(
+                    ref _lastFailure,
+                    "Parasang status-bar display",
+                    exception);
             }
         }
     }

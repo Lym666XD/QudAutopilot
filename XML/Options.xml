@@ -80,6 +80,16 @@
     </helptext>
   </option>
 
+  <option ID="QudAutopilot_OptionShowParasangRegion"
+          DisplayText="Show current parasang region in status bar"
+          Category="Mod: Qud Autopilot"
+          Type="Checkbox"
+          Default="Yes">
+    <helptext>
+      Appends NW, N, NE, W, C, E, SW, S, or SE to the current zone name in the modern status bar. The marker is hidden while lost and does not change stored zone, quest, or journal text.
+    </helptext>
+  </option>
+
   <option ID="QudAutopilot_OptionTraceCommands"
           DisplayText="Trace handled commands"
           Category="Mod: Qud Autopilot"

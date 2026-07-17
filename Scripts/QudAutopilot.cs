@@ -100,6 +100,7 @@ namespace QudAutopilot
         public const string ImportantTargetMarkers = "QudAutopilot_OptionImportantTargetMarkers";
         public const string LocalXmlItemAction = "QudAutopilot_OptionLocalXmlItemAction";
         public const string CookingIngredientHints = "QudAutopilot_OptionCookingIngredientHints";
+        public const string ShowParasangRegion = "QudAutopilot_OptionShowParasangRegion";
         public const string ImportantTargetJournalNotes = "QudAutopilot_OptionImportantTargetJournalNotes";
         public const string LocationNotes = "QudAutopilot_OptionLocationNotes";
         public const string LocationNoteRegional = "QudAutopilot_OptionLocationNoteRegional";
@@ -161,6 +162,8 @@ namespace QudAutopilot
         public static bool IsLocalXmlItemAction => IsEnabled && AutopilotAutomationSettings.Current.Info.LocalWikiItemAction;
         public static bool IsLocalWikiAllowUnidentified => IsEnabled && AutopilotAutomationSettings.Current.Info.LocalWikiAllowUnidentified;
         public static bool IsCookingIngredientHints => IsEnabled && AutopilotAutomationSettings.Current.Info.CookingIngredientHints;
+        public static bool IsShowParasangRegionConfigured => Options.GetOption(ShowParasangRegion, "Yes").EqualsNoCase("Yes");
+        public static bool IsShowParasangRegion => IsEnabled && IsShowParasangRegionConfigured;
         public static bool IsImportantTargetJournalNotes => IsEnabled && AutopilotAutomationSettings.Current.NotesSafety.ImportantTargetJournalNotes;
         public static bool IsLocationNotes => IsEnabled && AutopilotAutomationSettings.Current.NotesSafety.LocationNotes;
         public static bool IsLocationNoteRegional => IsEnabled && AutopilotAutomationSettings.Current.NotesSafety.LocationNoteRegional;
@@ -787,6 +790,7 @@ namespace QudAutopilot
                         CheckBox(settings.LowCellImportanceMarkers) + "Low cell marker",
                         CheckBox(settings.ImportantTargetMarkers) + "Important NPC marker",
                         CheckBox(settings.CookingIngredientHints) + "Cooking ingredient hints",
+                        CheckBox(AutopilotOption.IsShowParasangRegionConfigured) + "Show current parasang region in status bar",
                         "Blueprint / local XML panel",
                         "Structured preview browser",
                         "Manage important target notes",
@@ -817,12 +821,17 @@ namespace QudAutopilot
                         AutopilotAutomationSettings.ToggleCookingIngredientHints();
                         continue;
                     case 7:
-                        RunFeatureAction(actor, AutopilotOption.IsLocalXmlItemAction, "local wiki/XML", ShowBlueprintPanel);
+                        Options.SetOption(
+                            AutopilotOption.ShowParasangRegion,
+                            !AutopilotOption.IsShowParasangRegionConfigured);
                         continue;
                     case 8:
-                        RunFeatureAction(actor, AutopilotOption.IsStructuredPreviewModule, "structured preview", BrowseStructuredPreview);
+                        RunFeatureAction(actor, AutopilotOption.IsLocalXmlItemAction, "local wiki/XML", ShowBlueprintPanel);
                         continue;
                     case 9:
+                        RunFeatureAction(actor, AutopilotOption.IsStructuredPreviewModule, "structured preview", BrowseStructuredPreview);
+                        continue;
+                    case 10:
                         ManageImportantTargets(actor);
                         continue;
                     default:
