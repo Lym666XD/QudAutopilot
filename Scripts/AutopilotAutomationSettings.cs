@@ -138,6 +138,22 @@ namespace QudAutopilot
         private static readonly object SettingsGate = new object();
         private static SettingsCacheEntry _cache;
 
+        // Every option property reads Current, and autoexplore, pickup and display markers
+        // read options per object per turn. Re-verifying the file (GetFullPath, Exists,
+        // FileInfo) on each read cost hundreds of filesystem calls per step, so a valid
+        // generation is trusted for a short interval. In-game saves publish a new
+        // generation immediately; external edits to the JSON apply within the interval.
+        private const int ValidCacheRecheckIntervalMs = 500;
+        private static int _validCacheCheckedAt;
+        private static bool _validCacheChecked;
+
+        private static SettingsCacheEntry MarkValidCacheChecked()
+        {
+            _validCacheCheckedAt = Environment.TickCount;
+            _validCacheChecked = true;
+            return _cache;
+        }
+
         private sealed class SettingsCacheEntry
         {
             public readonly string Path;
@@ -233,6 +249,7 @@ namespace QudAutopilot
             lock (SettingsGate)
             {
                 _cache = null;
+                _validCacheChecked = false;
             }
             SettingsCacheEntry entry = LoadEntry();
             error = entry.Error;
@@ -836,6 +853,15 @@ namespace QudAutopilot
         {
             lock (SettingsGate)
             {
+                if (_validCacheChecked
+                    && _cache != null
+                    && _cache.Valid
+                    && unchecked(Environment.TickCount - _validCacheCheckedAt) < ValidCacheRecheckIntervalMs)
+                {
+                    return _cache;
+                }
+                _validCacheChecked = false;
+
                 try
                 {
                     string path = AutopilotPaths.AutomationSettingsFile;
@@ -870,7 +896,7 @@ namespace QudAutopilot
                         && string.Equals(_cache.Path, path, StringComparison.OrdinalIgnoreCase)
                         && string.Equals(_cache.SourceSha256, snapshot.Sha256, StringComparison.OrdinalIgnoreCase))
                     {
-                        return _cache;
+                        return MarkValidCacheChecked();
                     }
 
                     AutopilotAutomationSettingsFile settings =
@@ -947,7 +973,7 @@ namespace QudAutopilot
                                 + exception.Message);
                         }
                     }
-                    return _cache;
+                    return MarkValidCacheChecked();
                 }
                 catch (Exception exception)
                 {
@@ -1038,6 +1064,7 @@ namespace QudAutopilot
                 true,
                 null,
                 published);
+            MarkValidCacheChecked();
             try
             {
                 AutopilotLog.Info("Automation settings saved: " + path);
