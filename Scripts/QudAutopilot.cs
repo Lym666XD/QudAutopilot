@@ -1501,6 +1501,7 @@ namespace QudAutopilot
         private static readonly MethodInfo UpdateViewFromDataMethod = TradeScreenType == null ? null : AccessTools.Method(TradeScreenType, "UpdateViewFromData");
         private static readonly FieldInfo CommandHandlersField = AccessTools.Field(typeof(NavigationContext), "commandHandlers");
         private static bool _bulkServiceRunning;
+        private static bool _tradeListsRunning;
 
         public static void Register(object tradeScreen)
         {
@@ -1611,12 +1612,43 @@ namespace QudAutopilot
 
         private static void OpenTradeLists()
         {
-            GameObject player = The.Player;
-            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.TradeScreenActions, player))
+            OpenTradeListsAsync();
+        }
+
+        // TradeScreen command handlers and HandleMenuOption run on the Unity UI thread.
+        // There, the synchronous Popup API returns its default selection immediately
+        // instead of waiting for input, so the Trade Lists loop would keep choosing
+        // option 0 and never exit. Run the synchronous editor on the game thread, the
+        // same way vanilla vendor actions and the bulk vendor services do.
+        private static async void OpenTradeListsAsync()
+        {
+            if (_tradeListsRunning)
             {
                 return;
             }
-            AutopilotRuleEditor.ShowTradeLists(player);
+
+            _tradeListsRunning = true;
+            try
+            {
+                GameObject player = The.Player;
+                if (!AutopilotFeatureGate.CanRun(AutopilotFeature.TradeScreenActions, player))
+                {
+                    return;
+                }
+
+                await APIDispatch.RunAndWaitAsync(delegate
+                {
+                    AutopilotRuleEditor.ShowTradeLists(player);
+                });
+            }
+            catch (Exception exception)
+            {
+                AutopilotLog.Error("Trade Lists editor failed", exception);
+            }
+            finally
+            {
+                _tradeListsRunning = false;
+            }
         }
 
         private static void RegisterBulkVendorServices(object tradeScreen, Dictionary<string, Action> handlers)
