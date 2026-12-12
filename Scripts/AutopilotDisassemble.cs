@@ -305,22 +305,24 @@ namespace QudAutopilot
         }
 
         /// <summary>
-        /// Runtime entry used by the vanilla ConsiderScrap Harmony boundary.
-        /// A missing/invalid settings generation still permits standard scrap,
-        /// but never expands the non-standard allowlist.
+        /// Runtime entry used by the vanilla ConsiderScrap Harmony boundary. It only
+        /// answers whether an item vanilla would not consider is on the exact-blueprint
+        /// allowlist and passes every hard protection; standard Scrap and Treat as Scrap
+        /// stay vanilla's decision. A missing/invalid settings generation never matches.
         /// </summary>
-        internal static bool TrySelectRuntime(GameObject item, out string reason)
+        internal static bool IsRuntimeAllowlistAddition(GameObject item, out string reason)
         {
+            reason = string.Empty;
             AutopilotAutomationSettingsFile settingsFile;
-            AutopilotDisassembleAutomationSettings settings = null;
-            if (AutopilotAutomationSettings.TryGetCachedValidated(out settingsFile)
-                && settingsFile != null)
+            if (item == null
+                || !AutopilotAutomationSettings.TryGetCachedValidated(out settingsFile)
+                || settingsFile == null
+                || !IsExactBlueprintAllowed(settingsFile.Disassemble, item.Blueprint))
             {
-                settings = settingsFile.Disassemble;
+                return false;
             }
 
-            AutopilotItemRule ignored;
-            return TrySelect(The.Player, item, settings, out ignored, out reason);
+            return IsSafeDisassembleCandidate(The.Player, item, out reason);
         }
 
         /// <summary>
@@ -650,11 +652,13 @@ namespace QudAutopilot
     }
 
     /// <summary>
-    /// Keep the original TookEvent/Autoexplore/WantToDisassemble action chain
-    /// and replace only vanilla's membership decision while Qud Autopilot is
-    /// enabled. Standard Scrap, live Treat as Scrap, and the exact blueprint
-    /// list are accepted. Options.AutoDisassembleScrap remains the sole
-    /// master switch because vanilla WantToDisassemble owns that check.
+    /// Keep the original TookEvent/Autoexplore/WantToDisassemble action chain and
+    /// only widen vanilla's membership decision: an item on the exact-blueprint
+    /// allowlist that passes every hard protection is accepted; everything else,
+    /// including standard Scrap and live Treat as Scrap, is left to vanilla. With
+    /// an empty allowlist the game behaves exactly as without the mod.
+    /// Options.AutoDisassembleScrap remains the sole master switch because vanilla
+    /// WantToDisassemble owns that check.
     /// </summary>
     [HarmonyPatch(typeof(Tinkering_Disassemble), nameof(Tinkering_Disassemble.ConsiderScrap))]
     public static class AutopilotDisassembleConsiderScrapPatch
@@ -669,14 +673,17 @@ namespace QudAutopilot
             try
             {
                 string reason;
-                __result = AutopilotDisassemble.TrySelectRuntime(obj, out reason);
+                if (AutopilotDisassemble.IsRuntimeAllowlistAddition(obj, out reason))
+                {
+                    __result = true;
+                    return false;
+                }
             }
             catch (Exception exception)
             {
-                __result = false;
-                AutopilotLog.Error("Automatic disassembly selector failed closed", exception);
+                AutopilotLog.Error("Automatic disassembly allowlist check failed; vanilla decides", exception);
             }
-            return false;
+            return true;
         }
     }
 }
