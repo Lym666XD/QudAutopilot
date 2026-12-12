@@ -72,6 +72,23 @@ namespace QudAutopilot
 
     internal static class AutopilotPsychometry
     {
+        // Options.SifrahReverseEngineer exists up to 2.0.211. The 2.0.213 (Diaspora)
+        // build has no Sifrah games at all, so a missing option means "off".
+        // compat-optional
+        private static readonly System.Reflection.PropertyInfo SifrahReverseEngineerProperty =
+            AccessTools.Property(typeof(Options), "SifrahReverseEngineer");
+        // compat-optional
+        private static readonly System.Reflection.FieldInfo SifrahReverseEngineerField =
+            SifrahReverseEngineerProperty == null ? AccessTools.Field(typeof(Options), "SifrahReverseEngineer") : null;
+
+        private static bool IsReverseEngineerSifrahEnabled()
+        {
+            object value = SifrahReverseEngineerProperty != null
+                ? SifrahReverseEngineerProperty.GetValue(null, null)
+                : SifrahReverseEngineerField?.GetValue(null);
+            return value is bool enabled && enabled;
+        }
+
         private sealed class Candidate
         {
             public GameObject Item;
@@ -358,7 +375,7 @@ namespace QudAutopilot
                 }
 
                 TinkerItem tinker = item.GetPart<TinkerItem>();
-                if (Options.SifrahReverseEngineer
+                if (IsReverseEngineerSifrahEnabled()
                     && tinker != null
                     && tinker.CanDisassemble)
                 {

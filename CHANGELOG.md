@@ -8,6 +8,7 @@
 - Automation settings are re-verified on disk at most twice per second instead of on every option read, removing hundreds of filesystem calls per step during autoexplore and pickup.
 - Added an off-by-default game option to hide the lines your own followers recite unprompted, such as some Pets of Harvest Dawn companions' remarks.
 - Added an off-by-default Explore setting that stops autoexplore while one of your own Either/Or pets (Pets of Harvest Dawn DLC) is about to burst.
+- Compiles and loads on the Diaspora expansion's `diaspora` Steam branch (game build 2.0.213) as well as on the main branch. On that branch the reactive-reload no-ammo prompt hook and the duplicate blocked-path message filter do not find their vanilla anchors and stay off; the game's own behavior is kept.
 
 ## 0.1.0 Beta - 2026-07-17
 

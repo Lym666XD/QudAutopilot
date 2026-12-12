@@ -139,7 +139,7 @@ See:
 
 ## Compatibility and testing
 
-The source compiles, and its Harmony patches apply, against the Caves of Qud Steam build installed on 2026-12-12 (Steam build ID `27244811`, game build 2.0.211, with the Pets of Harvest Dawn DLC loaded). The subscribed Workshop artifact still needs broader gameplay and mod-compatibility testing.
+The source compiles, and its Harmony patches apply, against the Caves of Qud Steam builds installed on 2026-12-12: the main branch (Steam build ID `27244811`, game build 2.0.211) and the Diaspora expansion's `diaspora` branch (Steam build ID `27337507`, game build 2.0.213), each with the Pets of Harvest Dawn DLC loaded. On the `diaspora` branch the reactive-reload no-ammo prompt hook and the duplicate blocked-path message filter stay off because the game's code changed. The subscribed Workshop artifact still needs broader gameplay and mod-compatibility testing.
 
 Automatic Trade confirmation, automatic combat, ammo recovery, mixed-liquid merging, and global faction or hostility changes are intentionally not included.
 

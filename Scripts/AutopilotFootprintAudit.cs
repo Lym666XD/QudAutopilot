@@ -135,7 +135,8 @@ namespace QudAutopilot
             ScanProperties(obj.Property, label + " string property", report);
         }
 
-        private static void ScanProperties<T>(Dictionary<string, T> properties, string label, AutopilotFootprintReport report)
+        // Dictionary<string, T> up to 2.0.211, StringMap<T> from 2.0.213 (Diaspora); both enumerate as pairs.
+        private static void ScanProperties<T>(IEnumerable<KeyValuePair<string, T>> properties, string label, AutopilotFootprintReport report)
         {
             if (properties == null)
             {

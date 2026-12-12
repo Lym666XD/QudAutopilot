@@ -203,7 +203,7 @@ namespace QudAutopilot
                 }
 
                 Statistic stat = blueprint.Stats[key];
-                builder.AppendLine("- stat " + key + "=" + (stat == null ? "<null>" : stat.ValueOrSValue));
+                builder.AppendLine("- stat " + key + "=" + (stat == null ? "<null>" : StatText(stat)));
                 wrote = true;
             }
 
@@ -665,7 +665,7 @@ namespace QudAutopilot
             for (int i = 0; i < keys.Count && i < 80; i++)
             {
                 Statistic stat = blueprint.Stats[keys[i]];
-                builder.AppendLine("- " + keys[i] + "=" + (stat == null ? "<null>" : stat.ValueOrSValue));
+                builder.AppendLine("- " + keys[i] + "=" + (stat == null ? "<null>" : StatText(stat)));
             }
             if (keys.Count > 80)
             {
@@ -948,6 +948,12 @@ namespace QudAutopilot
             {
                 return string.Empty;
             }
+        }
+
+        // Statistic.ValueOrSValue was removed in 2.0.213 (Diaspora); sValue and Value exist in both.
+        private static string StatText(Statistic stat)
+        {
+            return string.IsNullOrEmpty(stat.sValue) ? stat.Value.ToString() : stat.sValue;
         }
     }
 }
