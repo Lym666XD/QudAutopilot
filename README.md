@@ -134,7 +134,7 @@ See:
 
 ## Compatibility and testing
 
-The source compiles against the Caves of Qud Steam build installed on 2026-07-16 (Steam build ID `24054858`). The subscribed Workshop artifact still needs broader gameplay and mod-compatibility testing.
+The source compiles, and its Harmony patches apply, against the Caves of Qud Steam build installed on 2026-12-12 (Steam build ID `27244811`, game build 2.0.211, with the Pets of Harvest Dawn DLC loaded). The subscribed Workshop artifact still needs broader gameplay and mod-compatibility testing.
 
 Automatic Trade confirmation, automatic combat, ammo recovery, mixed-liquid merging, and global faction or hostility changes are intentionally not included.
 
