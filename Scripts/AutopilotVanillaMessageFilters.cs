@@ -17,6 +17,7 @@ namespace QudAutopilot
         private static bool _masterEnabled;
         private static bool _hideRoutineWatervine;
         private static bool _deduplicateBlockedPath;
+        private static bool _hideCompanionChatter;
 
         public static bool HideRoutineWatervine
         {
@@ -36,12 +37,22 @@ namespace QudAutopilot
             }
         }
 
+        public static bool HideCompanionChatter
+        {
+            get
+            {
+                EnsureInitialized();
+                return _masterEnabled && _hideCompanionChatter;
+            }
+        }
+
         [OptionFlagUpdate]
         public static void Refresh()
         {
             bool master = false;
             bool watervine = false;
             bool blockedPath = false;
+            bool companionChatter = false;
             try
             {
                 master = IsYes(Options.GetOption(AutopilotOption.Enabled, "Yes"));
@@ -51,6 +62,9 @@ namespace QudAutopilot
                 blockedPath = IsYes(Options.GetOption(
                     AutopilotOption.DeduplicateBlockedPathMessages,
                     "No"));
+                companionChatter = IsYes(Options.GetOption(
+                    AutopilotOption.HideCompanionChatter,
+                    "No"));
             }
             catch
             {
@@ -59,11 +73,13 @@ namespace QudAutopilot
                 master = false;
                 watervine = false;
                 blockedPath = false;
+                companionChatter = false;
             }
 
             _masterEnabled = master;
             _hideRoutineWatervine = watervine;
             _deduplicateBlockedPath = blockedPath;
+            _hideCompanionChatter = companionChatter;
             _initialized = true;
             if (!master || !blockedPath)
             {
@@ -278,6 +294,33 @@ namespace QudAutopilot
             GameObject value)
         {
             return reference != null && ReferenceEquals(reference.Target, value);
+        }
+    }
+
+    /// <summary>
+    /// Vanilla Preacher recites lines on a timer or trigger; several Pets of Harvest Dawn
+    /// companions use it for unprompted remarks. Dialog=true is the conversation path and
+    /// is never touched, and only the player's own followers are silenced.
+    /// </summary>
+    // PreacherHomily(bool) forwards to this overload, so patching it covers both.
+    [HarmonyPatch(typeof(Preacher), nameof(Preacher.PreacherHomily), new Type[] { typeof(GameObject), typeof(bool) })]
+    internal static class AutopilotCompanionChatterPatch
+    {
+        public static bool Prefix(Preacher __instance, bool Dialog)
+        {
+            try
+            {
+                if (Dialog || !AutopilotVanillaMessageOptions.HideCompanionChatter)
+                {
+                    return true;
+                }
+                GameObject speaker = __instance?.ParentObject;
+                return speaker == null || speaker.IsPlayer() || !speaker.IsPlayerLed();
+            }
+            catch
+            {
+                return true;
+            }
         }
     }
 

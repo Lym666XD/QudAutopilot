@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Fixed the Trade UI **Trade Lists** action freezing the game and filling the buy list with every item the merchant sold: the editor now runs on the game thread.
+- Trade auto-mark now plans on the game thread and only writes the selections and repaints the open Trade screen on the UI thread; it refuses to apply if the screen or trader changed in between.
+- The original game's automatic disassembly is now only widened by the exact-blueprint allowlist and never replaced; with an empty allowlist it behaves exactly as without the mod.
+- Automation settings are re-verified on disk at most twice per second instead of on every option read, removing hundreds of filesystem calls per step during autoexplore and pickup.
+- Added an off-by-default game option to hide the lines your own followers recite unprompted, such as some Pets of Harvest Dawn companions' remarks.
+- Added an off-by-default Explore setting that stops autoexplore while one of your own Either/Or pets (Pets of Harvest Dawn DLC) is about to burst.
+
 ## 0.1.0 Beta - 2026-07-17
 
 - Added one consolidated Qud Autopilot menu with opt-in automation settings.

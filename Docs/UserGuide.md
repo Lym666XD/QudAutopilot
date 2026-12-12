@@ -28,6 +28,7 @@ The normal game Options screen contains Qud Autopilot settings for:
 - repeated-log reduction;
 - optional watervine pass-by message filtering;
 - optional blocked-path message deduplication;
+- optionally hiding the lines your own followers recite unprompted (several Pets of Harvest Dawn companions do this);
 - the current parasang status-bar marker;
 - command tracing;
 - safety scan range.
@@ -82,7 +83,9 @@ Menu order:
 
 Standard Scrap and the live vanilla `Treat as Scrap` toggle need no Qud Autopilot rule. Every other item requires an exact runtime blueprint on the allowlist. `Treat as Scrap` is queried from the game each time and is never copied into the Qud Autopilot list. Saved blueprint entries are sorted case-insensitively in descending order so the JSON remains easy to inspect.
 
-Disassembly never automates important, quest, special, owned, unidentified, equipped, filled, player-crafted, or confirmation-required items. These safety checks still apply to items matched by vanilla `Treat as Scrap`.
+`Preview eligible carried items` and `Run eligible carried items now` never automate important, quest, special, owned, unidentified, equipped, filled, player-crafted, or confirmation-required items, including items matched by vanilla `Treat as Scrap`.
+
+The original game's own automatic disassembly is only widened, never replaced: an allowlisted blueprint that passes the safety checks above is added to what the game already treats as scrap, and the game alone decides standard Scrap and `Treat as Scrap`. With an empty allowlist, the original automatic disassembly behaves exactly as without the mod.
 
 ## 4. Trade / buy / sell
 
@@ -204,6 +207,7 @@ Menu order:
 6. `Ignore distant non-targeting hostiles` permits autoexplore to ignore hostiles beyond the configured range only when they are not targeting the player.
 7. `Set hostile ignore range` sets that distance.
 8. `Show autoexplore stop reasons` explains supported stop conditions.
+9. `Stop autoexplore while an Either/Or pet is about to burst` stops autoexplore every turn while one of your own Either or Or pets (Pets of Harvest Dawn DLC) is flickering, so you choose where to be when it bursts. Waiting and resting in place are not interrupted. Without the DLC this option has no effect.
 
 Auto-dig equips an appropriate original-game digging tool when one is available, stops the triggering movement, and requires another bump. It does not automatically tunnel through an unknown route in one uninterrupted action.
 

@@ -80,6 +80,16 @@
     </helptext>
   </option>
 
+  <option ID="QudAutopilot_OptionHideCompanionChatter"
+          DisplayText="Hide unprompted companion chatter"
+          Category="Mod: Qud Autopilot"
+          Type="Checkbox"
+          Default="No">
+    <helptext>
+      Silences the lines your own followers recite on their own, such as the remarks of some Pets of Harvest Dawn companions. What they say when you talk to them, and every other NPC's speech, is unchanged.
+    </helptext>
+  </option>
+
   <option ID="QudAutopilot_OptionShowParasangRegion"
           DisplayText="Show current parasang region in status bar"
           Category="Mod: Qud Autopilot"

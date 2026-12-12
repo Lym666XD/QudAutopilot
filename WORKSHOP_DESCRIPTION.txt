@@ -44,7 +44,7 @@ Hard ownership, importance, liquid, container, carry, and live-context protectio
 [*]Preview or run eligible carried items.
 [/list]
 
-Standard Scrap and live vanilla [i]Treat as Scrap[/i] need no permanent rule. Treat as Scrap is read at action time and never copied into the exact list. Important, quest, special, owned, unidentified, equipped, filled, crafted, or confirmation-required items are skipped.
+Standard Scrap and live vanilla [i]Treat as Scrap[/i] need no permanent rule. Treat as Scrap is read at action time and never copied into the exact list. Important, quest, special, owned, unidentified, equipped, filled, crafted, or confirmation-required items are skipped. The game's own automatic disassembly is only widened by your exact list; with an empty list it behaves exactly as without the mod.
 
 [h3]4. Trade / buy / sell[/h3]
 
@@ -110,6 +110,7 @@ The editor works only on the original player body with a stable save identity. B
 [*]Prepare before autoexplore and choose whether preparation reloads, runs allowlisted pickup, or shows an inventory hint.
 [*]Optionally ignore distant hostiles that are not targeting the player and set the range.
 [*]Show autoexplore stop reasons.
+[*]Optionally stop autoexplore while one of your own Either/Or pets (Pets of Harvest Dawn DLC) is about to burst.
 [/list]
 
 [h3]10. Notes / safety[/h3]

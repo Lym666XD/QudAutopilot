@@ -102,6 +102,7 @@ namespace QudAutopilot
         public const string LocalXmlItemAction = "QudAutopilot_OptionLocalXmlItemAction";
         public const string CookingIngredientHints = "QudAutopilot_OptionCookingIngredientHints";
         public const string ShowParasangRegion = "QudAutopilot_OptionShowParasangRegion";
+        public const string HideCompanionChatter = "QudAutopilot_OptionHideCompanionChatter";
         public const string ImportantTargetJournalNotes = "QudAutopilot_OptionImportantTargetJournalNotes";
         public const string LocationNotes = "QudAutopilot_OptionLocationNotes";
         public const string LocationNoteRegional = "QudAutopilot_OptionLocationNoteRegional";
@@ -175,6 +176,7 @@ namespace QudAutopilot
         public static bool IsAutoexplorePrepReload => IsEnabled && AutopilotAutomationSettings.Current.Explore.AutoexplorePrepReload;
         public static bool IsAutoexplorePrepPickup => IsEnabled && AutopilotAutomationSettings.Current.Explore.AutoexplorePrepPickup;
         public static bool IsAutoexplorePrepInventoryHint => IsEnabled && AutopilotAutomationSettings.Current.Explore.AutoexplorePrepInventoryHint;
+        public static bool IsPauseForEitherOrCountdown => IsEnabled && AutopilotAutomationSettings.Current.Explore.PauseForEitherOrCountdown;
         public static string CopperWireAutogetMode => "Never";
         public static int CopperWireAutogetMinLength => int.MaxValue;
         public static int ChargeLowThreshold => AutopilotAutomationSettings.Current.Equipment.ChargeLowThreshold;
@@ -839,6 +841,7 @@ namespace QudAutopilot
                         CheckBox(settings.AutoexploreIgnoreDistantHostiles) + "Ignore distant non-targeting hostiles",
                         "Set hostile ignore range: " + settings.AutoexploreIgnoreDistantHostileRange,
                         CheckBox(settings.AutoexploreStopReasonMessages) + "Show autoexplore stop reasons",
+                        CheckBox(settings.PauseForEitherOrCountdown) + "Stop autoexplore while an Either/Or pet is about to burst",
                         "Back"
                     });
 
@@ -867,6 +870,9 @@ namespace QudAutopilot
                         continue;
                     case 7:
                         AutopilotAutomationSettings.ToggleAutoexploreStopReasonMessages();
+                        continue;
+                    case 8:
+                        AutopilotAutomationSettings.TogglePauseForEitherOrCountdown();
                         continue;
                     default:
                         return;

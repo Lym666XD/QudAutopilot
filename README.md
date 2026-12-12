@@ -51,6 +51,8 @@ Pickup still checks ownership, importance, containers, liquids, carry limits, an
 
 Standard Scrap and the live vanilla **Treat as Scrap** state need no Qud Autopilot rule. Treat as Scrap is read at action time and is never copied into the permanent list. Important, quest, special, owned, unidentified, equipped, filled, crafted, or confirmation-required items are protected.
 
+Vanilla's own automatic disassembly is only ever widened, never replaced: an item on the exact-blueprint allowlist that passes every protection above is added to what vanilla already considers scrap. With an empty allowlist, vanilla automatic disassembly behaves exactly as it does without the mod.
+
 ### 4. Trade / buy / sell
 
 - Manage exact buy and sell blueprint lists created from eligible items.
@@ -89,6 +91,8 @@ Tidy Pack consolidates only 18 classified ordinary vanilla pure liquids without 
 - Open the blueprint/local XML panel or structured preview browser.
 - Manage important-target notes.
 
+The game Options screen can also hide the lines your own followers recite unprompted, such as some Pets of Harvest Dawn companions' remarks.
+
 These tools are read-only unless an explicit note-management action is chosen. Display markers do not rename objects or add custom parts.
 
 ### 8. Appearance editor
@@ -107,6 +111,7 @@ The editor works only on the original player body with a stable save identity. B
 - Prepare before autoexplore and choose whether preparation reloads, runs allowlisted pickup, or shows an inventory hint.
 - Optionally ignore distant hostiles that are not targeting the player and set the distance threshold.
 - Show autoexplore stop reasons.
+- Optionally stop autoexplore while one of your own Either/Or pets (Pets of Harvest Dawn DLC) is about to burst.
 
 These helpers do not add automatic combat or globally alter factions or hostility.
 

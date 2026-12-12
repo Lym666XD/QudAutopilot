@@ -124,6 +124,7 @@ namespace QudAutopilot
         public bool AutoexplorePrepReload { get; set; } = false;
         public bool AutoexplorePrepPickup { get; set; } = false;
         public bool AutoexplorePrepInventoryHint { get; set; } = false;
+        public bool PauseForEitherOrCountdown { get; set; } = false;
     }
 
     internal sealed class AutopilotNotesSafetyAutomationSettings
@@ -315,6 +316,7 @@ namespace QudAutopilot
                 + ", prep=" + settings.Explore.AutoexplorePrep
                 + ", ignore distant hostiles=" + settings.Explore.AutoexploreIgnoreDistantHostiles
                 + ", ignore range=" + settings.Explore.AutoexploreIgnoreDistantHostileRange
+                + ", Either/Or countdown stop=" + settings.Explore.PauseForEitherOrCountdown
                 + "\nNotes/safety: protected storage=retired"
                 + ", important-target notes=" + settings.NotesSafety.ImportantTargetJournalNotes
                 + ", location notes=" + settings.NotesSafety.LocationNotes;
@@ -802,6 +804,13 @@ namespace QudAutopilot
             Save(settings);
         }
 
+        public static void TogglePauseForEitherOrCountdown()
+        {
+            AutopilotAutomationSettingsFile settings = CreateEditableCopy();
+            settings.Explore.PauseForEitherOrCountdown = !settings.Explore.PauseForEitherOrCountdown;
+            Save(settings);
+        }
+
         public static void ToggleAutoexploreStopReasonMessages()
         {
             AutopilotAutomationSettingsFile settings = CreateEditableCopy();
@@ -1150,6 +1159,7 @@ namespace QudAutopilot
             settings.Explore.AutoexplorePrepReload = false;
             settings.Explore.AutoexplorePrepPickup = false;
             settings.Explore.AutoexplorePrepInventoryHint = false;
+            settings.Explore.PauseForEitherOrCountdown = false;
             settings.NotesSafety.ImportantTargetJournalNotes = false;
             settings.NotesSafety.LocationNotes = false;
             settings.NotesSafety.LocationNoteRegional = false;
