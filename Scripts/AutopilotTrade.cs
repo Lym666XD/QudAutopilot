@@ -63,6 +63,11 @@ namespace QudAutopilot
         public readonly List<AutopilotTradeCandidate> Candidates = new List<AutopilotTradeCandidate>();
         public readonly List<string> Skips = new List<string>();
 
+        // The trade screen and trader a planned report was built against; the apply phase
+        // refuses to write selections if either changed in between.
+        internal object PlannedScreen;
+        internal GameObject PlannedTrader;
+
         public string Summary
         {
             get
@@ -197,6 +202,46 @@ namespace QudAutopilot
         public static AutopilotTradeReport Run(GameObject actor)
         {
             return BuildActiveTradeReport(actor, execute: true);
+        }
+
+        /// <summary>
+        /// Game-thread half of the modern Trade UI auto-mark: validates settings, runs every
+        /// safety check and picks the candidates, without touching the screen's selection state.
+        /// </summary>
+        internal static AutopilotTradeReport PlanActiveTrade(GameObject actor)
+        {
+            return BuildActiveTradeReport(actor, execute: false);
+        }
+
+        /// <summary>
+        /// UI-thread half of the modern Trade UI auto-mark: writes the planned selections into
+        /// the open trade screen and repaints it. Does nothing if the screen or trader changed.
+        /// </summary>
+        internal static void ApplyPlannedSelections(AutopilotTradeReport report)
+        {
+            if (report == null || report.Blocked)
+            {
+                return;
+            }
+
+            TradeContext context;
+            string tradeError;
+            if (!TryGetTradeContext(out context, out tradeError))
+            {
+                report.Blocked = true;
+                report.BlockReason = tradeError;
+                return;
+            }
+            if (!ReferenceEquals(context.Screen, report.PlannedScreen)
+                || !ReferenceEquals(context.Trader, report.PlannedTrader))
+            {
+                report.Blocked = true;
+                report.BlockReason = "the trade screen changed before the selections were applied";
+                return;
+            }
+
+            report.Executed = true;
+            ApplySelections(context, report);
         }
 
         public static AutopilotTradeReport PreviewSell(GameObject actor)
@@ -394,6 +439,8 @@ namespace QudAutopilot
                 return report;
             }
 
+            report.PlannedScreen = context.Screen;
+            report.PlannedTrader = context.Trader;
             report.TraderName = AutopilotItemFacts.GetCleanDisplayName(context.Trader);
             report.TradeScreenKind = context.IsModern ? context.Screen.GetType().FullName : "legacy TradeUI";
             HashSet<string> buyBlueprints = BuildBlueprintSet(settingsFile.Trade.BuyWhitelist);
@@ -410,11 +457,15 @@ namespace QudAutopilot
             CollectBuyCandidates(report, actor, context.Trader, merchantItems, buyBlueprints);
             CollectSellCandidates(report, actor, playerItems, sellBlueprints);
 
-            if (!execute)
+            if (execute)
             {
-                return report;
+                ApplySelections(context, report);
             }
+            return report;
+        }
 
+        private static void ApplySelections(TradeContext context, AutopilotTradeReport report)
+        {
             for (int i = 0; i < report.Candidates.Count; i++)
             {
                 AutopilotTradeCandidate candidate = report.Candidates[i];
@@ -445,7 +496,6 @@ namespace QudAutopilot
             {
                 RefreshModernTradeDisplay(context);
             }
-            return report;
         }
 
         private static void CollectTradeSideItems(

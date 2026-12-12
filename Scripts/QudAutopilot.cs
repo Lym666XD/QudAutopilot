@@ -1502,6 +1502,7 @@ namespace QudAutopilot
         private static readonly FieldInfo CommandHandlersField = AccessTools.Field(typeof(NavigationContext), "commandHandlers");
         private static bool _bulkServiceRunning;
         private static bool _tradeListsRunning;
+        private static bool _tradeAutoMarkRunning;
 
         public static void Register(object tradeScreen)
         {
@@ -1601,13 +1602,63 @@ namespace QudAutopilot
 
         private static void RunTradeAutoMark()
         {
-            GameObject player = The.Player;
-            if (!AutopilotFeatureGate.CanRun(AutopilotFeature.TradeScreenActions, player))
+            RunTradeAutoMarkAsync();
+        }
+
+        // Runs on the Unity UI thread, like every TradeScreen command handler. Settings,
+        // safety checks and candidate selection are game logic, so they run on the game
+        // thread; only writing NumberSelected and repainting the rows stays on the UI
+        // thread, which owns the trade screen.
+        private static async void RunTradeAutoMarkAsync()
+        {
+            if (_tradeAutoMarkRunning)
             {
                 return;
             }
 
-            AutopilotCommandRouter.Handle(player, AutopilotCommands.RunSell);
+            _tradeAutoMarkRunning = true;
+            try
+            {
+                GameObject player = The.Player;
+                if (!AutopilotFeatureGate.CanRun(AutopilotFeature.TradeScreenActions, player))
+                {
+                    return;
+                }
+
+                AutopilotTradeReport report = null;
+                await APIDispatch.RunAndWaitAsync(delegate
+                {
+                    AutopilotBootstrap.EnsureInitialized("command " + AutopilotCommands.RunSell, false);
+                    if (!AutopilotFeatureGate.CanRun(AutopilotFeature.GameplayCommand, player, AutopilotOption.IsSellModule))
+                    {
+                        string message = "Qud Autopilot trade auto-mark is disabled by the master switch or feature setting.";
+                        AutopilotLog.Info(message);
+                        MessageQueue.AddPlayerMessage(message);
+                        return;
+                    }
+                    report = AutopilotTrade.PlanActiveTrade(player);
+                });
+                if (report == null)
+                {
+                    return;
+                }
+
+                AutopilotTrade.ApplyPlannedSelections(report);
+
+                await APIDispatch.RunAndWaitAsync(delegate
+                {
+                    AutopilotLog.Info(report.ToLogText());
+                    MessageQueue.AddPlayerMessage("Qud Autopilot trade auto-mark: " + report.Summary + " Details in log.");
+                });
+            }
+            catch (Exception exception)
+            {
+                AutopilotLog.Error("Trade auto-mark failed", exception);
+            }
+            finally
+            {
+                _tradeAutoMarkRunning = false;
+            }
         }
 
         private static void OpenTradeLists()
